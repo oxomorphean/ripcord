@@ -23,6 +23,8 @@ export interface SaleView {
   unseen: string | null;
   /** Wallet plans: a wallet window was opened for this sale and has not answered. */
   walletOpen: boolean;
+  /** Wallet plans: it was opened before, whatever came of it, so it does not open by itself again. */
+  walletAsked: boolean;
   /** Wallet plans: how many payments for this sale NEAR sent back. */
   returned: number;
   /** Wallet plans: NEAR's signed quote, once the owner may have to show it to somebody. */

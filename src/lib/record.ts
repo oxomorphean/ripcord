@@ -62,6 +62,8 @@ export interface Sale {
   offers: Offer[];
   /** A wallet window was opened for this sale and has not answered yet. */
   walletOpen?: boolean;
+  /** One was opened at some point, also when it was turned down. */
+  walletAsked?: boolean;
   /** Atomic ZEC of this sale that stays with its owner: fees, or more than the wallet can send. */
   spared?: string;
   /** How many payments NEAR sent back. The chains show each of them for good. */

@@ -238,14 +238,26 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
     }
   }, [asking, words]);
 
-  // A level that breaks at night has to wake somebody up. Quiet once the owner has reached the page.
-  const unanswered = view?.sales.some((sale) => sale.stage === "ask" && !sale.offer) ?? false;
+  // A level that breaks at night has to wake somebody up. The wallet may have opened by itself, so only
+  // a touch says that its owner is here.
+  const touchedAt = useRef(-Infinity);
   useEffect(() => {
-    if (!unanswered) return;
+    const here = () => void (touchedAt.current = Date.now());
+    const signs = ["pointerdown", "keydown"] as const;
+    signs.forEach((sign) => window.addEventListener(sign, here));
+    return () => signs.forEach((sign) => window.removeEventListener(sign, here));
+  }, []);
+  const ringing = view?.sales.findLast((sale) => sale.stage === "ask")?.firedAt ?? null;
+  useEffect(() => {
+    if (ringing === null) return;
     chime();
-    const timer = setInterval(chime, 20_000);
+    const lately = Date.now() - 60_000;
+    const timer = setInterval(() => {
+      if (touchedAt.current > lately) clearInterval(timer);
+      else chime();
+    }, 20_000);
     return () => clearInterval(timer);
-  }, [unanswered]);
+  }, [ringing]);
 
   // The owner has often left by the time a swap is undone, and still holds ZEC that is falling.
   const undone = view?.sales.find(unsold)?.code ?? null;

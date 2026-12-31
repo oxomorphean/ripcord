@@ -581,3 +581,151 @@ test("asks to be left running, until the browser lets it notify", async ({ page 
   await page.getByRole("button", { name: "Allow notifications" }).click();
   await expect(page.getByText("may turn off a tab left alone for hours")).toHaveCount(0);
 });
+
+/** The wallet shows its window, and nobody answers it. */
+const noAnswer = (page: Page) =>
+  page.evaluate(() => {
+    const { zcash } = (
+      window as unknown as { noirwallet: { zcash: { request: (a: object) => unknown } } }
+    ).noirwallet;
+    const known = zcash.request;
+    zcash.request = (args) => {
+      const answer = known(args);
+      const sends = (args as { method: string }).method === "zcash_sendTransaction";
+      return sends ? new Promise(() => {}) : answer;
+    };
+  });
+
+test("rings until its owner comes, also when the wallet has opened by itself", async ({ page }) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const heard = { times: 0 };
+    const known = AudioContext.prototype.close;
+    AudioContext.prototype.close = function () {
+      heard.times += 1;
+      return known.call(this);
+    };
+    Object.assign(window, { heard });
+  });
+  const heard = () =>
+    page.evaluate(() => (window as unknown as { heard: { times: number } }).heard.times);
+  const market = { at: 0, price: 1000, sources: ["a", "b"], live: false, sealed: false };
+  await page.route("**/api/market", (route) => route.fulfill({ json: market }));
+  await noir(page, { known: true });
+  await hold(page, "12 ZEC, sell if it drops 10%, into USDT");
+  await noAnswer(page);
+  // Armed a while ago, and nobody has been here since.
+  await page.clock.fastForward(90_000);
+  market.price = 880;
+  await expect(page.locator(".state")).toContainText("Past the level", { timeout: 15_000 });
+  await page.clock.fastForward(25_000);
+  await expect(page.locator(".sale")).toHaveCount(1, { timeout: 15_000 });
+  await page.clock.runFor(100);
+  await expect.poll(() => noirWindows(page), { timeout: 15_000 }).toContain("pay");
+  await page.clock.runFor(2_000);
+  const before = await heard();
+  await page.clock.runFor(65_000);
+  expect(await heard()).toBeGreaterThanOrEqual(before + 3);
+  // A touch says that somebody is there.
+  await page.locator(".chart").click();
+  await page.clock.runFor(2_000);
+  const touched = await heard();
+  await page.clock.runFor(65_000);
+  expect(await heard()).toBe(touched);
+});
+
+/** Lets a test say whether anybody can see the tab. */
+async function lookable(page: Page) {
+  await page.addInitScript(() => {
+    const seen = { state: "visible" };
+    Object.defineProperty(document, "visibilityState", { get: () => seen.state });
+    Object.assign(window, { seen });
+  });
+  return (state: "visible" | "hidden") =>
+    page.evaluate((next) => {
+      (window as unknown as { seen: { state: string } }).seen.state = next;
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, state);
+}
+
+test("a no in the wallet holds after a reload too", async ({ page }) => {
+  await noir(page, { known: true, shielded: 100 });
+  await page.addInitScript(() => {
+    const { zcash } = (
+      window as unknown as { noirwallet: { zcash: { request: (a: object) => unknown } } }
+    ).noirwallet;
+    const known = zcash.request;
+    zcash.request = (args) => {
+      const sends = (args as { method: string }).method === "zcash_sendTransaction";
+      return sends
+        ? Promise.reject(new Error(`user rejected ${String(known(args))}`))
+        : known(args);
+    };
+  });
+  await hold(page);
+  await page.getByRole("button", { name: "Sell now" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "sent nothing" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sell with NoirWallet" })).toBeEnabled();
+  await page.waitForTimeout(1_500);
+  expect(await noirWindows(page)).toEqual([]);
+});
+
+test("opens the wallet when its owner comes back to the tab", async ({ page }) => {
+  await noir(page, { known: true });
+  const show = await lookable(page);
+  await hold(page);
+  await show("hidden");
+  await page.getByRole("button", { name: "Sell now" }).click();
+  await expect(page.getByRole("button", { name: "Sell with NoirWallet" })).toBeEnabled();
+  await page.waitForTimeout(1_000);
+  expect(await noirWindows(page)).toEqual([]);
+  await show("visible");
+  await expect.poll(() => noirWindows(page)).toEqual(["pay"]);
+  await expect(page.locator(".sale")).toContainText("On its way");
+});
+
+test("never pays one sale's address with the amount of another", async ({ page }) => {
+  const market = { at: 0, price: 1000, sources: ["a", "b"], live: false, sealed: false };
+  await page.clock.install();
+  await page.route("**/api/market", (route) => route.fulfill({ json: market }));
+  const show = await lookable(page);
+  await noir(page, { known: true });
+  await hold(page, "12 ZEC, sell 25% at -10%, the rest at -20%");
+  // Nobody looks, so no wallet opens by itself.
+  await show("hidden");
+  market.price = 780;
+  await expect(page.locator(".state")).toContainText("Past the level", { timeout: 15_000 });
+  await page.clock.fastForward(25_000);
+  await expect(page.locator(".sale")).toHaveCount(2, { timeout: 15_000 });
+  // Another window learns that the first one is paid, a moment before this one is clicked.
+  await page.evaluate(() => {
+    const record = JSON.parse(localStorage.getItem("ripcord.local")!);
+    const paid = { address: "t1VShHAhsQc5RVndQLyM1ZbQXLHKd35GkG1", at: Date.now(), seen: true };
+    Object.assign(record.sales[0], { stage: "paying", paid: { ...paid, tx: null } });
+    localStorage.setItem("ripcord.local", JSON.stringify(record));
+    const button = [...document.querySelectorAll("button")].find(
+      (one) => one.textContent === "Sell with NoirWallet",
+    );
+    button!.click();
+  });
+  await page.waitForTimeout(3_000);
+  const pays = (await noirCalls(page)).filter((call) => call.method === "zcash_sendTransaction");
+  const amounts = pays.map((call) => (call.params![0] as { amount: string }).amount);
+  expect(amounts).not.toContain("3");
+});
+
+test("still shows itself where the browser keeps nothing", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("Access is denied", "SecurityError");
+      },
+    });
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.getByLabel("Your plan")).toHaveValue(/into USDT$/);
+  await page.getByRole("button", { name: "Arm in practice" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "keeps nothing" })).toBeVisible();
+});

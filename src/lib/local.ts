@@ -200,13 +200,15 @@ export class LocalDesk {
   }
 
   private store(record: PlanRecord) {
-    this.parts.storage.setItem(
-      KEY,
-      // The practice book counts in bigints, which JSON cannot carry.
-      JSON.stringify(record, (_, value: unknown) =>
-        typeof value === "bigint" ? value.toString() : value,
-      ),
+    // The practice book counts in bigints, which JSON cannot carry.
+    const text = JSON.stringify(record, (_, value: unknown) =>
+      typeof value === "bigint" ? value.toString() : value,
     );
+    try {
+      this.parts.storage.setItem(KEY, text);
+    } catch {
+      throw new Refusal("no_storage");
+    }
   }
 }
 

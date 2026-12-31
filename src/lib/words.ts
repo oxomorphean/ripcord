@@ -154,7 +154,8 @@ const en = {
   soldTitle: "Sold",
   newPlan: "New plan",
   sources: (n: number) => `${n} price sources`,
-  stale: (s: number) => `Not watching: no price for ${s} s`,
+  stale: (s: number) =>
+    `Not watching: no price for ${s < 120 ? `${s} s` : `${Math.round(s / 60)} min`}`,
   steps: { crossed: "Crossed", sold: "Sold", landed: "On BNB Chain", practiceLanded: "Paid out" },
   seconds: (n: number) => `${n} s`,
   who: "Who sells",
@@ -251,6 +252,8 @@ const en = {
   verify: "See on BscScan",
   confirmed: (block: string) => `Read back from block ${block}`,
   errors: {
+    no_storage:
+      "This browser keeps nothing for this site, so a plan would be lost. Allow site data first.",
     already_armed: "A plan is already armed in this browser. Stop it first.",
     no_price: "No trusted price right now. Try again in a moment.",
     no_partner_key: "This server can only practise.",
@@ -424,7 +427,8 @@ const vi: Words = {
   soldTitle: "Đã bán",
   newPlan: "Lệnh mới",
   sources: (n) => `${n} nguồn giá`,
-  stale: (s) => `Đang không canh được: ${s} giây chưa có giá`,
+  stale: (s) =>
+    `Đang không canh được: ${s < 120 ? `${s} giây` : `${Math.round(s / 60)} phút`} chưa có giá`,
   steps: { crossed: "Chạm mức", sold: "Đã bán", landed: "Tới BNB Chain", practiceLanded: "Đã trả" },
   seconds: (n) => `${n} giây`,
   who: "Ai bán",
@@ -519,6 +523,8 @@ const vi: Words = {
   verify: "Xem trên BscScan",
   confirmed: (block) => `Đã đọc lại từ khối ${block}`,
   errors: {
+    no_storage:
+      "Trình duyệt này không lưu gì cho trang, nên lệnh sẽ mất. Hãy cho phép lưu dữ liệu trang trước.",
     already_armed: "Trình duyệt này đang có một lệnh. Hãy dừng lệnh đó trước.",
     no_price: "Chưa có giá đáng tin. Thử lại sau giây lát.",
     no_partner_key: "Máy chủ này chỉ chạy thử được.",

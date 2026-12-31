@@ -194,8 +194,9 @@ export async function takeOffer(
  */
 export function noteWallet(record: PlanRecord, open: boolean, byItself: boolean) {
   const sale = asked(record);
-  if (open && byItself && sale.walletOpen) throw new Refusal("wallet_open", 409);
+  if (open && byItself && sale.walletAsked) throw new Refusal("wallet_open", 409);
   sale.walletOpen = open;
+  if (open) sale.walletAsked = true;
 }
 
 /** The owner paid one of the addresses this sale was given. */
@@ -246,7 +247,8 @@ export function sellAgain(record: PlanRecord, now: number) {
   const left = BigInt(sale.amount) - fee - SPARE;
   if (left >= CUT) resize(sale, left - (left % CUT));
   // Its old address has told all it will ever tell.
-  Object.assign(sale, { stage: "ask", code: null, paid: null, offers: [], walletOpen: false });
+  Object.assign(sale, { stage: "ask", code: null, paid: null, offers: [] });
+  Object.assign(sale, { walletOpen: false, walletAsked: false });
   sale.nextAt = now;
   record.life = "watching";
   record.expiresAt = Math.max(record.expiresAt, now + 86_400_000);

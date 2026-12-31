@@ -20,10 +20,19 @@ export interface Keeper {
 
 const TICKET = "ripcord.plan";
 
+/** A browser that blocks site data throws at the mere mention of its storage. */
+function storage(): Storage {
+  try {
+    return localStorage;
+  } catch {
+    throw new Refusal("no_storage");
+  }
+}
+
 let desk: LocalDesk | null = null;
 export function localDesk(): LocalDesk {
   desk ??= new LocalDesk({
-    storage: localStorage,
+    storage: storage(),
     lock: (work) => navigator.locks.request("ripcord.local", work) as ReturnType<typeof work>,
     price: async () => (await api.market()).price,
     cost: async (amount, into) =>
@@ -86,21 +95,32 @@ export function serverKeeper(ticket: Ticket): Keeper {
 
 /** Finds the plan this browser was looking after before a reload, or the one a private link names. */
 export function findKeeper(): Keeper | null {
+  try {
+    return lookForKeeper();
+  } catch {
+    // Nothing is kept here, so there is nothing to find.
+    return null;
+  }
+}
+
+function lookForKeeper(): Keeper | null {
   // A private link carries the plan after the #, which browsers never send to a server.
   const [, id, token] = /^#plan=([\w-]{10,40})\.([\w-]{20,100})$/.exec(location.hash) ?? [];
   if (id) {
     localStorage.setItem(TICKET, JSON.stringify({ id, token }));
     history.replaceState(null, "", location.pathname);
   }
-  // Real ZEC watched from this page comes first: nothing else watches it.
-  if (localDesk().peek()) return localKeeper();
+  // Real ZEC watched from this page comes first: nothing else watches it. A practice plan, or one that
+  // is over, must not stand in front of a plan that a private link names.
+  const own = localDesk().peek();
+  if (own?.wallet && own.life === "watching") return localKeeper();
   try {
     const saved = localStorage.getItem(TICKET);
-    return saved ? serverKeeper(JSON.parse(saved) as Ticket) : null;
+    if (saved) return serverKeeper(JSON.parse(saved) as Ticket);
   } catch {
     localStorage.removeItem(TICKET);
-    return null;
   }
+  return own ? localKeeper() : null;
 }
 
 /** Calls `work` at a steady pace, also while the page is in the background. */

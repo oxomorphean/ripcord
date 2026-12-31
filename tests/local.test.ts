@@ -191,8 +191,10 @@ describe("a plan that leaves the ZEC in the wallet", () => {
     ]);
     expect(opened.map(({ status }) => status)).toEqual(["fulfilled", "rejected"]);
     await expect(two.walletOpen(true)).resolves.toMatchObject({ life: "watching" });
+    // A no is an answer. Another tab, or this one after a reload, does not ask by itself again.
     await one.walletOpen(false);
-    await expect(two.walletOpen(true, true)).resolves.toMatchObject({ life: "watching" });
+    await expect(two.walletOpen(true, true)).rejects.toMatchObject({ code: "wallet_open" });
+    await expect(two.walletOpen(true)).resolves.toMatchObject({ life: "watching" });
   });
 
   it("finds the payment when the owner says it under a newer address", async () => {

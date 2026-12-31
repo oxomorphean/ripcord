@@ -189,6 +189,7 @@ export function viewOf(record: PlanRecord): PlanView {
           ? sale.paid.address
           : null,
       walletOpen: sale.walletOpen ?? false,
+      walletAsked: sale.walletAsked ?? false,
       returned: sale.returned ?? 0,
       proof:
         sale.code === "swap_failed"

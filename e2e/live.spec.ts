@@ -131,3 +131,18 @@ test("sells on its own once asked, and pays the dollars out", async ({ page }) =
   await expect(page.locator('.sale[data-stage="landed"]')).toBeVisible({ timeout: 40_000 });
   await expect(page.locator(".sale")).toContainText("USDT");
 });
+
+test("a private link opens its plan, also where a practice plan was left behind", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.getByLabel("Your plan")).toHaveValue(/into USDT$/);
+  await page.getByRole("button", { name: "Arm in practice" }).click();
+  await expect(page.locator(".state")).toContainText("Practice");
+  const asked: string[] = [];
+  page.on("request", (request) => asked.push(new URL(request.url()).pathname));
+  await page.goto("about:blank");
+  await page.goto(`/#plan=${"p".repeat(16)}.${"t".repeat(43)}`);
+  await expect.poll(() => asked).toContain(`/api/plans/${"p".repeat(16)}`);
+});

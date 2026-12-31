@@ -151,27 +151,32 @@ export function Approve({
 
   const run = useCallback(
     async (withNoir: boolean, byItself = false) => {
+      opened.current = true;
       setBusy(true);
       setError(null);
       setUnsure(false);
       setMost(null);
       try {
-        const offer = (await pay.offer()).sales.find((x) => x.stage === "ask")?.offer;
+        // Another window may have moved on to the next sale, which has an amount of its own.
+        const asked = (await pay.offer()).sales.find((x) => x.stage === "ask");
         setNow(Date.now());
-        if (!withNoir || !offer) return;
+        if (!withNoir || !asked?.offer) return;
+        if (asked.exit !== sale.exit || asked.firedAt !== sale.firedAt) return;
+        const { offer, zec: all, returned } = asked;
         await pay.walletOpen(true, byItself);
         let tx: string | null;
         try {
-          tx = await noirPay(offer.address, sale.zec, sale.returned > 0);
+          tx = await noirPay(offer.address, all, returned > 0);
         } catch (problem) {
           // It may have sent the ZEC and failed after that. Only the owner can look.
           if (!(problem instanceof Declined)) return setUnsure(true);
           await pay.walletOpen(false);
           // Often it was not a no: the wallet's window said that the balance does not cover it.
-          const back = sale.returned > 0 ? await noirMost("transparent", offer.address) : 0;
+          const back = returned > 0 ? await noirMost("transparent", offer.address) : 0;
           const zec = whole(Math.max(back ?? 0, (await noirMost("shielded", offer.address)) ?? 0));
-          if (zec > 0 && zec < Number(sale.zec)) setMost(String(zec));
-          throw new Refusal(zec > 0 && zec < Number(sale.zec) ? "wallet_short" : refusal(problem));
+          const part = zec > 0 && zec < Number(all);
+          if (part) setMost(String(zec));
+          throw new Refusal(part ? "wallet_short" : refusal(problem));
         }
         await pay.paid(offer.address, tx);
       } catch (problem) {
@@ -182,7 +187,7 @@ export function Approve({
         setBusy(false);
       }
     },
-    [pay, sale.zec, sale.returned, words],
+    [pay, sale.exit, sale.firedAt, words],
   );
   /** Set by a click on "sell what is there"; the sale has to have become smaller before it is paid. */
   const [smaller, setSmaller] = useState<string | null>(null);
@@ -196,13 +201,19 @@ export function Approve({
   }, [smaller, sale.zec, run]);
 
   useEffect(() => {
-    // Never by itself after a payment that went missing: it may still turn up.
-    if (opened.current || sale.walletOpen || sale.code || !hasNoir()) return;
-    if (document.visibilityState !== "visible") return;
-    opened.current = true;
-    const timer = setTimeout(() => void run(true, true), 0);
-    return () => clearTimeout(timer);
-  }, [run, sale.walletOpen, sale.code]);
+    // Never by itself after a payment that went missing: it may still turn up. Nor after a no.
+    if (opened.current || sale.walletAsked || sale.code || !hasNoir()) return;
+    // Behind other tabs it waits until its owner comes to look.
+    const open = () => {
+      if (!opened.current && document.visibilityState === "visible") void run(true, true);
+    };
+    const timer = setTimeout(open, 0);
+    document.addEventListener("visibilitychange", open);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", open);
+    };
+  }, [run, sale.walletAsked, sale.code]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(timer);
