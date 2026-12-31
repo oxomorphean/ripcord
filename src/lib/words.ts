@@ -230,6 +230,8 @@ const en = {
     nothing_to_pay: "There is nothing to pay any more.",
     not_signed:
       "An address came back that NEAR did not sign, so it is not shown. Try again in a moment.",
+    signature_changed:
+      "NEAR's signature does not check out right now, so this page could not sell for you. Nothing was armed.",
     old_browser: "This browser is too old to check NEAR's signature. Update it first.",
     refunded: "ZEC came back",
     swap_failed: "Swap failed",
@@ -467,6 +469,8 @@ const vi: Words = {
     nothing_to_pay: "Không còn gì để trả nữa.",
     not_signed:
       "Địa chỉ nhận về không có chữ ký của NEAR nên không hiện ra. Hãy thử lại sau giây lát.",
+    signature_changed:
+      "Lúc này chữ ký của NEAR không khớp, nên trang sẽ không bán giúp bạn được. Chưa đặt lệnh nào.",
     old_browser: "Trình duyệt này quá cũ, không kiểm được chữ ký của NEAR. Hãy cập nhật trước.",
     refunded: "ZEC đã quay lại",
     swap_failed: "Đổi thất bại",

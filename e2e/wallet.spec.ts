@@ -1,8 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ADDRESS, HOME, noir, noirCalls, trustStandIn } from "./noir";
 
-async function hold(page: Page, text = "2 ZEC, stop 400, into USDT", trusted = true) {
-  if (trusted) await trustStandIn(page);
+async function tryToArm(page: Page, text = "2 ZEC, stop 400, into USDT") {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await expect(page.getByLabel("Your plan")).toHaveValue(/into USDT$/);
@@ -12,6 +11,11 @@ async function hold(page: Page, text = "2 ZEC, stop 400, into USDT", trusted = t
   await page.getByLabel("Dollars go to").fill(ADDRESS);
   await page.getByLabel("If the swap fails, ZEC comes back to").fill(HOME);
   await page.getByRole("button", { name: "Arm", exact: true }).click();
+}
+
+async function hold(page: Page, text?: string) {
+  await trustStandIn(page);
+  await tryToArm(page, text);
   await expect(page.locator(".state")).toContainText("Watching");
   await expect(page.locator(".state")).toContainText("In your wallet");
 }
@@ -135,9 +139,15 @@ test("hands over NEAR's signed quote when a swap failed", async ({ page, context
   });
 });
 
-test("shows no address, and opens no wallet, unless NEAR signed it", async ({ page }) => {
+test("shows no address, and opens no wallet, once the address was changed", async ({ page }) => {
+  await page.route("**/api/swap", async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.json()) as { quote?: { depositAddress: string } };
+    if (body.quote) body.quote.depositAddress = HOME;
+    await route.fulfill({ response: answer, json: body });
+  });
   await noir(page);
-  await hold(page, undefined, false);
+  await hold(page);
   await page.getByRole("button", { name: "Sell now" }).click();
   await expect(page.getByText("that NEAR did not sign")).toBeVisible();
   await expect(page.locator(".deposit")).toHaveCount(0);
@@ -145,17 +155,17 @@ test("shows no address, and opens no wallet, unless NEAR signed it", async ({ pa
   expect(paid).toEqual([]);
 });
 
+test("does not arm when quotes are signed by anybody but NEAR", async ({ page }) => {
+  await tryToArm(page);
+  await expect(page.getByText("NEAR's signature does not check out")).toBeVisible();
+  await expect(page.locator(".state")).toHaveCount(0);
+});
+
 test("does not arm in a browser that cannot check NEAR's signature", async ({ page }) => {
   await page.addInitScript(() => {
     crypto.subtle.importKey = () => Promise.reject(new Error("unknown algorithm"));
   });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
-  await expect(page.getByLabel("Your plan")).toHaveValue(/into USDT$/);
-  await page.getByRole("button", { name: "Arm", exact: true }).click();
-  await page.getByLabel("Dollars go to").fill(ADDRESS);
-  await page.getByLabel("If the swap fails, ZEC comes back to").fill(HOME);
-  await page.getByRole("button", { name: "Arm", exact: true }).click();
+  await tryToArm(page);
   await expect(page.getByText("too old to check NEAR's signature")).toBeVisible();
 });
 

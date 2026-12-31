@@ -48,7 +48,8 @@ reads the payout   ─────▶ asks a BNB Chain node ──────�
 - **The browser checks NEAR's signature itself** before it shows an address, and that NEAR signed it
   for this amount, your two addresses and this token. If anything between NEAR and the page changes
   the address, our own server included, the page refuses it. [The check](src/lib/signed.ts) needs no
-  library, and [its test](tests/signed.test.ts) uses a real quote.
+  library, and [its test](tests/signed.test.ts) uses a real quote. The same check runs once
+  when you arm, so you do not find out during a crash that it fails.
 - If the swap fails, NEAR sends the ZEC back to your own transparent address. The page rings and offers
   to sell it again. The signed quote stays in the browser as proof, in case the ZEC does not come back.
 - "On BNB Chain" appears after the transfer was read back from the chain, not when NEAR reports it.
@@ -75,6 +76,10 @@ what a round size costs to swap. [A browser test](e2e/wallet.spec.ts) reads ever
 The page asks for the price every 5 seconds, near a level or far from it, because asking faster would
 give the level away. The server can still see that a page stays open, and roughly how much ZEC was
 typed.
+
+When you sell from your wallet, our server asks NEAR for you. NEAR learns the amount and the two addresses but not your
+IP address. Our server sees all three and stores none of them. It only counts requests per IP address
+in memory, against abuse. Whoever hosts it may log who connected and when.
 
 What Ripcord does not hide: the ZEC payment and the dollar payout are both public. Someone who compares
 amounts and times can guess that they belong together. A payout address that is already known to be

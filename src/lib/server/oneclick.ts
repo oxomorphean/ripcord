@@ -22,9 +22,9 @@ const quoteBody = z.looseObject({
     amountInUsd: z.string().optional(),
     timeEstimate: z.number().optional(),
   }),
-  quoteRequest: z.record(z.string(), z.unknown()).optional(),
-  timestamp: z.string().optional(),
-  signature: z.string().optional(),
+  quoteRequest: z.record(z.string(), z.unknown()),
+  timestamp: z.string(),
+  signature: z.string(),
 });
 
 const statusBody = z.looseObject({
@@ -53,6 +53,8 @@ export interface PublicQuote {
   cost: number;
   /** Seconds from a deposit on the Zcash chain. */
   seconds: number;
+  /** The quote as NEAR signed it. The page tries the signature before it arms a plan. */
+  signed: SignedQuote;
 }
 /** Well-known public addresses. A dry quote needs a valid pair and sends them nothing. */
 const SAMPLE: Pair = {
@@ -89,7 +91,7 @@ export class OneClick {
   }
 
   private async ask(dry: boolean, amount: bigint, into: Dollar, pair: Pair, room: number) {
-    return quoteBody.parse(
+    const { quoteRequest, quote, timestamp, signature } = quoteBody.parse(
       await this.call("/v0/quote", {
         dry,
         swapType: "EXACT_INPUT",
@@ -107,11 +109,13 @@ export class OneClick {
         ...(this.sealed ? { confidentiality: "basic" } : {}),
       }),
     );
+    return { quoteRequest, quote, timestamp, signature };
   }
 
   /** A price check against the market price. It reserves nothing and moves nothing. */
   async estimate(amount: bigint, into: Dollar, price: number | null = null): Promise<PublicQuote> {
-    const { quote } = await this.ask(true, amount, into, SAMPLE, ROOM.fall);
+    const signed = await this.ask(true, amount, into, SAMPLE, ROOM.fall);
+    const { quote } = signed;
     const dollars = Number(fromAtomic(quote.amountOut, DOLLARS[into].decimals));
     // NEAR's own dollar value can lag the market by a minute, which made the route look free.
     const worth = price
@@ -122,20 +126,13 @@ export class OneClick {
       dollars,
       cost: worth > 0 ? Math.max(0, (1 - dollars / worth) * 100) : 0,
       seconds: quote.timeEstimate ?? 0,
+      signed,
     };
   }
 
   /** A real quote with a one-time address, as NEAR signed it. Nothing happens unless it is paid. */
   async firm(amount: bigint, into: Dollar, pair: Pair, room: number): Promise<SignedQuote> {
-    const { quoteRequest, quote, timestamp, signature } = await this.ask(
-      false,
-      amount,
-      into,
-      pair,
-      room,
-    );
-    if (!quoteRequest || !timestamp || !signature) throw new DeskError("bad_offer", true);
-    return { quoteRequest, quote, timestamp, signature };
+    return this.ask(false, amount, into, pair, room);
   }
 
   async status(address: string): Promise<SwapStatus> {

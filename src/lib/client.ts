@@ -1,5 +1,6 @@
 import type { Plan } from "./plan";
 import { Refusal } from "./refusal";
+import type { SignedQuote } from "./signed";
 import { PRICE_MS, type MarketView, type PlanView } from "./view";
 
 /** Calls from the page to its own server. Every failure becomes a short code. */
@@ -47,6 +48,7 @@ export interface Prepared {
 export interface RouteQuote {
   cost: number;
   seconds: number;
+  signed: SignedQuote;
 }
 
 /**
