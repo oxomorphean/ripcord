@@ -1,12 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { zcashUri } from "@/lib/address";
 import { WATCH_RULES } from "@/lib/engine";
-import { hasNoir, noirPay } from "@/lib/noir";
 import type { MarketView, PlanView, SaleView } from "@/lib/view";
-import { QrCode } from "./QrCode";
 import { formatMoney, formatPrice, formatZec, type Words } from "@/lib/words";
+import { Approve, Deposit } from "./Pay";
 
 const time = (at: number) =>
   new Date(at).toLocaleTimeString("en-GB", {
@@ -27,28 +25,49 @@ export function Running({
   error,
   onStop,
   onDrill,
+  onSell,
+  onOffer,
+  onPaid,
   onNew,
 }: {
   view: PlanView;
-  /** Opens this plan in another browser. Whoever holds it can stop the plan, and nothing more. */
+  /** Opens this plan in another browser. Whoever holds it can stop the plan or sell early, but the
+   * money still only goes to the addresses it was armed with. */
   link: string;
   market: MarketView | null;
   words: Words;
   error: string | null;
   onStop: () => void;
   onDrill: () => void;
+  onSell: () => void;
+  onOffer: () => Promise<PlanView>;
+  onPaid: (tx: string | null) => Promise<PlanView>;
   onNew: () => void;
 }) {
   const late = view.life === "returning" && view.code === "late_deposit";
   const over = view.life === "done" || view.life === "review" || late;
   const [kept, setKept] = useState(false);
+  // One at a time, so that two broken levels never open two payments at once.
+  const asked = view.sales.find((sale) => sale.stage === "ask");
   return (
     <div className="running">
       <div className="running-state">
         <p className="state" data-life={view.life}>
           <span className="lamp" aria-hidden="true" />
-          <b>{words.running[view.life]}</b>
-          <span>{view.practice ? words.running.practice : words.running.live}</span>
+          <b>
+            {view.sales.some((sale) => sale.stage === "ask")
+              ? words.askTitle
+              : view.life === "watching" && view.sales.some(open)
+                ? words.selling
+                : words.running[view.life]}
+          </b>
+          <span>
+            {view.practice
+              ? words.running.practice
+              : view.wallet
+                ? words.running.wallet
+                : words.running.live}
+          </span>
           {view.life === "watching" && view.crossedAt !== null && !view.sales.some(open) && (
             <span className="checking">
               {words.checking(Math.round((view.priceAt - view.crossedAt) / 1000), HOLD_S)}
@@ -61,6 +80,9 @@ export function Running({
             </span>
           )}
         </p>
+        {view.wallet && view.life === "watching" && !view.sales.length && (
+          <p className="hint">{words.keepOpen}</p>
+        )}
         {late && <p className="hint">{words.late}</p>}
         {!view.practice && !over && (
           <button
@@ -77,7 +99,13 @@ export function Running({
         )}
         {view.life === "review" && (
           <p className="error">
-            {words.reviewBody} {view.code && <code>{view.code}</code>}
+            {view.code === "refunded" ? (
+              words.refunded
+            ) : (
+              <>
+                {words.reviewBody} {view.code && <code>{view.code}</code>}
+              </>
+            )}
           </p>
         )}
         {error && (
@@ -98,8 +126,15 @@ export function Running({
                     {view.plan.exits.some((exit) => exit.side === "fall") ? words.drop : words.lift}
                   </button>
                 )}
+                {!view.practice && view.life === "watching" && Number(view.left) > 0 && (
+                  <button className="quiet" onClick={onSell}>
+                    {words.sellNow}
+                  </button>
+                )}
                 <button className="quiet" onClick={onStop}>
-                  {view.practice || view.life === "signing" ? words.stop : words.stopLive}
+                  {view.practice || view.wallet || view.life === "signing"
+                    ? words.stop
+                    : words.stopLive}
                 </button>
               </>
             )
@@ -110,7 +145,12 @@ export function Running({
       {view.sales.length > 0 && (
         <ol className="sales">
           {view.sales.map((sale) => (
-            <Sale key={sale.exit} sale={sale} view={view} words={words} />
+            <li key={`${sale.exit}-${sale.firedAt}`}>
+              <Sale sale={sale} view={view} words={words} />
+              {sale === asked && (
+                <Approve sale={sale} view={view} words={words} onOffer={onOffer} onPaid={onPaid} />
+              )}
+            </li>
           ))}
         </ol>
       )}
@@ -121,16 +161,18 @@ export function Running({
 function Sale({ sale, view, words }: { sale: SaleView; view: PlanView; words: Words }) {
   const sold = sale.dollars !== null;
   const landed = sale.stage === "landed";
+  const said = sale.code ? (words.errors[sale.code] ?? sale.code) : "";
+  const waiting = sale.stage === "ask" ? "" : view.wallet ? said || words.onItsWay : said;
   const steps = [
     {
-      name: words.steps.crossed,
+      name: sale.manual ? words.byHand : words.steps.crossed,
       done: true,
       note: `${formatPrice(sale.price)} · ${time(sale.firedAt)}`,
     },
     {
       name: words.steps.sold,
       done: sold,
-      note: sold ? `${formatZec(Number(sale.zec))} ZEC` : (sale.code ?? ""),
+      note: sold ? `${formatZec(Number(sale.zec))} ZEC` : waiting,
     },
     {
       name: view.practice ? words.steps.practiceLanded : words.steps.landed,
@@ -139,14 +181,17 @@ function Sale({ sale, view, words }: { sale: SaleView; view: PlanView; words: Wo
         landed && sale.landedAt
           ? words.seconds(Math.round((sale.landedAt - sale.firedAt) / 1000))
           : sold
-            ? (sale.code ?? "")
+            ? said
             : "",
     },
   ];
   return (
-    <li className="sale" data-stage={sale.stage}>
+    <div className="sale" data-stage={sale.stage}>
       <strong className="sale-money">
-        {sale.dollars ? formatMoney(Number(sale.dollars)) : "…"} <small>{view.plan.into}</small>
+        {sale.dollars
+          ? formatMoney(Number(sale.dollars))
+          : `≈ ${formatMoney(sale.offer ? Number(sale.offer.dollars) : Number(sale.zec) * sale.price)}`}{" "}
+        <small>{view.plan.into}</small>
       </strong>
       <ol>
         {steps.map((step) => (
@@ -166,56 +211,6 @@ function Sale({ sale, view, words }: { sale: SaleView; view: PlanView; words: Wo
           )}
         </p>
       )}
-    </li>
-  );
-}
-
-function Deposit({ view, words }: { view: PlanView; words: Words }) {
-  const [copied, setCopied] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const amount = String(view.plan.amount ?? "");
-  const address = view.deposit?.address ?? "";
-  return (
-    <div className="deposit">
-      <QrCode text={zcashUri(address, amount)} label={words.scan} />
-      <div className="deposit-body">
-        <p>
-          <b>{words.deposit}</b> {words.depositBody(formatZec(view.plan.amount ?? 0))}
-        </p>
-        <code>{address}</code>
-        <div className="actions">
-          <button
-            className="quiet"
-            onClick={() =>
-              navigator.clipboard.writeText(address).then(
-                () => setCopied(true),
-                () => setCopied(false),
-              )
-            }
-          >
-            {copied ? words.copied : words.copy}
-          </button>
-          <a className="quiet" href={zcashUri(address, amount)}>
-            {words.openWallet}
-          </a>
-          {hasNoir() && (
-            <button
-              className="solid"
-              onClick={() =>
-                noirPay(address, amount).catch(() => setError(words.errors.wallet_cancelled))
-              }
-            >
-              {words.pay}
-            </button>
-          )}
-        </div>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        <p className="hint">{words.risk}</p>
-      </div>
     </div>
   );
 }

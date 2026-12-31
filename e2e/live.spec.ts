@@ -1,7 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-
-const ADDRESS = "0x8894E0a0c962CB723c1976a4421c95949bE2D4E3";
-const HOME = "t1VShHAhsQc5RVndQLyM1ZbQXLHKd35GkG1";
+import { ADDRESS, HOME, noir, noirCalls } from "./noir";
 
 async function passkeys(page: Page) {
   const devtools = await page.context().newCDPSession(page);
@@ -16,26 +14,6 @@ async function passkeys(page: Page) {
       automaticPresenceSimulation: true,
     },
   });
-}
-/** Only the calls NoirWallet documents; anything else fails the test. */
-async function noir(page: Page) {
-  await page.addInitScript((home) => {
-    const calls: unknown[] = [];
-    Object.assign(window, {
-      noirCalls: calls,
-      noirwallet: {
-        isNoirWallet: true,
-        zcash: {
-          request: async ({ method, params }: { method: string; params?: unknown[] }) => {
-            calls.push({ method, params });
-            if (method === "zcash_requestAccounts") return { shielded: home };
-            if (method === "zcash_sendTransaction") return "f".repeat(64);
-            throw new Error(method);
-          },
-        },
-      },
-    });
-  }, HOME);
 }
 async function openArm(page: Page, sentence: string) {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -53,7 +31,7 @@ test("one signature arms a live plan, and stopping sends the ZEC home", async ({
   await openArm(page, "2 ZEC, stop 400, into USDT");
   await page.getByLabel("Dollars go to").fill(ADDRESS);
   await page.getByRole("button", { name: "Use NoirWallet" }).click();
-  await expect(page.getByLabel("Unsold ZEC returns to")).toHaveValue(HOME);
+  await expect(page.getByLabel("ZEC comes back to")).toHaveValue(HOME);
   await expect(page.getByText("sell up to 2 ZEC for USDT")).toBeVisible();
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByText("Create an agent that can swap")).toBeVisible();
@@ -65,9 +43,7 @@ test("one signature arms a live plan, and stopping sends the ZEC home", async ({
   await expect(page.locator(".state")).toContainText("Waiting for your ZEC", { timeout: 20_000 });
   await expect(page.locator(".state")).toContainText("Live");
   await page.getByRole("button", { name: "Pay with NoirWallet" }).click();
-  const calls = await page.evaluate(
-    () => (window as unknown as { noirCalls: unknown[] }).noirCalls,
-  );
+  const calls = await noirCalls(page);
   expect(calls.at(-1)).toMatchObject({
     method: "zcash_sendTransaction",
     params: [{ amount: "2", fundingSource: "shielded" }],
@@ -83,7 +59,7 @@ test("refuses addresses that would lose the money", async ({ page }) => {
   await passkeys(page);
   await openArm(page, "2 ZEC, stop 400, into USDT");
   const to = page.getByLabel("Dollars go to");
-  const home = page.getByLabel("Unsold ZEC returns to");
+  const home = page.getByLabel("ZEC comes back to");
   const sign = page.getByRole("button", { name: "Continue" });
   await home.fill(HOME);
   await to.fill(ADDRESS.replace("8894E", "8894e"));
@@ -104,7 +80,7 @@ test("nothing is armed when the passkey prompt is refused", async ({ page }) => 
   });
   await openArm(page, "2 ZEC, stop 400, into USDT");
   await page.getByLabel("Dollars go to").fill(ADDRESS);
-  await page.getByLabel("Unsold ZEC returns to").fill(HOME);
+  await page.getByLabel("ZEC comes back to").fill(HOME);
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.locator(".arm .error")).toHaveText("Nothing was signed.");
   expect(await page.evaluate(() => localStorage.getItem("ripcord.plan"))).toBeNull();

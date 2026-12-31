@@ -24,6 +24,7 @@ function record(text: string, price = 1000): PlanRecord {
     v: 1,
     id: "p",
     practice: false,
+    wallet: false,
     life: "watching",
     plan,
     returnTo: HOME,

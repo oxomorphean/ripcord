@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 /**
- * A stand-in for the NEAR Intents Agent API, for tests and local demos only. Requests are checked
+ * A stand-in for the NEAR Intents Agent API and the 1Click Swap API, for tests and local demos only. Requests are checked
  * against NEAR's own published schema, idempotency works as documented, and the owner's passkey
  * signature is really verified. No money exists here.
  */
@@ -64,6 +64,17 @@ interface Operation {
   settle: () => void;
 }
 
+export interface MockSwap {
+  amount: bigint;
+  asset: string;
+  recipient: string;
+  refundTo: string;
+  confidential: boolean;
+  out: string;
+  state: "PENDING_DEPOSIT" | "KNOWN_DEPOSIT_TX" | "PROCESSING" | "SUCCESS" | "REFUNDED";
+  tx: string | null;
+}
+
 export interface NearMock {
   url: string;
   agents: Map<string, Agent>;
@@ -72,6 +83,8 @@ export interface NearMock {
   /** Makes the next matching call fail in a documented way. */
   trouble: { path: string; mode: "drop_after" | "drop_before" | "rate_limited" }[];
   fund(agentId: string, amount: string): void;
+  /** 1Click swaps by their one-time address, and what the payer did with them. */
+  swaps: Map<string, MockSwap>;
   /** Ends every unpaid deposit address, as NEAR does after four days. */
   expireDeposits(): void;
   close(): Promise<void>;
@@ -79,6 +92,36 @@ export interface NearMock {
 
 const ZEC = "nep141:zec.omft.near";
 const id = (prefix: string) => `${prefix}_${randomBytes(32).toString("base64url")}`;
+
+const click = JSON.parse(
+  readFileSync(
+    fileURLToPath(new URL("../tests/fixtures/oneclick-schema.json", import.meta.url)),
+    "utf8",
+  ),
+) as { QuoteRequest: Json; SubmitDepositTxRequest: Json };
+const plain = (schema: Json) =>
+  z.fromJSONSchema({
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    ...schema,
+    additionalProperties: false,
+  } as Parameters<typeof z.fromJSONSchema>[0]);
+const clickChecks = {
+  quote: plain(click.QuoteRequest),
+  submit: plain(click.SubmitDepositTxRequest),
+};
+
+/** A well-formed transparent address nobody has the key to. */
+function freshAddress(): string {
+  const body = Buffer.concat([Buffer.from([0x1c, 0xb8]), randomBytes(20)]);
+  const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest();
+  let value = BigInt(`0x${Buffer.concat([body, sha(sha(body)).subarray(0, 4)]).toString("hex")}`);
+  let text = "";
+  while (value > 0n) {
+    text = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"[Number(value % 58n)] + text;
+    value /= 58n;
+  }
+  return text;
+}
 
 class ApiError extends Error {
   constructor(
@@ -109,6 +152,7 @@ export async function startNearMock(
     calls: [],
     payouts: [],
     trouble: [],
+    swaps: new Map(),
     fund(agentId, amount) {
       const agent = agents.get(agentId);
       if (!agent) throw new Error("no agent");
@@ -367,7 +411,76 @@ export async function startNearMock(
     });
   }
 
-  function worth(wanted: Json): string {
+  /** The 1Click Swap API: quotes, one-time addresses and their status. */
+  function oneClick(request: IncomingMessage, url: URL, body: unknown): [number, Json] {
+    if (url.pathname === "/v0/quote") {
+      const wanted = parse(clickChecks.quote, body) as Record<string, string> & { dry: boolean };
+      if (!/^t[13]/.test(wanted.refundTo)) throw new ApiError(400, "refundTo is not valid");
+      const confidential = Boolean(wanted.confidentiality && wanted.confidentiality !== "public");
+      if (confidential && !request.headers.authorization) throw new ApiError(401, "unauthorized");
+      const out = worth(wanted);
+      const quote: Json = {
+        amountIn: wanted.amount,
+        amountOut: out,
+        minAmountOut: ((BigInt(out) * 97n) / 100n).toString(),
+        amountInUsd: String((Number(wanted.amount) / 1e8) * price()),
+        timeEstimate: 460,
+      };
+      if (!wanted.dry) {
+        quote.depositAddress = freshAddress();
+        quote.deadline = new Date(Date.now() + 3 * 86_400_000).toISOString();
+        mock.swaps.set(String(quote.depositAddress), {
+          amount: BigInt(wanted.amount),
+          asset: wanted.destinationAsset,
+          recipient: wanted.recipient,
+          refundTo: wanted.refundTo,
+          confidential,
+          out,
+          state: "PENDING_DEPOSIT",
+          tx: null,
+        });
+      }
+      return [201, { quote, quoteRequest: wanted, timestamp: new Date().toISOString() }];
+    }
+    if (url.pathname === "/v0/deposit/submit") {
+      const sent = parse(clickChecks.submit, body) as { depositAddress: string; txHash: string };
+      const swap = mock.swaps.get(sent.depositAddress);
+      if (!swap) throw new ApiError(404, "not_found");
+      swap.tx = sent.txHash;
+      if (options.autoFund) swap.state = "KNOWN_DEPOSIT_TX";
+      return [200, {}];
+    }
+    const swap = mock.swaps.get(url.searchParams.get("depositAddress") ?? "");
+    if (!swap) throw new ApiError(404, "not_found");
+    const now = swap.state;
+    // Every look moves a paid swap one step on.
+    if (now === "KNOWN_DEPOSIT_TX") swap.state = "PROCESSING";
+    else if (now === "PROCESSING") {
+      swap.state = "SUCCESS";
+      mock.payouts.push({
+        chain: "bsc",
+        recipient: swap.recipient,
+        amount: swap.out,
+        asset: swap.asset,
+      });
+    }
+    const done = now === "SUCCESS";
+    return [
+      200,
+      {
+        status: now,
+        swapDetails: {
+          amountOut: done ? swap.out : null,
+          refundReason: null,
+          destinationChainTxHashes: done
+            ? [{ hash: `0x${"0".repeat(60)}beef`, explorerUrl: "" }]
+            : [],
+        },
+      },
+    ];
+  }
+
+  function worth(wanted: Record<string, unknown>): string {
     const micro = BigInt(Math.round(price() * 0.992 * 1e6));
     return ((BigInt(String(wanted.amount)) * micro * 10n ** 10n) / 1_000_000n).toString();
   }
@@ -385,11 +498,12 @@ export async function startNearMock(
       try {
         if (trouble === "drop_before") return void request.socket.destroy();
         if (trouble === "rate_limited") throw new ApiError(429, "rate_limited", 1);
-        [code, body] = route(
-          request,
-          url,
-          chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : undefined,
-        );
+        const sent = chunks.length
+          ? (JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown)
+          : undefined;
+        [code, body] = url.pathname.startsWith("/v0/")
+          ? oneClick(request, url, sent)
+          : route(request, url, sent);
         if (trouble === "drop_after") return void request.socket.destroy();
       } catch (error) {
         const known = error instanceof ApiError ? error : new ApiError(500, "internal_error");
@@ -427,7 +541,18 @@ export async function startNearMock(
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  void startNearMock({ port: Number(process.env.PORT ?? 3690), autoFund: true }).then((mock) =>
-    console.log(`near mock on ${mock.url} (no money exists here)`),
-  );
+  // Quotes follow the real market when told where to read it, so the app's own price check passes.
+  let price = 1000;
+  const from = process.env.PRICE_FROM;
+  const follow = () =>
+    fetch(from!)
+      .then((response) => response.json() as Promise<{ price: number | null }>)
+      .then((market) => void (price = market.price ?? price))
+      .catch(() => {});
+  if (from) setInterval(() => void follow(), 1_000);
+  void startNearMock({
+    port: Number(process.env.PORT ?? 3690),
+    autoFund: true,
+    price: () => price,
+  }).then((mock) => console.log(`near mock on ${mock.url} (no money exists here)`));
 }

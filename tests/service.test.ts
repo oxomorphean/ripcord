@@ -3,11 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startNearMock, type NearMock } from "../scripts/near-mock";
+import { checkZcash } from "@/lib/address";
 import { readSentence } from "@/lib/sentence";
 import { AgentApi, createAgentRequest, policyFor } from "@/lib/server/agent-api";
+import { OneClick } from "@/lib/server/oneclick";
 import { Refusal, Service } from "@/lib/server/service";
 import { Store } from "@/lib/server/store";
 import { softPasskey } from "./passkey";
+import { shieldedAddress } from "./zcash";
 
 const ADDRESS = "0x8894E0a0c962CB723c1976a4421c95949bE2D4E3";
 const HOME = "t1VShHAhsQc5RVndQLyM1ZbQXLHKd35GkG1";
@@ -15,14 +18,17 @@ const HOME = "t1VShHAhsQc5RVndQLyM1ZbQXLHKd35GkG1";
 let directory: string;
 let mock: NearMock;
 let price: number | null;
+/** What the stand-in quotes, when that should differ from the market. */
+let quoted: number | null;
 let now: number;
 const stores: Store[] = [];
 
 beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), "ripcord-"));
   price = 1000;
+  quoted = null;
   now = Date.now();
-  mock = await startNearMock({ price: () => price ?? 0 });
+  mock = await startNearMock({ price: () => quoted ?? price ?? 0 });
 });
 afterEach(async () => {
   for (const store of stores.splice(0)) store.close();
@@ -30,13 +36,19 @@ afterEach(async () => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-function build(live = true) {
+const confirmed: string[] = [];
+function build(live = true, key: string | null = null) {
   const store = new Store(directory);
   stores.push(store);
   return new Service({
     store,
     feed: { read: async () => ({ at: now, price, used: ["a", "b"], dropped: [] }) },
     api: live ? new AgentApi("mock-key", mock.url) : null,
+    oneclick: new OneClick(key, mock.url),
+    confirm: async (tx) => {
+      confirmed.push(tx);
+      return { block: 77 };
+    },
     clock: () => now,
     cost: async () => 0.8,
   });
@@ -99,6 +111,153 @@ it("refuses a signature without the owner's acceptance", async () => {
     "not_accepted",
   );
   expect(mock.agents.size === 0 || service.read(view.id).life === "signing").toBe(true);
+});
+
+describe("a plan that leaves the ZEC in the wallet", () => {
+  const hold = async (service: Service, text = "10 ZEC, stop at 850") =>
+    (await service.hold({ plan: plan(text), returnTo: HOME })).view.id;
+  const fall = async (service: Service, to = 840) => {
+    price = to;
+    await pass(service, 6);
+  };
+
+  it("asks when the level breaks, and lands once the owner has paid", async () => {
+    const service = build(false);
+    const id = await hold(service);
+    expect(service.read(id)).toMatchObject({ life: "watching", wallet: true, practice: false });
+    expect(mock.swaps.size).toBe(0);
+    await fall(service);
+    expect(service.read(id).sales[0]).toMatchObject({ stage: "ask", zec: "10", offer: null });
+
+    const { offer } = (await service.offer(id)).sales[0];
+    // A second click gets the same address, so it cannot be paid twice by mistake.
+    expect((await service.offer(id)).sales[0].offer).toEqual(offer);
+    expect([...mock.swaps.keys()]).toEqual([offer!.address]);
+    expect(mock.swaps.get(offer!.address)).toMatchObject({
+      recipient: ADDRESS.toLowerCase(),
+      refundTo: HOME,
+      amount: 1_000_000_000n,
+      confidential: false,
+    });
+
+    await service.paid(id, "f".repeat(64));
+    expect(mock.swaps.get(offer!.address)!.tx).toBe("f".repeat(64));
+    await pass(service, 2, 10);
+    expect(service.read(id).sales[0].stage).toBe("paying");
+    mock.swaps.get(offer!.address)!.state = "KNOWN_DEPOSIT_TX";
+    await pass(service, 4, 10);
+    const after = service.read(id);
+    expect(after.life).toBe("done");
+    expect(after.sales[0]).toMatchObject({ stage: "landed", block: 77 });
+    expect(Number(after.sales[0].dollars)).toBeCloseTo(8332.8, 0);
+  });
+
+  it("notices a payment nobody told it about, even to an older address", async () => {
+    const service = build(false);
+    const id = await hold(service);
+    await fall(service);
+    const first = (await service.offer(id)).sales[0].offer!.address;
+    now += 5 * 60_000;
+    const second = (await service.offer(id)).sales[0].offer!.address;
+    expect(second).not.toBe(first);
+    mock.swaps.get(first)!.state = "KNOWN_DEPOSIT_TX";
+    await pass(service, 5, 10);
+    expect(service.read(id)).toMatchObject({ life: "done" });
+    expect(mock.payouts).toHaveLength(1);
+  });
+
+  it("asks again when an announced payment never shows up", async () => {
+    const service = build(false);
+    const id = await hold(service);
+    await fall(service);
+    await service.offer(id);
+    await service.paid(id, null);
+    await pass(service, 3, 1_000);
+    expect(service.read(id).sales[0]).toMatchObject({ stage: "ask", code: "payment_not_seen" });
+  });
+
+  it("says so when 1Click sends the ZEC back", async () => {
+    const service = build(false);
+    const id = await hold(service);
+    await fall(service);
+    const { offer } = (await service.offer(id)).sales[0];
+    mock.swaps.get(offer!.address)!.state = "REFUNDED";
+    await pass(service, 2, 10);
+    expect(service.read(id)).toMatchObject({ life: "review", code: "refunded" });
+  });
+
+  it("refuses an offer far under the market", async () => {
+    const service = build(false);
+    const id = await hold(service);
+    await fall(service);
+    quoted = 700;
+    await expect(service.offer(id)).rejects.toThrow("thin_market");
+    expect(service.read(id).sales[0]).toMatchObject({ stage: "ask", offer: null });
+    quoted = 835;
+    expect((await service.offer(id)).sales[0].offer).not.toBeNull();
+  });
+
+  it("sells at once when the owner pulls the cord", async () => {
+    const service = build(false);
+    const id = await hold(service, "10 ZEC, sell half at -10%, the rest at -20%");
+    const { sales } = await service.sell(id);
+    expect(sales).toHaveLength(1);
+    expect(sales[0]).toMatchObject({ stage: "ask", zec: "10", price: 1000 });
+    await expect(service.sell(id)).rejects.toThrow("nothing_to_sell");
+    await fall(service, 700);
+    expect(service.read(id).sales).toHaveLength(1);
+  });
+
+  it("stops without leaving anything behind", async () => {
+    const service = build(false);
+    const id = await hold(service);
+    await fall(service);
+    expect(await service.stop(id)).toMatchObject({ life: "done", sales: [] });
+  });
+
+  it("keeps following a payment that was under way when it was stopped", async () => {
+    const service = build(false);
+    const id = await hold(service);
+    await fall(service);
+    const { offer } = (await service.offer(id)).sales[0];
+    await service.paid(id, "a".repeat(64));
+    expect((await service.stop(id)).life).toBe("watching");
+    mock.swaps.get(offer!.address)!.state = "KNOWN_DEPOSIT_TX";
+    await pass(service, 5, 10);
+    expect(service.read(id).life).toBe("done");
+    expect(service.read(id).sales[0].stage).toBe("landed");
+  });
+
+  it("asks NEAR for the private shard when it has a key", async () => {
+    const service = build(false, "jwt");
+    expect((await service.market()).sealed).toBe(true);
+    const id = await hold(service);
+    await fall(service);
+    const { offer } = (await service.offer(id)).sales[0];
+    expect(mock.swaps.get(offer!.address)!.confidential).toBe(true);
+  });
+
+  it("refuses a return address NEAR cannot pay", async () => {
+    const service = build(false);
+    for (const kind of ["zs", "u"] as const) {
+      const returnTo = shieldedAddress(kind);
+      expect(await checkZcash(returnTo)).toBe(kind === "zs" ? "sapling" : "unified");
+      await expect(service.hold({ plan: plan("10 ZEC, stop at 850"), returnTo })).rejects.toThrow(
+        "return_shielded",
+      );
+    }
+  });
+});
+
+it("sells an agent plan at once when asked", async () => {
+  const service = build();
+  const { id } = await armed(service);
+  mock.fund([...mock.agents.keys()][0], "1000000000");
+  await pass(service, 3);
+  await service.sell(id);
+  await pass(service, 8);
+  expect(service.read(id)).toMatchObject({ life: "done" });
+  expect(mock.payouts[0]).toMatchObject({ chain: "bsc", recipient: ADDRESS.toLowerCase() });
 });
 
 describe("a practice price drop", () => {

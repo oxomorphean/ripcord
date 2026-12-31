@@ -5,6 +5,8 @@ import type { PracticeBook } from "./practice";
 /** Everything the server keeps about one plan. It is written to disk encrypted, as a whole. */
 
 export type Stage =
+  /** Wallet plans: waiting for the owner to pay an offer. */
+  | "ask"
   | "sell"
   | "selling"
   | "pay"
@@ -19,6 +21,16 @@ export interface Leg {
   tries: number;
 }
 
+/** A one-time address that turns ZEC into dollars at the owner's address. */
+export interface Offer {
+  address: string;
+  at: number;
+  out: string;
+  minOut: string;
+  deadline: number;
+  seconds: number;
+}
+
 export interface Sale {
   exit: number;
   firedAt: number;
@@ -26,6 +38,8 @@ export interface Sale {
   level: number;
   /** Atomic ZEC. */
   amount: string;
+  /** The owner pulled the cord; no level was crossed. */
+  manual: boolean;
   stage: Stage;
   swap: Leg & { minOut: string | null };
   /** Atomic dollars the swap delivered. */
@@ -37,6 +51,9 @@ export interface Sale {
   landedAt: number | null;
   nextAt: number;
   code: string | null;
+  /** Wallet plans only. */
+  offers: Offer[];
+  paid: { address: string; at: number; tx: string | null; doneAt?: number } | null;
 }
 
 export interface GoingBack {
@@ -55,9 +72,11 @@ export interface PlanRecord {
   v: 1;
   id: string;
   practice: boolean;
+  /** The ZEC stays in the owner's wallet and the owner approves each sale. */
+  wallet: boolean;
   life: Life;
   plan: Plan;
-  /** Where unsold ZEC goes back to. Null only in practice. */
+  /** Where unsold or refunded ZEC goes back to. Null only in practice. */
   returnTo: string | null;
   createdAt: number;
   expiresAt: number;

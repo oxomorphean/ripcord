@@ -21,12 +21,15 @@ export interface ChartLevel {
   distance: number;
   /** Dollars this exit would bring in, or did, or null without an amount. */
   dollars: number | null;
-  fired?: { at: number; price: number };
+  /** `manual`: the owner sold here, so no level was crossed and none is drawn. */
+  fired?: { at: number; price: number; name: string; manual: boolean };
 }
 
 /** What happened since the plan was armed. */
 export interface Trace {
   since: number;
+  /** Signed and holding what it needs, so it can act. */
+  armed: boolean;
   points: [at: number, price: number][];
 }
 
@@ -182,13 +185,14 @@ export function PlanChart({
             {levels.map((level) => {
               const at = y(level.price);
               const far = level.side === "fall" ? height : -height;
+              const from = level.fired?.manual ? when(level.fired.at) : 0;
               const edge = level.trailing && !running ? `H${nowX}${stairs(at)}` : "";
               return (
                 <path
                   key={level.index}
                   className="wash mover"
                   style={place(at)}
-                  d={`M0 0${edge}H${width}V${far}H0Z`}
+                  d={`M${from} 0${edge}H${width}V${far}H${from}Z`}
                   fill={`url(#${wash})`}
                   opacity={levels.length > 1 ? 0.62 : 1}
                 />
@@ -198,7 +202,7 @@ export function PlanChart({
 
           <path className="price-line" d={line} />
           <line className="now-line" x1={nowX} x2={nowX} y1={top - 14} y2={height} />
-          {running && (
+          {trace?.armed && (
             <text className="tick" x={nowX + 8} y={top - 4}>
               {words.armed}
             </text>
@@ -217,7 +221,7 @@ export function PlanChart({
                   data-fired={level.fired ? true : undefined}
                   style={place(at)}
                 >
-                  {level.trailing && !running ? (
+                  {level.fired?.manual ? null : level.trailing && !running ? (
                     <>
                       <line className="level-line faint" x1={0} x2={nowX} y1={0} y2={0} />
                       <path className="level-line" d={`M${nowX} 0${stairs(at)}H${width}`} />
@@ -251,7 +255,7 @@ export function PlanChart({
                     y={off + (level.dollars === null ? -10 : 22)}
                   >
                     <tspan className="level-distance">
-                      {level.fired ? words.steps.sold : percent(level.distance)}
+                      {level.fired ? level.fired.name : percent(level.distance)}
                     </tspan>
                     <tspan dx="8">{formatPrice(level.fired?.price ?? level.price)}</tspan>
                     {level.trailing && !narrow && !running && (

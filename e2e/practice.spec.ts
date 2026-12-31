@@ -66,7 +66,7 @@ test("other people see neither the words nor the level", async ({ page }) => {
   await page.getByRole("button", { name: "Everyone else" }).click();
   await expect(page.locator(".redacted")).toBeVisible();
   await expect(page.locator(".plan-layer").first()).toHaveCSS("opacity", "0");
-  await expect(page.getByText("NEAR's operators can see inside")).toBeVisible();
+  await expect(page.getByText("The swap itself is public on NEAR")).toBeVisible();
   const drawn = await line.getAttribute("d");
   await page.getByRole("button", { name: "You", exact: true }).click();
   await page.getByLabel("Your plan").fill("40 ZEC, stop 300, take profit 1900");

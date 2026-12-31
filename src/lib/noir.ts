@@ -24,12 +24,13 @@ interface Accounts {
   shielded?: string;
 }
 
+/** Where ZEC can come back to. NEAR pays transparent addresses only; the wallet can shield it again. */
 export async function noirAddress(): Promise<string> {
   const noir = provider();
   if (!noir) throw new Error("no_wallet");
   const accounts = await noir.request<Accounts>({ method: "zcash_requestAccounts" });
-  if (!accounts?.shielded) throw new Error("no_shielded_address");
-  return accounts.shielded;
+  if (!accounts?.transparent) throw new Error("no_transparent_address");
+  return accounts.transparent;
 }
 
 /** Opens NoirWallet's own approval window. The wallet builds the shielded proof and sends it. */

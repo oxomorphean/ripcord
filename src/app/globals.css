@@ -893,6 +893,81 @@ footer {
   margin-bottom: 6px;
 }
 
+.arm-rules {
+  align-content: start;
+}
+
+.who {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+}
+
+.who legend {
+  font-size: 13px;
+  color: var(--soft);
+  margin-bottom: 6px;
+}
+
+.arm-fields .who label {
+  position: relative;
+  gap: 2px;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.arm-fields .who label[data-on] {
+  border-color: var(--orange);
+  box-shadow: inset 0 0 0 1px var(--orange);
+}
+
+.who label:has(:focus-visible) {
+  outline: 2px solid var(--orange);
+  outline-offset: 3px;
+}
+
+.arm-fields .who input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.who b {
+  font-size: 15px;
+  font-weight: 580;
+  color: var(--ink);
+}
+
+.pay-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--soft);
+}
+
+.approve {
+  display: grid;
+  gap: 10px;
+}
+
+.sales > li {
+  display: grid;
+  gap: 12px;
+}
+
+.terms a {
+  color: var(--ink);
+}
+
 .terms {
   display: flex;
   flex-wrap: wrap;

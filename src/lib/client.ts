@@ -64,6 +64,17 @@ export const api = {
     }),
   prepare: (plan: Plan, returnTo: string, owner: OwnerKey) =>
     call<Prepared>("/api/plans", { method: "POST", body: { plan, returnTo, owner } }),
+  hold: (plan: Plan, returnTo: string) =>
+    call<{ view: PlanView; token: string }>("/api/plans", {
+      method: "POST",
+      body: { wallet: true, plan, returnTo },
+    }),
+  offer: ({ id, token }: Ticket) =>
+    call<PlanView>(`/api/plans/${id}/offer`, { method: "POST", token }),
+  paid: ({ id, token }: Ticket, tx: string | null) =>
+    call<PlanView>(`/api/plans/${id}/paid`, { method: "POST", token, body: { tx } }),
+  sell: ({ id, token }: Ticket) =>
+    call<PlanView>(`/api/plans/${id}/sell`, { method: "POST", token }),
   sign: ({ id, token }: Ticket, signed_data: unknown) =>
     call<PlanView>(`/api/plans/${id}/sign`, {
       method: "POST",

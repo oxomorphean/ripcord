@@ -13,12 +13,14 @@ import type { GoingBack, Leg, PlanRecord, Sale } from "./record";
  * 3. When neither can be shown, the plan stops and asks a person to look.
  */
 
+export type Confirm = (tx: string, record: PlanRecord) => Promise<{ block: number } | null>;
+
 export interface RunContext {
   desk: Desk;
   now: number;
   /** Persists the record. Called before every request that could move money. */
   save(): void;
-  confirm?(tx: string, record: PlanRecord): Promise<{ block: number } | null>;
+  confirm?: Confirm;
 }
 
 export const RUN_RULES = {
@@ -33,7 +35,7 @@ export const RUN_RULES = {
 };
 
 const leg = (): Leg => ({ key: null, id: null, tries: 0 });
-const settled = (sale: Sale) => sale.stage === "landed" || sale.stage === "review";
+export const settled = (sale: Sale) => sale.stage === "landed" || sale.stage === "review";
 
 /** Feeds a trusted price to the plan and opens a sale for every exit that fired. */
 export function watch(record: PlanRecord, price: number, now: number): boolean {
@@ -45,24 +47,55 @@ export function watch(record: PlanRecord, price: number, now: number): boolean {
     const amount = sellAmount(record.plan, event.exit, BigInt(record.held), remaining);
     if (amount <= 0n) continue;
     record.remaining = (remaining - amount).toString();
-    record.sales.push({
-      exit: event.exit,
-      firedAt: now,
-      price: event.price,
-      level: event.level,
-      amount: amount.toString(),
-      stage: "sell",
-      swap: { ...leg(), minOut: null },
-      received: null,
-      pay: leg(),
-      tx: null,
-      block: null,
-      landedAt: null,
-      nextAt: now,
-      code: null,
-    });
+    record.sales.push(openSale(record, event.exit, event.price, event.level, amount, now));
   }
   return fired.length > 0;
+}
+
+function openSale(
+  record: PlanRecord,
+  exit: number,
+  price: number,
+  level: number,
+  amount: bigint,
+  now: number,
+  manual = false,
+): Sale {
+  return {
+    exit,
+    firedAt: now,
+    price,
+    level,
+    amount: amount.toString(),
+    manual,
+    stage: record.wallet ? "ask" : "sell",
+    swap: { ...leg(), minOut: null },
+    received: null,
+    pay: leg(),
+    tx: null,
+    block: null,
+    landedAt: null,
+    nextAt: now,
+    code: null,
+    offers: [],
+    paid: null,
+  };
+}
+
+/** The owner pulls the cord: everything left is sold now, whatever the price. */
+export function sellNow(record: PlanRecord, price: number, now: number): boolean {
+  const amount = BigInt(record.remaining);
+  if (record.life !== "watching" || amount <= 0n) return false;
+  const exit = Math.max(0, record.watch.fired.indexOf(null));
+  record.watch = {
+    ...record.watch,
+    lastPrice: price,
+    lastAt: Math.max(now, record.watch.lastAt),
+    fired: record.watch.fired.map((fired) => fired ?? { at: now, price, level: price }),
+  };
+  record.remaining = "0";
+  record.sales.push(openSale(record, exit, price, price, amount, now, true));
+  return true;
 }
 
 /** Starts sending unsold ZEC home. Sales already under way finish on their own. */
@@ -299,6 +332,22 @@ async function advanceBack(
   }
 }
 
+/** A payout may take a moment to show on the chain, so a plan stays open a little to prove it. */
+export const proven = (sale: Sale, now: number, confirm?: Confirm) =>
+  settled(sale) &&
+  !(confirm && sale.tx && sale.block === null && now - (sale.landedAt ?? 0) < 180_000);
+
+/** Reads each payout back from BNB Chain itself. */
+export async function confirmPayouts(record: PlanRecord, now: number, confirm?: Confirm) {
+  if (!confirm) return;
+  for (const sale of record.sales) {
+    if (sale.stage !== "landed" || sale.block !== null || !sale.tx || sale.nextAt > now) continue;
+    const seen = await read(() => confirm(sale.tx!, record));
+    if (seen) sale.block = seen.block;
+    else sale.nextAt = now + 15_000;
+  }
+}
+
 /** One pass over everything a plan has in flight. */
 export async function advance(record: PlanRecord, context: RunContext): Promise<void> {
   const { now } = context;
@@ -306,24 +355,18 @@ export async function advance(record: PlanRecord, context: RunContext): Promise<
   // only proves something when a single step can have changed it.
   const moving = record.sales.find((sale) => !settled(sale));
   if (moving && moving.nextAt <= now) await advanceSale(record, moving, context);
-  for (const sale of record.sales) {
-    if (sale.stage === "landed" && sale.block === null && sale.tx && context.confirm) {
-      if (sale.nextAt > now) continue;
-      const seen = await read(() => context.confirm!(sale.tx!, record));
-      if (seen) sale.block = seen.block;
-      else sale.nextAt = now + 15_000;
-    }
-  }
+  await confirmPayouts(record, now, context.confirm);
   if (record.back && !moving && record.back.nextAt <= now)
     await advanceBack(record, record.back, context);
 
   if (record.life === "watching" && finished(record.plan, record.watch)) {
     if (BigInt(record.remaining) > 0n) sendBack(record, "finished", now);
-    else if (record.sales.every(settled))
+    else if (record.sales.every((sale) => proven(sale, now, context.confirm)))
       record.life = record.sales.some((sale) => sale.stage === "review") ? "review" : "done";
   }
   if (record.life === "watching" && now >= record.expiresAt) sendBack(record, "expired", now);
-  if (record.life === "returning" && record.back && record.sales.every(settled)) {
+  const closed = record.sales.every((sale) => proven(sale, now, context.confirm));
+  if (record.life === "returning" && record.back && closed) {
     const stuck = record.back.stage === "review" || record.sales.some((s) => s.stage === "review");
     if (stuck) record.life = "review";
     else if (record.back.stage === "landed") record.life = "done";

@@ -7,16 +7,21 @@ export interface SaleView {
   price: number;
   level: number;
   zec: string;
-  stage: "sell" | "selling" | "pay" | "paying" | "landed" | "review";
+  manual: boolean;
+  stage: "ask" | "sell" | "selling" | "pay" | "paying" | "landed" | "review";
   dollars: string | null;
   tx: string | null;
   block: number | null;
   landedAt: number | null;
   code: string | null;
+  /** Wallet plans: the one-time address that is good to pay right now. */
+  offer: { address: string; dollars: string; least: string; until: number; seconds: number } | null;
 }
 export interface PlanView {
   id: string;
   practice: boolean;
+  /** The ZEC stays in the owner's wallet and the owner approves each sale. */
+  wallet: boolean;
   life: "signing" | "funding" | "watching" | "returning" | "done" | "review";
   plan: Plan;
   returnTo: string | null;
@@ -47,8 +52,10 @@ export interface MarketView {
   at: number;
   price: number | null;
   sources: string[];
-  /** Whether this server can arm with real ZEC. */
+  /** Whether this server can sell on its own, through the Agent API. */
   live: boolean;
+  /** Whether wallet sales settle on NEAR's private shard. Without a partner key they are public. */
+  sealed: boolean;
   /** Whether this server keeps watching at all. */
   watching: boolean;
 }

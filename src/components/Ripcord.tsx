@@ -179,13 +179,46 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
     };
   }, [ticket, life, quick, follow]);
 
+  const offer = useCallback(async () => {
+    const next = await api.offer(ticket!);
+    follow(next);
+    return next;
+  }, [ticket, follow]);
+  const paid = useCallback(
+    async (tx: string | null) => {
+      const next = await api.paid(ticket!, tx);
+      follow(next);
+      return next;
+    },
+    [ticket, follow],
+  );
+
+  const asking = view?.sales.some((sale) => sale.stage === "ask") ?? false;
+  useEffect(() => {
+    if (!asking || document.visibilityState === "visible") return;
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    try {
+      // The words name no price or amount: a lock screen may show them to others.
+      const note = new Notification("Ripcord", {
+        body: words.keepOpenDone,
+        requireInteraction: true,
+      });
+      note.onclick = () => window.focus();
+      return () => note.close();
+    } catch {
+      // Chrome on Android only lets service workers do this. The tab's title still says it.
+    }
+  }, [asking, words]);
+
   // The tab itself says what happened, for when it sits in the background.
   const landed = view?.sales.findLast((sale) => sale.dollars !== null);
-  const title = landed
-    ? `${words.soldTitle} ${formatMoney(Number(landed.dollars))} ${view!.plan.into}`
-    : view && life === "watching"
-      ? `ZEC ${formatPrice(view.price)}`
-      : null;
+  const title = asking
+    ? `● ${words.askTitle}`
+    : landed
+      ? `${words.soldTitle} ${formatMoney(Number(landed.dollars))} ${view!.plan.into}`
+      : view && life === "watching"
+        ? `ZEC ${formatPrice(view.price)}`
+        : null;
   useEffect(() => {
     document.title = title ? `${title} · Ripcord` : "Ripcord";
   }, [title]);
@@ -212,31 +245,50 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   const at = view?.price ?? price;
   const levels: ChartLevel[] = useMemo(() => {
     if (at === null) return [];
-    return shown.exits.map((exit, index) => {
-      const level = view?.levels[index] ?? triggerPrice(exit, at);
-      const sale = view?.sales.find((sold) => sold.exit === index);
-      const held = view ? Number(view.zec) || (shown.amount ?? 0) : shown.amount;
-      return {
-        index,
-        side: exit.side,
-        price: level,
-        trailing: exit.trailing,
-        distance: (level / (view ? (exit.trailing ? view.peak : view.reference) : at) - 1) * 100,
-        dollars: sale?.dollars
-          ? Number(sale.dollars)
-          : held
-            ? held * (exit.share / 100) * level * (1 - cost / 100)
-            : null,
-        fired: sale && { at: sale.firedAt, price: sale.price },
-      };
-    });
-  }, [shown, at, view, cost]);
+    const kept = 1 - cost / 100;
+    // Selling by hand takes everything, so the exits it left behind have nothing to say.
+    const cord = view?.sales.find((sale) => sale.manual);
+    return shown.exits
+      .map((exit, index) => {
+        const sale = view?.sales.find((sold) => sold.exit === index);
+        // Sold by hand, the money stands where it was sold and not at the level that never broke.
+        const level = sale?.manual ? sale.price : (view?.levels[index] ?? triggerPrice(exit, at));
+        const held = view ? Number(view.zec) || (shown.amount ?? 0) : shown.amount;
+        return {
+          index,
+          side: exit.side,
+          price: level,
+          trailing: exit.trailing,
+          distance: (level / (view ? (exit.trailing ? view.peak : view.reference) : at) - 1) * 100,
+          dollars: sale
+            ? Number(sale.dollars ?? sale.offer?.dollars ?? Number(sale.zec) * sale.price * kept)
+            : held
+              ? held * (exit.share / 100) * level * kept
+              : null,
+          fired: sale && {
+            at: sale.firedAt,
+            price: sale.price,
+            manual: sale.manual,
+            name: sale.dollars
+              ? words.steps.sold
+              : sale.manual
+                ? words.byHand
+                : words.steps.crossed,
+          },
+        };
+      })
+      .filter((level) => !cord || level.fired);
+  }, [shown, at, view, cost, words]);
 
   /* A drill moves only this plan's price; the header keeps showing the real one. */
   const trace: Trace | null = useMemo(
     () =>
       view
-        ? { since: view.createdAt, points: [[view.createdAt, view.reference], ...points] }
+        ? {
+            since: view.createdAt,
+            armed: view.life !== "signing" && view.life !== "funding",
+            points: [[view.createdAt, view.reference], ...points],
+          }
         : null,
     [view, points],
   );
@@ -422,6 +474,11 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
         ) : hidden ? (
           <Outside
             words={words}
+            sealed={
+              view
+                ? !view.wallet || Boolean(market?.sealed)
+                : Boolean(market?.live || market?.sealed)
+            }
             zec={shown.amount ? formatZec(shown.amount) : "…"}
             dollars={
               levels[0]?.dollars
@@ -442,6 +499,11 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
             onDrill={() => {
               if (ticket) void api.drill(ticket).then(follow).catch(say);
             }}
+            onSell={() => {
+              if (ticket) void api.sell(ticket).then(follow).catch(say);
+            }}
+            onOffer={offer}
+            onPaid={paid}
             onNew={() => {
               localStorage.removeItem(TICKET);
               setTicket(null);
@@ -450,7 +512,13 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
             }}
           />
         ) : mode.at === "arm" ? (
-          <Arm plan={plan} words={words} onArmed={keep} onBack={() => setMode({ at: "plan" })} />
+          <Arm
+            plan={plan}
+            live={market?.live ?? false}
+            words={words}
+            onArmed={keep}
+            onBack={() => setMode({ at: "plan" })}
+          />
         ) : mode.at === "days" ? (
           <div className="days">
             {DAYS.map((day) => (
@@ -499,24 +567,22 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
                   {words.rehearse}
                 </button>
                 <button
-                  className={market?.live ? "quiet" : "solid"}
-                  disabled={busy || blockers.length > 0}
+                  className="quiet"
+                  disabled={busy || blockers.length > 0 || !market?.watching}
                   onClick={() => void practise()}
                 >
                   {words.practise}
                 </button>
-                {market?.live && (
-                  <button
-                    className="solid"
-                    disabled={blockers.length > 0}
-                    onClick={() => {
-                      takeOver();
-                      setMode({ at: "arm" });
-                    }}
-                  >
-                    {words.arm}
-                  </button>
-                )}
+                <button
+                  className="solid"
+                  disabled={blockers.length > 0 || !market?.watching}
+                  onClick={() => {
+                    takeOver();
+                    setMode({ at: "arm" });
+                  }}
+                >
+                  {words.arm}
+                </button>
               </div>
             </div>
           </>
@@ -533,7 +599,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
               {words.outside}
             </button>
           </div>
-          {market && !market.live && !running && <p>{words.noKey}</p>}
+          {market && !market.watching && !running && <p>{words.notWatching}</p>}
         </footer>
       )}
     </main>
@@ -567,19 +633,29 @@ function Redacted({ length }: { length: number }) {
   );
 }
 
-function Outside({ words, zec, dollars }: { words: Words; zec: string; dollars: string }) {
+function Outside({
+  words,
+  zec,
+  dollars,
+  sealed,
+}: {
+  words: Words;
+  zec: string;
+  dollars: string;
+  sealed: boolean;
+}) {
   return (
     <div className="outside">
       <h2>{words.outsideTitle}</h2>
       <dl>
-        {words.outsideRows(zec, dollars).map(([where, what], i) => (
+        {words.outsideRows(zec, dollars, sealed).map(([where, what], i) => (
           <div key={where} data-nowhere={i === 2 || undefined}>
             <dt>{where}</dt>
             <dd>{what}</dd>
           </div>
         ))}
       </dl>
-      <p>{words.outsideNote}</p>
+      <p>{words.outsideNote(sealed)}</p>
     </div>
   );
 }

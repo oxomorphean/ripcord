@@ -9,23 +9,30 @@ import { DOLLARS, type Plan } from "@/lib/plan";
 import type { PlanView } from "@/lib/view";
 import { formatZec, type Words } from "@/lib/words";
 
-const LONGEST = 128;
 const CONTRACTS = Object.values(DOLLARS).map((dollar) => dollar.contract);
 
-/** The two addresses, then exactly what is being signed, in our words and in NEAR's, then the key. */
+/**
+ * Real ZEC. Either it stays in the owner's wallet and the owner approves the sale, or the watcher may
+ * sell on its own: then the page shows the two addresses, then exactly what is being signed, in our words and in NEAR's, then asks for
+ * the key.
+ */
 export function Arm({
   plan,
+  live,
   words,
   onArmed,
   onBack,
 }: {
   plan: Plan;
+  /** Whether this server can sell on its own. */
+  live: boolean;
   words: Words;
   onArmed: (ticket: Ticket, view: PlanView) => void;
   onBack: () => void;
 }) {
   const [address, setAddress] = useState(plan.address ?? "");
   const [returnTo, setReturnTo] = useState("");
+  const [by, setBy] = useState<"wallet" | "watcher">(live ? "watcher" : "wallet");
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -42,8 +49,23 @@ export function Arm({
     const home = returnTo.trim();
     const checked = checkEvm(to, CONTRACTS);
     if (checked !== "ok") return fail(`address_${checked}`);
-    if (!(await checkZcash(home))) return fail("return_invalid");
-    if (home.length > LONGEST) return fail("return_too_long");
+    const kind = await checkZcash(home);
+    if (kind !== "transparent") return fail(kind ? "return_shielded" : "return_invalid");
+    if (by === "wallet") {
+      setBusy(true);
+      // The tab may be in the background when the price crosses.
+      if ("Notification" in window && Notification.permission === "default")
+        void Notification.requestPermission();
+      try {
+        const held = await api.hold({ ...plan, address: to }, home);
+        onArmed({ id: held.view.id, token: held.token }, held.view);
+      } catch (problem) {
+        fail(problem instanceof CallError ? problem.code : "other");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (!hasPasskeys()) return setError(words.unsupported);
     setBusy(true);
     try {
@@ -70,10 +92,11 @@ export function Arm({
     }
   }
 
+  const target = address.trim().length === 42 ? shorten(address.trim()) : "0x…";
   const rules = (
     <ul>
       <li>{words.ruleSell(formatZec(plan.amount ?? 0), plan.into)}</li>
-      <li>{words.rulePay(address.trim().length === 42 ? shorten(address.trim()) : "0x…")}</li>
+      <li>{words.rulePay(target)}</li>
       <li>{words.ruleReturn}</li>
       <li>
         {words.ruleUntil(
@@ -136,6 +159,21 @@ export function Arm({
   return (
     <form className="arm" onSubmit={submit}>
       <div className="arm-fields">
+        {live && (
+          <fieldset className="who">
+            <legend>{words.who}</legend>
+            {(["watcher", "wallet"] as const).map((one) => {
+              const [name, note] = one === "watcher" ? words.byWatcher : words.byWallet;
+              return (
+                <label key={one} data-on={by === one || undefined}>
+                  <input type="radio" name="who" checked={by === one} onChange={() => setBy(one)} />
+                  <b>{name}</b>
+                  <span>{note}</span>
+                </label>
+              );
+            })}
+          </fieldset>
+        )}
         <label>
           <span>{words.address}</span>
           <input
@@ -148,7 +186,7 @@ export function Arm({
           />
         </label>
         <label>
-          <span>{words.returnTo}</span>
+          <span>{by === "wallet" ? words.refundTo : words.returnTo}</span>
           <input
             value={returnTo}
             onChange={(event) => setReturnTo(event.target.value)}
@@ -173,8 +211,22 @@ export function Arm({
         )}
       </div>
       <div className="arm-rules">
-        <p>{words.rules}</p>
-        {rules}
+        {by === "wallet" ? (
+          <>
+            <p>{words.walletRules}</p>
+            <ul>
+              {words.walletSteps(formatZec(plan.amount ?? 0), plan.into, target).map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ul>
+            <p className="hint">{words.walletRisk}</p>
+          </>
+        ) : (
+          <>
+            <p>{words.rules}</p>
+            {rules}
+          </>
+        )}
         {error && (
           <p className="error" role="alert">
             {error}
@@ -185,7 +237,7 @@ export function Arm({
             {words.back}
           </button>
           <button className="solid" disabled={busy}>
-            {busy ? words.signing : words.next}
+            {by === "wallet" ? words.arm : busy ? words.signing : words.next}
           </button>
         </div>
       </div>
