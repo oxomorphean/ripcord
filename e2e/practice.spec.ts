@@ -61,6 +61,11 @@ test("says what is missing instead of guessing", async ({ page }) => {
 });
 
 test("other people see neither the words nor the level", async ({ page }) => {
+  // One fixed price, so that any movement of the chart can only come from the plan.
+  const at = Date.now();
+  const market = { at, price: 1000, sources: ["a", "b"], live: false, sealed: false };
+  await page.route("**/api/market", (route) => route.fulfill({ json: market }));
+  await page.route("**/api/recent", (route) => route.abort());
   await ready(page);
   const line = page.locator(".price-line").first();
   await page.getByRole("button", { name: "Everyone else" }).click();
@@ -71,9 +76,8 @@ test("other people see neither the words nor the level", async ({ page }) => {
   await page.getByRole("button", { name: "You", exact: true }).click();
   await page.getByLabel("Your plan").fill("40 ZEC, stop 300, take profit 1900");
   await page.getByRole("button", { name: "Everyone else" }).click();
-  // The same scale whatever the plan says, up to a live price that may have ticked.
-  const start = (path: string | null) => Number(path?.split(/[ML ]/)[2]);
-  expect(Math.abs(start(await line.getAttribute("d")) - start(drawn))).toBeLessThan(4);
+  // The same picture whatever the plan says: a scale that moved would give the level away.
+  expect(await line.getAttribute("d")).toBe(drawn);
 });
 
 test("plays a real crash minute by minute", async ({ page }) => {
@@ -106,6 +110,16 @@ test("a practice plan sells, pays out and survives a reload", async ({ page }) =
   await page.getByRole("button", { name: "New plan" }).click();
   await expect(page.getByRole("button", { name: "Arm in practice" })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("says so when the price stops coming", async ({ page }) => {
+  await ready(page);
+  await page.getByRole("button", { name: "Arm in practice" }).click();
+  await expect(page.locator(".state")).toContainText("price sources");
+  await page.route("**/api/market", (route) => route.abort());
+  await expect(page.getByText(/Not watching: no price for \d+ s/)).toBeVisible({ timeout: 60_000 });
+  await page.unroute("**/api/market");
+  await expect(page.locator(".state")).toContainText("price sources", { timeout: 15_000 });
 });
 
 test("reads Vietnamese and fits a phone", async ({ browser, baseURL }) => {

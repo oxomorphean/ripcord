@@ -1,13 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ADDRESS, HOME, noir, noirCalls } from "./noir";
 
-async function hold(page: Page) {
+async function hold(page: Page, text = "2 ZEC, stop 400, into USDT") {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await expect(page.getByLabel("Your plan")).toHaveValue(/into USDT$/);
-  await page.getByLabel("Your plan").fill("2 ZEC, stop 400, into USDT");
+  await page.getByLabel("Your plan").fill(text);
   await page.getByRole("button", { name: "Arm", exact: true }).click();
-  await expect(page.getByText("Nothing leaves your wallet now")).toBeVisible();
+  await expect(page.getByText("Your ZEC stays in your wallet")).toBeVisible();
   await page.getByLabel("Dollars go to").fill(ADDRESS);
   await page.getByLabel("If the swap fails, ZEC comes back to").fill(HOME);
   await page.getByRole("button", { name: "Arm", exact: true }).click();
@@ -73,17 +73,40 @@ test("saying no in the wallet sends nothing and can be tried again", async ({ pa
   await expect(page.locator(".state")).toContainText("Finished");
 });
 
-test("a lost connection after paying never pays twice", async ({ page }) => {
+test("a reload while the wallet is asking does not ask twice", async ({ page }) => {
   await noir(page);
+  await page.addInitScript(() => {
+    const zcash = (
+      window as unknown as { noirwallet: { zcash: { request: (a: object) => Promise<unknown> } } }
+    ).noirwallet.zcash;
+    const known = zcash.request;
+    zcash.request = (args) => {
+      void known(args);
+      return (args as { method: string }).method === "zcash_sendTransaction"
+        ? new Promise(() => {})
+        : known(args);
+    };
+  });
+  const pays = async () =>
+    (await noirCalls(page)).filter((call) => call.method === "zcash_sendTransaction").length;
   await hold(page);
-  let refused = 0;
-  await page.route("**/paid", (route) =>
-    refused++ < 1 ? route.abort("connectionreset") : route.continue(),
-  );
   await page.getByRole("button", { name: "Sell now" }).click();
-  await expect(page.getByText("Your wallet has sent the ZEC")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sell with NoirWallet" })).toHaveCount(0);
-  await expect(page.locator(".sale")).toContainText("On its way", { timeout: 12_000 });
-  const pays = (await noirCalls(page)).filter((call) => call.method === "zcash_sendTransaction");
-  expect(pays).toHaveLength(1);
+  await expect.poll(pays).toBeGreaterThan(0);
+  await page.reload();
+  await expect(page.getByText("Look there before you pay again")).toBeVisible();
+  expect(await pays()).toBe(0);
+  await expect(page.getByRole("button", { name: "Sell with NoirWallet" })).toBeEnabled();
+});
+
+test("the server never hears the level", async ({ page }) => {
+  const sent: string[] = [];
+  page.on("request", (request) => sent.push(`${request.url()} ${request.postData() ?? ""}`));
+  await hold(page, "2 ZEC, stop 412.5, into USDT");
+  await page.getByRole("button", { name: "Sell now" }).click();
+  await page.getByRole("button", { name: "Approve the sale" }).click();
+  await expect(page.locator(".deposit code")).toHaveText(/^t1/);
+  expect(sent.some((line) => line.includes('"ask":"firm"'))).toBe(true);
+  expect(sent.filter((line) => line.includes("412"))).toEqual([]);
+  await page.getByRole("button", { name: "Everyone else" }).click();
+  await expect(page.getByText("The plan itself stays in this browser")).toBeVisible();
 });

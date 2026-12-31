@@ -1,0 +1,202 @@
+import { arm, levelNow, sellAmount, step } from "./engine";
+import { DOLLARS, ZEC, fromAtomic, zecToAtomic, type Plan } from "./plan";
+import type { Leg, Offer, PlanRecord, Sale } from "./record";
+import type { PlanView } from "./view";
+
+/**
+ * A plan's own bookkeeping: arming it, opening sales and showing it. It runs in the watcher on the
+ * server and, for plans whose ZEC stays in the wallet, in the owner's browser.
+ */
+
+const DAY = 86_400_000;
+/** An unpaid offer is reused this long, so a second click cannot make a second address. */
+export const OFFER_FRESH_MS = 4 * 60_000;
+
+export function newRecord(
+  id: string,
+  plan: Plan,
+  price: number,
+  kind: "practice" | "wallet" | "agent",
+  now: number,
+): PlanRecord {
+  const practice = kind === "practice";
+  const held = zecToAtomic(plan.amount ?? 0).toString();
+  return {
+    v: 1,
+    id,
+    practice,
+    wallet: kind === "wallet",
+    life: kind === "agent" ? "signing" : "watching",
+    plan,
+    returnTo: null,
+    createdAt: now,
+    expiresAt: now + plan.days * DAY,
+    watch: arm(plan, price, now),
+    held,
+    remaining: held,
+    sales: [],
+    back: null,
+    agent: null,
+    book: practice ? { zec: BigInt(held), dollars: 0n, operations: {} } : null,
+  };
+}
+
+export const leg = (): Leg => ({ key: null, id: null, tries: 0 });
+export const settled = (sale: Sale) => sale.stage === "landed" || sale.stage === "review";
+
+/** Feeds a trusted price to the plan and opens a sale for every exit that fired. */
+export function watch(record: PlanRecord, price: number, now: number): boolean {
+  if (record.life !== "watching") return false;
+  const { state, fired } = step(record.plan, record.watch, price, now);
+  record.watch = state;
+  for (const event of fired) {
+    const remaining = BigInt(record.remaining);
+    const amount = sellAmount(record.plan, event.exit, BigInt(record.held), remaining);
+    if (amount <= 0n) continue;
+    record.remaining = (remaining - amount).toString();
+    record.sales.push(openSale(record, event.exit, event.price, event.level, amount, now));
+  }
+  return fired.length > 0;
+}
+
+function openSale(
+  record: PlanRecord,
+  exit: number,
+  price: number,
+  level: number,
+  amount: bigint,
+  now: number,
+  manual = false,
+): Sale {
+  return {
+    exit,
+    firedAt: now,
+    price,
+    level,
+    amount: amount.toString(),
+    manual,
+    stage: record.wallet ? "ask" : "sell",
+    swap: { ...leg(), minOut: null },
+    received: null,
+    pay: leg(),
+    tx: null,
+    block: null,
+    landedAt: null,
+    nextAt: now,
+    code: null,
+    offers: [],
+    paid: null,
+  };
+}
+
+/** The owner pulls the cord: everything left is sold now, whatever the price. */
+export function sellNow(record: PlanRecord, price: number, now: number): boolean {
+  const amount = BigInt(record.remaining);
+  if (record.life !== "watching" || amount <= 0n) return false;
+  const exit = Math.max(0, record.watch.fired.indexOf(null));
+  record.watch = {
+    ...record.watch,
+    lastPrice: price,
+    lastAt: Math.max(now, record.watch.lastAt),
+    fired: record.watch.fired.map((fired) => fired ?? { at: now, price, level: price }),
+  };
+  record.remaining = "0";
+  record.sales.push(openSale(record, exit, price, price, amount, now, true));
+  return true;
+}
+
+export type Confirm = (tx: string, record: PlanRecord) => Promise<{ block: number } | null>;
+
+/** A payout may take a moment to show on the chain, so a plan stays open a little to prove it. */
+export const proven = (sale: Sale, now: number, confirm?: Confirm) =>
+  settled(sale) &&
+  !(confirm && sale.tx && sale.block === null && now - (sale.landedAt ?? 0) < 180_000);
+
+/** Reads each payout back from BNB Chain itself. */
+export async function confirmPayouts(record: PlanRecord, now: number, confirm?: Confirm) {
+  if (!confirm) return;
+  for (const sale of record.sales) {
+    if (sale.stage !== "landed" || sale.block !== null || !sale.tx || sale.nextAt > now) continue;
+    const seen = await confirm(sale.tx, record).catch(() => null);
+    if (seen) sale.block = seen.block;
+    else sale.nextAt = now + 15_000;
+  }
+}
+
+/** What the page shows of a plan. Never the grant, keys or provider ids. */
+export function viewOf(record: PlanRecord): PlanView {
+  const zec = (atomic: string) => fromAtomic(atomic, ZEC.decimals);
+  const { watch: state, plan } = record;
+  return {
+    id: record.id,
+    practice: record.practice,
+    wallet: record.wallet,
+    life: record.life,
+    plan,
+    returnTo: record.returnTo,
+    createdAt: record.createdAt,
+    expiresAt: record.expiresAt,
+    reference: state.reference,
+    peak: state.peak,
+    levels: plan.exits.map((exit) => levelNow(exit, state)),
+    price: state.lastPrice,
+    priceAt: state.lastAt,
+    zec: zec(record.held),
+    left: zec(record.remaining),
+    sales: record.sales.map((sale) => ({
+      exit: sale.exit,
+      firedAt: sale.firedAt,
+      price: sale.price,
+      level: sale.level,
+      zec: zec(sale.amount),
+      manual: sale.manual,
+      stage: sale.stage,
+      dollars: sale.received ? fromAtomic(sale.received, DOLLARS[plan.into].decimals) : null,
+      tx: sale.tx,
+      block: sale.block,
+      landedAt: sale.landedAt,
+      code: sale.code,
+      walletOpen: sale.walletOpen ?? false,
+      offer:
+        sale.stage === "ask" && sale.offers.length
+          ? offerView(sale.offers.at(-1)!, plan.into)
+          : null,
+    })),
+    back: record.back
+      ? {
+          why: record.back.why,
+          stage: record.back.stage,
+          zec: record.back.amount ? zec(record.back.amount) : null,
+          tx: record.back.tx,
+        }
+      : null,
+    deposit: record.agent?.depositAddress
+      ? {
+          address: record.agent.depositAddress,
+          least: record.agent.minDeposit ? zec(record.agent.minDeposit) : null,
+        }
+      : null,
+    code:
+      record.agent?.code ??
+      record.sales.find((sale) => sale.stage === "review")?.code ??
+      record.back?.code ??
+      null,
+    drill: Boolean(record.drill),
+    crossedAt: state.crossedSince.reduce<number | null>(
+      (first, at, i) =>
+        at === null || state.fired[i] ? first : first === null ? at : Math.min(first, at),
+      null,
+    ),
+  };
+}
+
+function offerView(offer: Offer, into: keyof typeof DOLLARS) {
+  const { decimals } = DOLLARS[into];
+  return {
+    address: offer.address,
+    dollars: fromAtomic(offer.out, decimals),
+    least: fromAtomic(offer.minOut, decimals),
+    until: offer.at + OFFER_FRESH_MS,
+    seconds: offer.seconds,
+  };
+}

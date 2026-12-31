@@ -1,13 +1,8 @@
 import type { Plan } from "./plan";
+import { Refusal } from "./refusal";
 import type { MarketView, PlanView } from "./view";
 
 /** Calls from the page to its own server. Every failure becomes a short code. */
-export class CallError extends Error {
-  constructor(readonly code: string) {
-    super(code);
-  }
-}
-
 async function call<T>(
   path: string,
   init: { method?: string; body?: unknown; token?: string } = {},
@@ -24,10 +19,10 @@ async function call<T>(
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
     });
   } catch {
-    throw new CallError("offline");
+    throw new Refusal("offline");
   }
   const body = (await response.json().catch(() => null)) as { error?: string } | null;
-  if (!response.ok) throw new CallError(body?.error ?? "other");
+  if (!response.ok) throw new Refusal(body?.error ?? "other");
   return body as T;
 }
 
@@ -53,26 +48,24 @@ export interface RouteQuote {
   seconds: number;
 }
 
+/** The nearest of 1, 2, 5, 10, 20, 50 and so on. */
+export function roundSize(zec: number): number {
+  const base = 10 ** Math.floor(Math.log10(zec));
+  const step = [1, 2, 5, 10].reduce((best, next) =>
+    Math.abs(Math.log(zec / base / next)) < Math.abs(Math.log(zec / base / best)) ? next : best,
+  );
+  return Number((step * base).toPrecision(1));
+}
+
 export const api = {
   market: () => call<MarketView>("/api/market"),
+  /** Asks for a round size near the real one: the cost hardly changes, and the size stays private. */
   quote: (zec: number, into: string) =>
-    call<RouteQuote>(`/api/quote?zec=${Number(zec.toPrecision(2))}&into=${into}`),
-  practise: (plan: Plan) =>
-    call<{ view: PlanView; token: string }>("/api/plans", {
-      method: "POST",
-      body: { practice: true, plan },
-    }),
+    call<RouteQuote>(`/api/quote?zec=${roundSize(zec)}&into=${into}`),
   prepare: (plan: Plan, returnTo: string, owner: OwnerKey) =>
     call<Prepared>("/api/plans", { method: "POST", body: { plan, returnTo, owner } }),
-  hold: (plan: Plan, returnTo: string) =>
-    call<{ view: PlanView; token: string }>("/api/plans", {
-      method: "POST",
-      body: { wallet: true, plan, returnTo },
-    }),
-  offer: ({ id, token }: Ticket) =>
-    call<PlanView>(`/api/plans/${id}/offer`, { method: "POST", token }),
-  paid: ({ id, token }: Ticket, tx: string | null) =>
-    call<PlanView>(`/api/plans/${id}/paid`, { method: "POST", token, body: { tx } }),
+  swap: <T>(ask: string, body: object) =>
+    call<T>("/api/swap", { method: "POST", body: { ask, ...body } }),
   sell: ({ id, token }: Ticket) =>
     call<PlanView>(`/api/plans/${id}/sell`, { method: "POST", token }),
   sign: ({ id, token }: Ticket, signed_data: unknown) =>
@@ -82,8 +75,6 @@ export const api = {
       body: { signed_data, accepted: true },
     }),
   read: ({ id, token }: Ticket) => call<PlanView>(`/api/plans/${id}`, { token }),
-  drill: ({ id, token }: Ticket) =>
-    call<PlanView>(`/api/plans/${id}/drill`, { method: "POST", token }),
   stop: ({ id, token }: Ticket) =>
     call<PlanView>(`/api/plans/${id}/stop`, { method: "POST", token }),
 };

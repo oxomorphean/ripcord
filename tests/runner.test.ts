@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { arm } from "@/lib/engine";
-import { zecToAtomic, type Dollar } from "@/lib/plan";
+import { type Dollar } from "@/lib/plan";
 import { readSentence } from "@/lib/sentence";
 import {
   DeskError,
@@ -8,10 +8,11 @@ import {
   type Operation,
   type PayRequest,
   type SwapRequest,
-} from "@/lib/server/desk";
-import { PracticeDesk } from "@/lib/server/practice";
-import type { PlanRecord } from "@/lib/server/record";
-import { advance, sendBack, watch } from "@/lib/server/runner";
+} from "@/lib/desk";
+import { PracticeDesk } from "@/lib/practice";
+import type { PlanRecord } from "@/lib/record";
+import { advance, sendBack } from "@/lib/runner";
+import { newRecord, watch } from "@/lib/sale";
 
 const ADDRESS = "0x1111111111111111111111111111111111111111";
 const HOME = "u1home";
@@ -19,25 +20,8 @@ const start = 1_800_000_000_000;
 
 function record(text: string, price = 1000): PlanRecord {
   const { plan } = readSentence(`${text} to ${ADDRESS}`, price);
-  const held = zecToAtomic(plan.amount ?? 0).toString();
-  return {
-    v: 1,
-    id: "p",
-    practice: false,
-    wallet: false,
-    life: "watching",
-    plan,
-    returnTo: HOME,
-    createdAt: start,
-    expiresAt: start + plan.days * 86_400_000,
-    watch: arm(plan, price, start),
-    held,
-    remaining: held,
-    sales: [],
-    back: null,
-    agent: null,
-    book: null,
-  };
+  const made = newRecord("p", plan, price, "agent", start);
+  return { ...made, life: "watching", returnTo: HOME };
 }
 
 /** Small deterministic random source, so a failing run can be repeated. */

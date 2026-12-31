@@ -1,8 +1,8 @@
-import { randomUUID } from "node:crypto";
-import { finished, sellAmount, step } from "../engine";
-import { DOLLARS, ZEC, fromAtomic } from "../plan";
+import { finished } from "./engine";
+import { DOLLARS, ZEC, fromAtomic } from "./plan";
 import { DeskError, type Desk, type Operation } from "./desk";
-import type { GoingBack, Leg, PlanRecord, Sale } from "./record";
+import type { GoingBack, PlanRecord, Sale } from "./record";
+import { confirmPayouts, leg, proven, settled, type Confirm } from "./sale";
 
 /**
  * Turns a fired exit into dollars on BNB Chain. Every step follows the same three rules:
@@ -12,8 +12,6 @@ import type { GoingBack, Leg, PlanRecord, Sale } from "./record";
  * 2. A new key is used only when the money is proven to be still there.
  * 3. When neither can be shown, the plan stops and asks a person to look.
  */
-
-export type Confirm = (tx: string, record: PlanRecord) => Promise<{ block: number } | null>;
 
 export interface RunContext {
   desk: Desk;
@@ -33,70 +31,6 @@ export const RUN_RULES = {
   tries: 6,
   followMs: 4_000,
 };
-
-const leg = (): Leg => ({ key: null, id: null, tries: 0 });
-export const settled = (sale: Sale) => sale.stage === "landed" || sale.stage === "review";
-
-/** Feeds a trusted price to the plan and opens a sale for every exit that fired. */
-export function watch(record: PlanRecord, price: number, now: number): boolean {
-  if (record.life !== "watching") return false;
-  const { state, fired } = step(record.plan, record.watch, price, now);
-  record.watch = state;
-  for (const event of fired) {
-    const remaining = BigInt(record.remaining);
-    const amount = sellAmount(record.plan, event.exit, BigInt(record.held), remaining);
-    if (amount <= 0n) continue;
-    record.remaining = (remaining - amount).toString();
-    record.sales.push(openSale(record, event.exit, event.price, event.level, amount, now));
-  }
-  return fired.length > 0;
-}
-
-function openSale(
-  record: PlanRecord,
-  exit: number,
-  price: number,
-  level: number,
-  amount: bigint,
-  now: number,
-  manual = false,
-): Sale {
-  return {
-    exit,
-    firedAt: now,
-    price,
-    level,
-    amount: amount.toString(),
-    manual,
-    stage: record.wallet ? "ask" : "sell",
-    swap: { ...leg(), minOut: null },
-    received: null,
-    pay: leg(),
-    tx: null,
-    block: null,
-    landedAt: null,
-    nextAt: now,
-    code: null,
-    offers: [],
-    paid: null,
-  };
-}
-
-/** The owner pulls the cord: everything left is sold now, whatever the price. */
-export function sellNow(record: PlanRecord, price: number, now: number): boolean {
-  const amount = BigInt(record.remaining);
-  if (record.life !== "watching" || amount <= 0n) return false;
-  const exit = Math.max(0, record.watch.fired.indexOf(null));
-  record.watch = {
-    ...record.watch,
-    lastPrice: price,
-    lastAt: Math.max(now, record.watch.lastAt),
-    fired: record.watch.fired.map((fired) => fired ?? { at: now, price, level: price }),
-  };
-  record.remaining = "0";
-  record.sales.push(openSale(record, exit, price, price, amount, now, true));
-  return true;
-}
 
 /** Starts sending unsold ZEC home. Sales already under way finish on their own. */
 export function sendBack(record: PlanRecord, why: GoingBack["why"], now: number) {
@@ -181,7 +115,7 @@ async function advanceSale(record: PlanRecord, sale: Sale, context: RunContext):
       if (patient && Number(fromAtomic(quoted, DOLLARS[into].decimals)) < fair)
         return later(5_000, "thin_market");
       sale.swap.minOut = ((quoted * BigInt(100 - RUN_RULES.slippage)) / 100n).toString();
-      sale.swap.key = `rip-swap-${randomUUID()}`;
+      sale.swap.key = `rip-swap-${crypto.randomUUID()}`;
       save();
     }
     const key = sale.swap.key;
@@ -206,7 +140,7 @@ async function advanceSale(record: PlanRecord, sale: Sale, context: RunContext):
     // A practice plan may leave the address out: nothing is sent anywhere.
     const recipient = address?.toLowerCase() ?? (record.practice ? "practice" : null);
     if (!recipient || !sale.received) return review("no_recipient");
-    sale.pay.key ??= `rip-pay-${randomUUID()}`;
+    sale.pay.key ??= `rip-pay-${crypto.randomUUID()}`;
     save();
     const key = sale.pay.key;
     const owed = BigInt(sale.received);
@@ -312,7 +246,7 @@ async function advanceBack(
         return;
       }
       back.amount = held.toString();
-      back.leg.key = `rip-back-${randomUUID()}`;
+      back.leg.key = `rip-back-${crypto.randomUUID()}`;
       save();
     }
     const key = back.leg.key;
@@ -329,22 +263,6 @@ async function advanceBack(
   if (back.stage === "sending") {
     const operation = await read(() => desk.follow(back.leg.id ?? ""));
     return operation ? absorb(operation) : later(RUN_RULES.followMs);
-  }
-}
-
-/** A payout may take a moment to show on the chain, so a plan stays open a little to prove it. */
-export const proven = (sale: Sale, now: number, confirm?: Confirm) =>
-  settled(sale) &&
-  !(confirm && sale.tx && sale.block === null && now - (sale.landedAt ?? 0) < 180_000);
-
-/** Reads each payout back from BNB Chain itself. */
-export async function confirmPayouts(record: PlanRecord, now: number, confirm?: Confirm) {
-  if (!confirm) return;
-  for (const sale of record.sales) {
-    if (sale.stage !== "landed" || sale.block !== null || !sale.tx || sale.nextAt > now) continue;
-    const seen = await read(() => confirm(sale.tx!, record));
-    if (seen) sale.block = seen.block;
-    else sale.nextAt = now + 15_000;
   }
 }
 

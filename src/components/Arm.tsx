@@ -1,15 +1,15 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { checkEvm, checkZcash, shorten } from "@/lib/address";
-import { api, CallError, type Prepared, type Ticket } from "@/lib/client";
+import { shorten } from "@/lib/address";
+import { api, type Prepared } from "@/lib/client";
+import { localDesk, localKeeper, serverKeeper, type Keeper } from "@/lib/keeper";
 import { hasNoir, noirAddress } from "@/lib/noir";
 import { createPasskey, hasPasskeys, signIntent } from "@/lib/passkey";
-import { DOLLARS, type Plan } from "@/lib/plan";
+import { addressProblem, type Plan } from "@/lib/plan";
+import { Refusal } from "@/lib/refusal";
 import type { PlanView } from "@/lib/view";
 import { formatZec, type Words } from "@/lib/words";
-
-const CONTRACTS = Object.values(DOLLARS).map((dollar) => dollar.contract);
 
 /**
  * Real ZEC. Either it stays in the owner's wallet and the owner approves the sale, or the watcher may
@@ -27,7 +27,7 @@ export function Arm({
   /** Whether this server can sell on its own. */
   live: boolean;
   words: Words;
-  onArmed: (ticket: Ticket, view: PlanView) => void;
+  onArmed: (keeper: Keeper, view: PlanView) => void;
   onBack: () => void;
 }) {
   const [address, setAddress] = useState(plan.address ?? "");
@@ -47,20 +47,19 @@ export function Arm({
     setError(null);
     const to = address.trim();
     const home = returnTo.trim();
-    const checked = checkEvm(to, CONTRACTS);
-    if (checked !== "ok") return fail(`address_${checked}`);
-    const kind = await checkZcash(home);
-    if (kind !== "transparent") return fail(kind ? "return_shielded" : "return_invalid");
+    const problem = await addressProblem(to || null, home);
+    if (problem) return fail(problem);
     if (by === "wallet") {
       setBusy(true);
       // The tab may be in the background when the price crosses.
       if ("Notification" in window && Notification.permission === "default")
         void Notification.requestPermission();
+      // Safari clears the storage of sites left alone for a week. A plan has to outlast that.
+      void navigator.storage?.persist?.();
       try {
-        const held = await api.hold({ ...plan, address: to }, home);
-        onArmed({ id: held.view.id, token: held.token }, held.view);
+        onArmed(localKeeper(), await localDesk().hold({ ...plan, address: to }, home));
       } catch (problem) {
-        fail(problem instanceof CallError ? problem.code : "other");
+        fail(problem instanceof Refusal ? problem.code : "other");
       } finally {
         setBusy(false);
       }
@@ -71,7 +70,7 @@ export function Arm({
     try {
       setPrepared(await api.prepare({ ...plan, address: to }, home, await createPasskey()));
     } catch (problem) {
-      fail(problem instanceof CallError ? problem.code : "passkey_cancelled");
+      fail(problem instanceof Refusal ? problem.code : "passkey_cancelled");
     } finally {
       setBusy(false);
     }
@@ -84,9 +83,10 @@ export function Arm({
     try {
       const ticket = { id: prepared.view.id, token: prepared.token };
       const signed = await signIntent(prepared.intent.intent);
-      onArmed(ticket, await api.sign(ticket, signed));
+      const view = await api.sign(ticket, signed);
+      onArmed(serverKeeper(ticket), view);
     } catch (problem) {
-      fail(problem instanceof CallError ? problem.code : "passkey_cancelled");
+      fail(problem instanceof Refusal ? problem.code : "passkey_cancelled");
     } finally {
       setBusy(false);
     }

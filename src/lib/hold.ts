@@ -1,0 +1,159 @@
+import { checkZcash } from "./address";
+import { finished } from "./engine";
+import { DOLLARS, ZEC, fromAtomic, type Dollar } from "./plan";
+import type { PlanRecord, Sale } from "./record";
+import { Refusal } from "./refusal";
+import { OFFER_FRESH_MS, confirmPayouts, proven, settled, type Confirm } from "./sale";
+
+/**
+ * Plans whose ZEC never leaves the owner's wallet. The page only watches: when an exit fires it asks,
+ * and the owner pays a one-time address that turns the ZEC into dollars at their own address. No step
+ * here can move money, so nothing here has to be repeated or undone.
+ */
+
+const POLL_MS = 8_000;
+/** A payment announced without a transaction id, and never seen, is asked for again. */
+const UNSEEN_MS = 45 * 60_000;
+/** An offer under this part of the market price is worse than a short wait. */
+const THIN = 0.92;
+
+/** Where the dollars go, and where ZEC goes if the swap fails. */
+export interface Pair {
+  to: string;
+  home: string;
+}
+export interface FirmOffer {
+  address: string;
+  /** Atomic dollars. */
+  amountOut: string;
+  minOut: string;
+  /** After this a payment is refunded instead of swapped. */
+  deadline: number;
+  seconds: number;
+}
+export interface SwapStatus {
+  state: "unpaid" | "moving" | "short" | "done" | "refunded" | "failed";
+  amountOut: string | null;
+  tx: string | null;
+}
+/** What a wallet plan needs from the outside world. */
+export interface Swaps {
+  estimate(amount: bigint, into: Dollar, pair: Pair): Promise<unknown>;
+  firm(amount: bigint, into: Dollar, pair: Pair): Promise<FirmOffer>;
+  status(address: string): Promise<SwapStatus>;
+  submit(address: string, tx: string): Promise<void>;
+}
+
+export interface HoldContext {
+  swaps: Swaps;
+  now: number;
+  confirm?: Confirm;
+}
+
+async function follow(sale: Sale, { now, swaps }: HoldContext): Promise<void> {
+  sale.nextAt = now + POLL_MS;
+  // Any address handed out may have been paid, also one the page had already replaced.
+  const watched = sale.paid
+    ? sale.offers.filter((offer) => offer.address === sale.paid!.address)
+    : sale.offers.slice(-3);
+  for (const offer of watched) {
+    const seen = await swaps.status(offer.address).catch(() => null);
+    if (!seen) continue;
+    if (seen.state === "unpaid") {
+      if (sale.paid && !sale.paid.tx && now - sale.paid.at > UNSEEN_MS) {
+        sale.paid = null;
+        sale.stage = "ask";
+        sale.code = "payment_not_seen";
+      }
+      continue;
+    }
+    sale.paid ??= { address: offer.address, at: now, tx: null };
+    sale.stage = "paying";
+    sale.code = seen.state === "short" ? "incomplete_deposit" : null;
+    if (seen.state === "refunded" || seen.state === "failed") {
+      sale.stage = "review";
+      sale.code = seen.state === "refunded" ? "refunded" : "swap_failed";
+    } else if (seen.state === "done" && seen.amountOut) {
+      sale.received = seen.amountOut;
+      // The payout hash can trail the status by a moment.
+      if (!seen.tx && now - (sale.paid.doneAt ??= now) < 120_000) return;
+      sale.tx = seen.tx;
+      sale.landedAt = now;
+      sale.stage = "landed";
+    }
+    return;
+  }
+}
+
+export async function advanceHold(record: PlanRecord, context: HoldContext): Promise<void> {
+  const { now } = context;
+  for (const sale of record.sales)
+    if (!settled(sale) && sale.offers.length && sale.nextAt <= now) await follow(sale, context);
+  await confirmPayouts(record, now, context.confirm);
+  if (record.life !== "watching") return;
+  const over = now >= record.expiresAt;
+  // An unanswered question ends with the plan; a payment under way does not.
+  if (over) record.sales = record.sales.filter((sale) => sale.stage !== "ask");
+  if (
+    (over || finished(record.plan, record.watch)) &&
+    record.sales.every((sale) => proven(sale, now, context.confirm))
+  )
+    record.life = record.sales.some((sale) => sale.stage === "review") ? "review" : "done";
+}
+
+const asked = (record: PlanRecord) => {
+  const sale = record.sales.find((x) => x.stage === "ask");
+  if (!record.wallet || !sale) throw new Refusal("nothing_to_pay", 409);
+  return sale;
+};
+
+/** Gets a one-time address for the sale that waits for its owner, or keeps the one still good. */
+export async function takeOffer(
+  record: PlanRecord,
+  price: number | null,
+  { swaps, now }: HoldContext,
+): Promise<void> {
+  const sale = asked(record);
+  const last = sale.offers.at(-1);
+  if (last && now - last.at < OFFER_FRESH_MS) return;
+  const { into, address } = record.plan;
+  const pair = { to: address ?? "", home: record.returnTo ?? "" };
+  const firm = await swaps.firm(BigInt(sale.amount), into, pair);
+  if ((await checkZcash(firm.address)) !== "transparent") throw new Refusal("bad_offer", 502);
+  const dollars = Number(fromAtomic(firm.amountOut, DOLLARS[into].decimals));
+  const worth = Number(fromAtomic(sale.amount, ZEC.decimals)) * (price ?? sale.price);
+  if (dollars < worth * THIN) throw new Refusal("thin_market", 503);
+  sale.offers.push({
+    address: firm.address,
+    at: now,
+    out: firm.amountOut,
+    minOut: firm.minOut,
+    deadline: firm.deadline,
+    seconds: firm.seconds,
+  });
+  sale.code = null;
+}
+
+/** Notes that a wallet window is open, so a page that reloads does not open a second one. */
+export function noteWallet(record: PlanRecord, open: boolean) {
+  asked(record).walletOpen = open;
+}
+
+/** The owner paid the current offer. Returns its address, to tell 1Click where to look. */
+export function markPaid(record: PlanRecord, tx: string | null, now: number): string {
+  const sale = asked(record);
+  const last = sale.offers.at(-1);
+  if (!last) throw new Refusal("nothing_to_pay", 409);
+  sale.paid = { address: last.address, at: now, tx };
+  sale.stage = "paying";
+  sale.code = null;
+  sale.nextAt = 0;
+  return last.address;
+}
+
+/** Nothing was ever taken, so stopping only ends the watch. Payments under way still pay out. */
+export function stopHold(record: PlanRecord, now: number) {
+  record.sales = record.sales.filter((sale) => sale.stage !== "ask");
+  if (record.sales.every(settled)) record.life = "done";
+  else record.expiresAt = Math.min(record.expiresAt, now);
+}

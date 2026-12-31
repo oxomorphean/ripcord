@@ -1,0 +1,98 @@
+import { api, type Ticket } from "./client";
+import type { FirmOffer, SwapStatus } from "./hold";
+import { LocalDesk } from "./local";
+import type { PlanView } from "./view";
+
+/**
+ * Whatever looks after the plan on screen: this browser itself, or the server for a plan that sells
+ * on its own. The page does not have to know which.
+ */
+export interface Keeper {
+  /** Opens a server plan in another browser. A plan kept here has no link, because it is only here. */
+  link: string | null;
+  read(): Promise<PlanView>;
+  sell(): Promise<PlanView>;
+  stop(): Promise<PlanView>;
+  forget(): void;
+}
+
+const TICKET = "ripcord.plan";
+
+let desk: LocalDesk | null = null;
+export function localDesk(): LocalDesk {
+  desk ??= new LocalDesk({
+    storage: localStorage,
+    lock: (work) => navigator.locks.request("ripcord.local", work) as ReturnType<typeof work>,
+    price: async () => (await api.market()).price,
+    cost: async (amount, into) =>
+      (await api.quote(Number(amount) / 1e8, into).catch(() => ({ cost: 0.8 }))).cost,
+    swaps: {
+      estimate: (amount, into, pair) =>
+        api.swap("estimate", { amount: amount.toString(), into, pair }),
+      firm: (amount, into, pair) =>
+        api.swap<FirmOffer>("firm", { amount: amount.toString(), into, pair }),
+      status: (address) => api.swap<SwapStatus>("status", { address }),
+      submit: (address, tx) => api.swap("submit", { address, tx }),
+    },
+    confirm: async (tx, { plan }) => {
+      const { block } = await api.swap<{ block: number | null }>("payout", {
+        tx,
+        into: plan.into,
+        to: plan.address,
+      });
+      return block === null ? null : { block };
+    },
+    clock: Date.now,
+    id: () => crypto.randomUUID(),
+  });
+  return desk;
+}
+
+export function localKeeper(): Keeper {
+  const own = localDesk();
+  return {
+    link: null,
+    read: () => own.read(),
+    sell: () => own.sell(),
+    stop: () => own.stop(),
+    forget: () => own.drop(),
+  };
+}
+
+export function serverKeeper(ticket: Ticket): Keeper {
+  localStorage.setItem(TICKET, JSON.stringify(ticket));
+  return {
+    link: `${location.origin}/#plan=${ticket.id}.${ticket.token}`,
+    read: () => api.read(ticket),
+    sell: () => api.sell(ticket),
+    stop: () => api.stop(ticket),
+    forget: () => localStorage.removeItem(TICKET),
+  };
+}
+
+/** Finds the plan this browser was looking after before a reload, or the one a private link names. */
+export function findKeeper(): Keeper | null {
+  // A private link carries the plan after the #, which browsers never send to a server.
+  const [, id, token] = /^#plan=([\w-]{10,40})\.([\w-]{20,100})$/.exec(location.hash) ?? [];
+  if (id) {
+    localStorage.setItem(TICKET, JSON.stringify({ id, token }));
+    history.replaceState(null, "", location.pathname);
+  }
+  // Real ZEC watched from this page comes first: nothing else watches it.
+  if (localDesk().peek()) return localKeeper();
+  try {
+    const saved = localStorage.getItem(TICKET);
+    return saved ? serverKeeper(JSON.parse(saved) as Ticket) : null;
+  } catch {
+    localStorage.removeItem(TICKET);
+    return null;
+  }
+}
+
+/** Calls `work` at a steady pace, also while the page is in the background. */
+export function beat(everyMs: number, work: () => void): () => void {
+  const worker = new Worker("/beat.js");
+  worker.onmessage = work;
+  worker.postMessage(everyMs);
+  return () => worker.terminate();
+}

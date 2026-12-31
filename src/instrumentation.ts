@@ -1,6 +1,6 @@
-/** Starts the watcher inside the web server, so one process is the whole app. */
+/** Starts the watcher inside the web server, when there is a partner key for it to work with. */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.RIPCORD_WATCH === "off") return;
-  const { service } = await import("./lib/server/service");
-  service().start();
+  const { app } = await import("./lib/server/app");
+  app().agents?.start();
 }

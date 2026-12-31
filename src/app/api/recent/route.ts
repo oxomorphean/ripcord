@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { getJson } from "@/lib/server/fetch";
 import { answer, reply } from "@/lib/server/http";
-import { Refusal } from "@/lib/server/service";
+import { Refusal } from "@/lib/refusal";
 
 export const dynamic = "force-dynamic";
 

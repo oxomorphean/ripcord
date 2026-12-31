@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { checkEvm, checkZcash } from "./address";
+import { Refusal } from "./refusal";
 
 /**
  * A plan is what one sentence means: how much ZEC, the prices that make it sell, and where the
@@ -132,4 +134,26 @@ export function fromAtomic(value: bigint | string, decimals: number): string {
 /** A plan amount is typed by a person, so eight decimals is all it can carry. */
 export function zecToAtomic(amount: number): bigint {
   return toAtomic(amount.toFixed(ZEC.decimals), ZEC.decimals);
+}
+
+/** Checks a plan that came from outside against the price now, and says what is wrong with it. */
+export function checkPlan(input: unknown, price: number): Plan {
+  const parsed = planSchema.safeParse(input);
+  if (!parsed.success) throw new Refusal("bad_plan");
+  const [problem] = problems(parsed.data, price);
+  if (problem) throw new Refusal(problem);
+  return parsed.data;
+}
+
+const CONTRACTS = Object.values(DOLLARS).map((dollar) => dollar.contract);
+
+/** Both addresses are checked before anything is armed, because neither can be changed later. */
+export async function addressProblem(to: string | null, home: string): Promise<string | null> {
+  if (!to) return "no_address";
+  const checked = checkEvm(to, CONTRACTS);
+  if (checked !== "ok") return `address_${checked}`;
+  const kind = await checkZcash(home);
+  if (!kind) return "return_invalid";
+  // NEAR can pay transparent Zcash addresses only. ZEC sent back to any other would be stuck.
+  return kind === "transparent" ? null : "return_shielded";
 }

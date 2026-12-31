@@ -65,12 +65,16 @@ const en = {
         : "Your stop, and that you have one.",
     ],
   ],
-  outsideNote: (sealed: boolean) =>
+  outsideNote: (sealed: boolean, kept: boolean) =>
     `${
       sealed
         ? "NEAR's operators can see inside the private ledger"
         : "The swap itself is public on NEAR once it happens"
-    }. Someone comparing amounts and times can guess that the two payments belong together. Whoever runs this server can read the plan.`,
+    }. Someone comparing amounts and times can guess that the two payments belong together. ${
+      kept
+        ? "The plan itself stays in this browser. This server never gets it."
+        : "Whoever runs this server can read the plan."
+    }`,
   running: {
     practice: "Practice",
     live: "Live",
@@ -96,13 +100,14 @@ const en = {
   soldTitle: "Sold",
   newPlan: "New plan",
   sources: (n: number) => `${n} price sources`,
-  noPrice: "No price two sources agree on. Nothing will be sold.",
+  stale: (s: number) => `Not watching: no price for ${s} s`,
   steps: { crossed: "Crossed", sold: "Sold", landed: "On BNB Chain", practiceLanded: "Paid out" },
   seconds: (n: number) => `${n} s`,
   who: "Who sells",
   byWallet: ["I approve it", "Your ZEC stays in your wallet"],
   byWatcher: ["The watcher does", "Works while you sleep"],
-  walletRules: "Nothing leaves your wallet now. When the price crosses:",
+  walletRules:
+    "Your ZEC stays in your wallet and the plan in this browser. When the price crosses:",
   walletSteps: (zec: string, into: string, address: string) => [
     "this page asks you to approve, so keep it open",
     `you pay ${zec} ZEC to a one-time address`,
@@ -110,9 +115,11 @@ const en = {
   ],
   walletRisk:
     "A stop does not guarantee its price: Zcash needs several minutes to confirm, and the price moves meanwhile.",
-  keepOpen: "Keep this page open. It asks you when the price crosses.",
+  keepOpen: "This page is the watcher. Keep it open and this device awake.",
+  keepAwake: "Keep the screen on",
+  awake: "Screen stays on",
+  checkWallet: "Your wallet was already asked to pay. Look there before you pay again.",
   keepOpenDone: "The price crossed your level. Approve the sale.",
-  notWatching: "This server is not watching prices, so nothing can be armed.",
   selling: "Selling",
   byHand: "By hand",
   send: (zec: string) => `Send ${zec} ZEC`,
@@ -155,6 +162,7 @@ const en = {
   verify: "See on BscScan",
   confirmed: (block: string) => `Read back from block ${block}`,
   errors: {
+    already_armed: "A plan is already armed in this browser. Stop it first.",
     no_price: "No trusted price right now. Try again in a moment.",
     no_partner_key: "This server can only practise.",
     no_address: "Add a BNB Chain address.",
@@ -167,7 +175,6 @@ const en = {
     route_refused: "NEAR does not take this amount or address.",
     no_quote: "No quote right now. Try again in a moment.",
     thin_market: "The quote is far under the market. Try again in a moment.",
-    sent_untold: "Your wallet has sent the ZEC. Telling the watcher…",
     nothing_to_pay: "There is nothing to pay any more.",
     payment_not_seen: "No payment was seen. If you sent none, approve again.",
     incomplete_deposit: "Less ZEC arrived than the sale needs. NEAR sends it back.",
@@ -243,12 +250,16 @@ const vi: Words = {
         : "Mức cắt, và việc bạn có đặt lệnh.",
     ],
   ],
-  outsideNote: (sealed) =>
+  outsideNote: (sealed, kept) =>
     `${
       sealed
         ? "Người vận hành NEAR xem được sổ kín"
         : "Lần đổi tiền sẽ công khai trên NEAR khi nó xảy ra"
-    }. Ai so số lượng và thời điểm vẫn có thể đoán hai khoản này là một. Người chạy máy chủ này đọc được lệnh.`,
+    }. Ai so số lượng và thời điểm vẫn có thể đoán hai khoản này là một. ${
+      kept
+        ? "Bản thân lệnh nằm lại trong trình duyệt này, máy chủ không hề nhận."
+        : "Người chạy máy chủ này đọc được lệnh."
+    }`,
   running: {
     practice: "Chạy thử",
     live: "Thật",
@@ -274,13 +285,13 @@ const vi: Words = {
   soldTitle: "Đã bán",
   newPlan: "Lệnh mới",
   sources: (n) => `${n} nguồn giá`,
-  noPrice: "Chưa có giá nào được hai nguồn xác nhận. Sẽ không bán gì.",
+  stale: (s) => `Đang không canh được: ${s} giây chưa có giá`,
   steps: { crossed: "Chạm mức", sold: "Đã bán", landed: "Tới BNB Chain", practiceLanded: "Đã trả" },
   seconds: (n) => `${n} giây`,
   who: "Ai bán",
   byWallet: ["Tôi tự duyệt", "ZEC nằm yên trong ví bạn"],
   byWatcher: ["Bộ canh tự bán", "Chạy cả khi bạn ngủ"],
-  walletRules: "Bây giờ chưa có gì rời ví. Khi giá chạm mức:",
+  walletRules: "ZEC ở lại trong ví, lệnh ở lại trong trình duyệt này. Khi giá chạm mức:",
   walletSteps: (zec, into, address) => [
     "trang này hỏi bạn duyệt, nên hãy để trang mở",
     `bạn trả ${zec} ZEC vào một địa chỉ dùng một lần`,
@@ -288,9 +299,11 @@ const vi: Words = {
   ],
   walletRisk:
     "Lệnh cắt lỗ không bảo đảm đúng giá: Zcash cần vài phút để xác nhận, trong lúc đó giá vẫn chạy.",
-  keepOpen: "Hãy để trang này mở. Giá chạm mức là trang hỏi bạn.",
+  keepOpen: "Chính trang này canh giá. Hãy để trang mở và máy đừng ngủ.",
+  keepAwake: "Giữ màn hình sáng",
+  awake: "Đang giữ màn hình sáng",
+  checkWallet: "Ví đã được hỏi trả một lần. Hãy xem trong ví trước khi trả lại.",
   keepOpenDone: "Giá đã chạm mức của bạn. Hãy duyệt bán.",
-  notWatching: "Máy chủ này không canh giá nên không đặt lệnh được.",
   selling: "Đang bán",
   byHand: "Tự bấm bán",
   send: (zec) => `Gửi ${zec} ZEC`,
@@ -333,6 +346,7 @@ const vi: Words = {
   verify: "Xem trên BscScan",
   confirmed: (block) => `Đã đọc lại từ khối ${block}`,
   errors: {
+    already_armed: "Trình duyệt này đang có một lệnh. Hãy dừng lệnh đó trước.",
     no_price: "Chưa có giá đáng tin. Thử lại sau giây lát.",
     no_partner_key: "Máy chủ này chỉ chạy thử được.",
     no_address: "Thêm địa chỉ BNB Chain.",
@@ -345,7 +359,6 @@ const vi: Words = {
     route_refused: "NEAR không nhận số lượng hoặc địa chỉ này.",
     no_quote: "Chưa có báo giá. Thử lại sau giây lát.",
     thin_market: "Báo giá thấp hơn thị trường nhiều. Thử lại sau giây lát.",
-    sent_untold: "Ví đã gửi ZEC. Đang báo cho bộ canh…",
     nothing_to_pay: "Không còn gì để trả nữa.",
     payment_not_seen: "Chưa thấy khoản trả nào. Nếu bạn chưa gửi, hãy duyệt lại.",
     incomplete_deposit: "ZEC tới ít hơn mức cần. NEAR sẽ trả lại.",

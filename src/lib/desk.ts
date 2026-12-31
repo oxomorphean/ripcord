@@ -1,4 +1,4 @@
-import type { Dollar } from "../plan";
+import type { Dollar } from "./plan";
 
 /**
  * What the watcher needs from whoever holds the ZEC. The live desk talks to the NEAR Intents Agent

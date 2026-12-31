@@ -1,5 +1,7 @@
-import { DeskError } from "./desk";
-import { Refusal, service, type Service } from "./service";
+import { DeskError } from "../desk";
+import { Refusal } from "../refusal";
+import { agents } from "./app";
+import type { Service } from "./service";
 
 const HEADERS = { "Cache-Control": "no-store" };
 
@@ -42,7 +44,7 @@ export async function readBody(request: Request, most = 20_000): Promise<Record<
 /** The browser that armed a plan holds its token. A wrong id and a wrong token look the same. */
 export function open(request: Request, id: string): Service {
   const token = /^Bearer ([\w-]{20,100})$/.exec(request.headers.get("authorization") ?? "")?.[1];
-  const current = service();
+  const current = agents();
   if (!token || !current.allowed(id, token)) throw new Refusal("not_found", 404);
   return current;
 }

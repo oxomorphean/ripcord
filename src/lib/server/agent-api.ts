@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { DOLLARS, ZEC, zecToAtomic, type Dollar, type Plan } from "../plan";
-import { DeskError, type Desk, type Operation, type PayRequest, type SwapRequest } from "./desk";
+import { DeskError, type Desk, type Operation, type PayRequest, type SwapRequest } from "../desk";
 import { getJson } from "./fetch";
 
 /** Thin client for the NEAR Intents Agent API, written against its published reference. */

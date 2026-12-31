@@ -5,7 +5,9 @@
   "license": "MIT",
   "type": "module",
   "description": "A private stop-loss for ZEC that lands in USDT on BNB Chain.",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 3601",
     "build": "next build",

@@ -1,0 +1,105 @@
+# Ripcord
+
+A private stop-loss for ZEC. Write one sentence, and when the price breaks your level your shielded
+ZEC becomes USDT or USDC on BNB Chain.
+
+> Keep 12 ZEC, sell if it drops 15%, into USDT
+
+A stop price on an exchange is a secret you share with the exchange, and holding ZEC there gives up
+the reason to hold ZEC. Ripcord keeps the ZEC in your own wallet and the stop price in your own
+browser. Our server never receives it.
+
+## Try it
+
+```bash
+npm ci
+npm run build
+npm start
+```
+
+Open http://127.0.0.1:3601. It needs Node 24 or newer and no keys.
+
+1. Change the sentence, or drag the orange line. Each moves the other.
+2. **Past crashes** plays your plan through real ZEC days, minute by minute.
+3. **Arm in practice** runs a plan on the live price, and a button lets you make the price fall.
+4. **Arm** watches for real. When the level breaks, NoirWallet opens with the sale filled in. Any
+   other Zcash wallet can scan the same one-time address.
+5. **Everyone else** shows what an outsider can see.
+
+## How a sale runs
+
+```
+your browser              Ripcord server        NEAR Intents 1Click      BNB Chain
+holds the plan
+checks the price   ─────▶ price of 4 sources
+level breaks, 20 s
+asks for a swap    ─────▶ passes it on   ─────▶ one-time Zcash address
+you approve in NoirWallet: shielded ZEC ──────▶ swaps
+                                                pays out          ─────▶ USDT at your address
+reads the payout   ─────▶ asks a BNB Chain node ───────────────────────▶ block number
+```
+
+- A price counts only when at least two fresh sources agree within 2%, and it has to stay past the
+  level for 20 seconds. One wrong print on one exchange sells nothing.
+- If the swap fails, NEAR sends the ZEC back to your own transparent address.
+- "On BNB Chain" appears after the transfer was read back from the chain, not when NEAR reports it.
+
+### Plans that sell on their own
+
+With a NEAR Intents partner key the server can also sell while you sleep, through the
+[Agent API](https://docs.near-intents.org). One passkey signature creates an account that holds the
+ZEC and may do two things: swap into the dollar you chose, and pay the two addresses you signed. The
+watcher's grant cannot send money anywhere else. The server has to store these plans, and does so
+encrypted.
+
+## Who sees what
+
+|                                                | Your ZEC wallet pays  | The stop price | The swap                      | USDT arrives |
+| ---------------------------------------------- | --------------------- | -------------- | ----------------------------- | ------------ |
+| Anyone reading the blockchains                 | amount, not from whom | no             | yes, or no with a partner key | yes          |
+| NEAR Intents                                   | yes                   | no             | yes                           | yes          |
+| Ripcord's server, wallet plans                 | when you sell         | **no**         | yes                           | yes          |
+| Ripcord's server, plans that sell on their own | yes                   | yes            | yes                           | yes          |
+
+What it does not hide: the ZEC payment and the dollar payout are both public. Someone who compares
+amounts and times can guess that they belong together.
+
+## Limits worth knowing
+
+- **A stop does not guarantee its price.** Zcash takes several minutes to confirm and the price keeps
+  moving. In a fast crash you get less than the level says.
+- **Stops often sell too early.** The page counts how often your level broke in the past 12 months and
+  how often the price came back within 30 days. For ZEC in 2026 that was nearly always. We show it
+  before you arm.
+- For wallet plans the page is the watcher, so it has to stay open on a device that is awake.
+- NEAR pays ZEC to transparent addresses only, so ZEC that comes back needs shielding again.
+- No sale with real ZEC has been made with this code yet. The payment steps are tested against a
+  stand-in that checks every request against NEAR's published schemas.
+
+## Tests
+
+```bash
+npm run verify
+```
+
+```bash
+npm run test:e2e
+```
+
+`verify` runs the types, the linter, the unit tests and the build. One unit test puts 2,000 random
+runs of lost answers, failures and restarts through the selling code and checks that no coin is lost
+or paid twice. `test:e2e` needs `npm run build` first and uses the installed Chrome.
+
+## Where things are
+
+| Path                   | What it does                                                 |
+| ---------------------- | ------------------------------------------------------------ |
+| `src/lib/sentence.ts`  | Reads English and Vietnamese sentences, on the device, no AI |
+| `src/lib/engine.ts`    | Decides which prices to trust and when a level has broken    |
+| `src/lib/local.ts`     | Plans that live in the browser                               |
+| `src/lib/hold.ts`      | Selling from the owner's wallet                              |
+| `src/lib/runner.ts`    | Selling on its own, safe to repeat after any failure         |
+| `src/lib/server/`      | Prices, the swap relay, the Agent API, encrypted storage     |
+| `scripts/near-mock.ts` | The stand-in for NEAR used by the tests                      |
+
+Settings are in [.env.example](.env.example). The code is under the [MIT License](LICENSE).

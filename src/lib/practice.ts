@@ -1,4 +1,4 @@
-import { DOLLARS, type Dollar } from "../plan";
+import { DOLLARS, type Dollar } from "./plan";
 import type { Desk, Operation, PayRequest, SwapRequest } from "./desk";
 
 /** What the public route kept on a 10 ZEC quote on 31 December 2026, used when no quote answers. */

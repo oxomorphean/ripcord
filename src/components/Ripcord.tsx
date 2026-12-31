@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { replayYear, type Candle } from "@/lib/backtest";
-import { api, CallError, type Ticket } from "@/lib/client";
+import { api } from "@/lib/client";
+import { beat, findKeeper, localDesk, localKeeper, type Keeper } from "@/lib/keeper";
 import { problems, triggerPrice } from "@/lib/plan";
+import { Refusal } from "@/lib/refusal";
 import { asDistances, rehearse } from "@/lib/rehearse";
 import { readSentence, rewrite, writeSentence } from "@/lib/sentence";
 import { DAYS, merge, toCandles, type Day, type Series } from "@/lib/series";
@@ -12,12 +14,12 @@ import { formatMoney, formatPrice, formatZec, WORDS, type Locale, type Words } f
 import { Arm } from "./Arm";
 import { PlanChart, type ChartLevel, type Trace } from "./PlanChart";
 import { RehearsalChart } from "./RehearsalChart";
+import type { PayDesk } from "./Pay";
 import { Running } from "./Running";
 import { SentenceInput } from "./SentenceInput";
 
 /** What a route usually keeps, until a live quote says otherwise. */
 const USUAL_COST = 0.8;
-const TICKET = "ripcord.plan";
 
 async function file<T>(path: string): Promise<T> {
   const response = await fetch(path);
@@ -39,7 +41,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   const [route, setRoute] = useState<{ cost: number } | null>(null);
   const [mode, setMode] = useState<Mode>({ at: "plan" });
   const [outside, setOutside] = useState(false);
-  const [ticket, setTicket] = useState<Ticket | null>(null);
+  const [keeper, setKeeper] = useState<Keeper | null>(null);
   const [view, setView] = useState<PlanView | null>(null);
   const [points, setPoints] = useState<[number, number][]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -119,33 +121,21 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   // A plan armed from this browser is found again after a reload.
   useEffect(() => {
     let gone = false;
-    // A private link carries the plan after the #, which browsers never send to a server.
-    const [, id, token] = /^#plan=([\w-]{10,40})\.([\w-]{20,100})$/.exec(location.hash) ?? [];
-    if (id) {
-      localStorage.setItem(TICKET, JSON.stringify({ id, token }));
-      history.replaceState(null, "", location.pathname);
-    }
-    const saved = localStorage.getItem(TICKET);
-    if (!saved) return;
-    try {
-      const known = JSON.parse(saved) as Ticket;
-      void api
-        .read(known)
-        .then((next) => {
-          if (gone) return;
-          touched.current = true;
-          setTyping(false);
-          setTicket(known);
-          setView(next);
-          setPoints(next.priceAt > next.createdAt ? [[next.priceAt, next.price]] : []);
-        })
-        .catch((problem) => {
-          if (problem instanceof CallError && problem.code === "not_found")
-            localStorage.removeItem(TICKET);
-        });
-    } catch {
-      localStorage.removeItem(TICKET);
-    }
+    const known = findKeeper();
+    if (!known) return;
+    known
+      .read()
+      .then((next) => {
+        if (gone) return;
+        touched.current = true;
+        setTyping(false);
+        setKeeper(known);
+        setView(next);
+        setPoints(next.priceAt > next.createdAt ? [[next.priceAt, next.price]] : []);
+      })
+      .catch((problem) => {
+        if (problem instanceof Refusal && problem.code === "not_found") known.forget();
+      });
     return () => {
       gone = true;
     };
@@ -162,36 +152,37 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
     );
   }, []);
   useEffect(() => {
-    if (!ticket || life === "done" || life === "review") return;
+    if (!keeper || life === "done" || life === "review") return;
     let gone = false;
-    const timer = setInterval(
-      () => {
-        void api
-          .read(ticket)
-          .then((next) => !gone && follow(next))
-          .catch(() => {});
-      },
-      quick ? 1_000 : 2_500,
-    );
+    let busy = false;
+    const stop = beat(quick ? 1_000 : 2_500, () => {
+      if (busy) return;
+      busy = true;
+      void keeper
+        .read()
+        .then((next) => !gone && follow(next))
+        .catch(() => {})
+        .finally(() => (busy = false));
+    });
     return () => {
       gone = true;
-      clearInterval(timer);
+      stop();
     };
-  }, [ticket, life, quick, follow]);
+  }, [keeper, life, quick, follow]);
 
-  const offer = useCallback(async () => {
-    const next = await api.offer(ticket!);
-    follow(next);
-    return next;
-  }, [ticket, follow]);
-  const paid = useCallback(
-    async (tx: string | null) => {
-      const next = await api.paid(ticket!, tx);
+  /** One step of a sale from the wallet, shown as soon as it is written down. */
+  const pay = useMemo<PayDesk>(() => {
+    const shown = async (step: Promise<PlanView>) => {
+      const next = await step;
       follow(next);
       return next;
-    },
-    [ticket, follow],
-  );
+    };
+    return {
+      offer: () => shown(localDesk().offer()),
+      paid: (tx) => shown(localDesk().paid(tx)),
+      walletOpen: (open) => shown(localDesk().walletOpen(open)),
+    };
+  }, [follow]);
 
   const asking = view?.sales.some((sale) => sale.stage === "ask") ?? false;
   useEffect(() => {
@@ -324,9 +315,8 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
     setText(rewrite(text, span, value));
   };
 
-  const keep = (next: Ticket, first: PlanView) => {
-    localStorage.setItem(TICKET, JSON.stringify(next));
-    setTicket(next);
+  const keep = (next: Keeper, first: PlanView) => {
+    setKeeper(next);
     setView(first);
     setPoints([]);
     setMode({ at: "plan" });
@@ -334,15 +324,19 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   };
   const say = (problem: unknown) =>
     setError(
-      words.errors[problem instanceof CallError ? problem.code : "other"] ?? words.errors.other,
+      words.errors[problem instanceof Refusal ? problem.code : "other"] ?? words.errors.other,
     );
+
+  const act = (step?: Promise<PlanView>) => {
+    setError(null);
+    void step?.then(follow).catch(say);
+  };
 
   const practise = async () => {
     setBusy(true);
     setError(null);
     try {
-      const armed = await api.practise(plan);
-      keep({ id: armed.view.id, token: armed.token }, armed.view);
+      keep(localKeeper(), await localDesk().practise(plan));
     } catch (problem) {
       say(problem);
     } finally {
@@ -479,6 +473,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
                 ? !view.wallet || Boolean(market?.sealed)
                 : Boolean(market?.live || market?.sealed)
             }
+            kept={view ? !view.deposit && view.life !== "signing" && !keeper?.link : !market?.live}
             zec={shown.amount ? formatZec(shown.amount) : "…"}
             dollars={
               levels[0]?.dollars
@@ -489,24 +484,17 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
         ) : running ? (
           <Running
             view={view}
-            link={ticket ? `${location.origin}/#plan=${ticket.id}.${ticket.token}` : ""}
+            link={keeper?.link ?? null}
             market={market}
             words={words}
             error={error}
-            onStop={() => {
-              if (ticket) void api.stop(ticket).then(follow).catch(say);
-            }}
-            onDrill={() => {
-              if (ticket) void api.drill(ticket).then(follow).catch(say);
-            }}
-            onSell={() => {
-              if (ticket) void api.sell(ticket).then(follow).catch(say);
-            }}
-            onOffer={offer}
-            onPaid={paid}
+            pay={pay}
+            onStop={() => act(keeper?.stop())}
+            onSell={() => act(keeper?.sell())}
+            onDrill={() => act(localDesk().drill())}
             onNew={() => {
-              localStorage.removeItem(TICKET);
-              setTicket(null);
+              keeper?.forget();
+              setKeeper(null);
               setView(null);
               setError(null);
             }}
@@ -568,14 +556,14 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
                 </button>
                 <button
                   className="quiet"
-                  disabled={busy || blockers.length > 0 || !market?.watching}
+                  disabled={busy || blockers.length > 0}
                   onClick={() => void practise()}
                 >
                   {words.practise}
                 </button>
                 <button
                   className="solid"
-                  disabled={blockers.length > 0 || !market?.watching}
+                  disabled={blockers.length > 0 || !market}
                   onClick={() => {
                     takeOver();
                     setMode({ at: "arm" });
@@ -599,7 +587,6 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
               {words.outside}
             </button>
           </div>
-          {market && !market.watching && !running && <p>{words.notWatching}</p>}
         </footer>
       )}
     </main>
@@ -638,11 +625,14 @@ function Outside({
   zec,
   dollars,
   sealed,
+  kept,
 }: {
   words: Words;
   zec: string;
   dollars: string;
   sealed: boolean;
+  /** The plan is only in this browser, so not even the server can read it. */
+  kept: boolean;
 }) {
   return (
     <div className="outside">
@@ -655,7 +645,7 @@ function Outside({
           </div>
         ))}
       </dl>
-      <p>{words.outsideNote(sealed)}</p>
+      <p>{words.outsideNote(sealed, kept)}</p>
     </div>
   );
 }

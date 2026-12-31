@@ -8,7 +8,7 @@ import {
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { PlanRecord } from "./record";
+import type { PlanRecord } from "../record";
 
 /**
  * One SQLite file. A plan is sealed with AES-256-GCM before it is written, so a copied file shows

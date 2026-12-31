@@ -14,6 +14,8 @@ export interface SaleView {
   block: number | null;
   landedAt: number | null;
   code: string | null;
+  /** Wallet plans: a wallet window was opened for this sale and has not answered. */
+  walletOpen: boolean;
   /** Wallet plans: the one-time address that is good to pay right now. */
   offer: { address: string; dollars: string; least: string; until: number; seconds: number } | null;
 }
@@ -56,6 +58,4 @@ export interface MarketView {
   live: boolean;
   /** Whether wallet sales settle on NEAR's private shard. Without a partner key they are public. */
   sealed: boolean;
-  /** Whether this server keeps watching at all. */
-  watching: boolean;
 }

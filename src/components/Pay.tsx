@@ -2,11 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { zcashUri } from "@/lib/address";
-import { CallError } from "@/lib/client";
 import { hasNoir, noirPay } from "@/lib/noir";
+import { Refusal } from "@/lib/refusal";
 import type { PlanView, SaleView } from "@/lib/view";
 import { formatMoney, formatZec, type Words } from "@/lib/words";
 import { QrCode } from "./QrCode";
+
+/** The steps of a sale from the wallet. Each is written down before the next one starts. */
+export interface PayDesk {
+  offer(): Promise<PlanView>;
+  /** A wallet window opens or was turned down. */
+  walletOpen(open: boolean): Promise<PlanView>;
+  paid(tx: string | null): Promise<PlanView>;
+}
 
 /** An address to pay, as a code to scan, text to copy and a link to open. */
 function PayPanel({
@@ -108,73 +116,63 @@ export function Approve({
   sale,
   view,
   words,
-  onOffer,
-  onPaid,
+  pay,
 }: {
   sale: SaleView;
   view: PlanView;
   words: Words;
-  onOffer: () => Promise<PlanView>;
-  onPaid: (tx: string | null) => Promise<PlanView>;
+  pay: PayDesk;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const opened = useRef(false);
-  /** Set once the wallet has paid. From then on this card only reports, and never pays again. */
-  const sent = useRef<string | null>(null);
+  // Read when the card appears: a window left open before a reload may still be waiting for a yes.
+  const [unsure, setUnsure] = useState(sale.walletOpen);
 
   const run = useCallback(
     async (withNoir: boolean) => {
       setBusy(true);
       setError(null);
+      setUnsure(false);
       try {
-        if (sent.current) {
-          await onPaid(sent.current);
-          return;
-        }
-        const next = await onOffer();
-        const offer = next.sales.find((x) => x.stage === "ask")?.offer;
+        const offer = (await pay.offer()).sales.find((x) => x.stage === "ask")?.offer;
         setNow(Date.now());
         if (!withNoir || !offer) return;
-        sent.current = await noirPay(offer.address, sale.zec);
-        await onPaid(sent.current);
+        await pay.walletOpen(true);
+        let tx: string;
+        try {
+          tx = await noirPay(offer.address, sale.zec);
+        } catch {
+          await pay.walletOpen(false);
+          throw new Refusal("wallet_cancelled");
+        }
+        await pay.paid(tx);
       } catch (problem) {
-        const code = sent.current
-          ? "sent_untold"
-          : problem instanceof CallError
-            ? problem.code
-            : "wallet_cancelled";
+        const code = problem instanceof Refusal ? problem.code : "other";
         setError(words.errors[code] ?? words.errors.other);
       } finally {
         setBusy(false);
       }
     },
-    [onOffer, onPaid, sale.zec, words],
+    [pay, sale.zec, words],
   );
 
   useEffect(() => {
-    if (opened.current || !hasNoir() || document.visibilityState !== "visible") return;
+    if (opened.current || sale.walletOpen || !hasNoir()) return;
+    if (document.visibilityState !== "visible") return;
     opened.current = true;
     const timer = setTimeout(() => void run(true), 0);
     return () => clearTimeout(timer);
-  }, [run]);
+  }, [run, sale.walletOpen]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(timer);
   }, []);
 
-  // The watcher also finds the payment by itself, so this only makes it quicker.
-  const untold = error !== null && error === words.errors.sent_untold;
-  useEffect(() => {
-    if (!untold || busy) return;
-    const timer = setTimeout(() => void run(true), 3_000);
-    return () => clearTimeout(timer);
-  }, [untold, busy, run]);
-
   const { offer } = sale;
   const left = offer ? Math.round((offer.until - now) / 1000) : 0;
-  const note = error ?? (sale.code ? words.errors[sale.code] : null);
+  const note = error ?? (unsure ? words.checkWallet : sale.code ? words.errors[sale.code] : null);
   const problem = note && (
     <p className="error" role="alert">
       {note}
@@ -186,7 +184,6 @@ export function Approve({
     </button>
   );
 
-  if (untold) return <div className="approve">{problem}</div>;
   if (offer && left > 0)
     return (
       <PayPanel
@@ -209,7 +206,7 @@ export function Approve({
             <button
               className={noir ? "quiet" : "solid"}
               disabled={busy}
-              onClick={() => void onPaid(null).catch(() => setError(words.errors.nothing_to_pay))}
+              onClick={() => void pay.paid(null).catch(() => setError(words.errors.nothing_to_pay))}
             >
               {words.sent}
             </button>

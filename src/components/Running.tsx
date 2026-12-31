@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { WATCH_RULES } from "@/lib/engine";
 import type { MarketView, PlanView, SaleView } from "@/lib/view";
 import { formatMoney, formatPrice, formatZec, type Words } from "@/lib/words";
-import { Approve, Deposit } from "./Pay";
+import { Awake } from "./Awake";
+import { Approve, Deposit, type PayDesk } from "./Pay";
 
 const time = (at: number) =>
   new Date(at).toLocaleTimeString("en-GB", {
@@ -13,6 +14,7 @@ const time = (at: number) =>
     second: "2-digit",
   });
 
+const STALE_MS = 45_000;
 const HOLD_S = WATCH_RULES.holdMs / 1000;
 const open = (sale: SaleView) => sale.stage !== "landed" && sale.stage !== "review";
 
@@ -26,27 +28,32 @@ export function Running({
   onStop,
   onDrill,
   onSell,
-  onOffer,
-  onPaid,
+  pay,
   onNew,
 }: {
   view: PlanView;
-  /** Opens this plan in another browser. Whoever holds it can stop the plan or sell early, but the
-   * money still only goes to the addresses it was armed with. */
-  link: string;
+  /** Opens a server plan in another browser. Whoever holds it can stop the plan or sell early, but
+   * the money still only goes to the addresses it was armed with. */
+  link: string | null;
   market: MarketView | null;
   words: Words;
   error: string | null;
   onStop: () => void;
   onDrill: () => void;
   onSell: () => void;
-  onOffer: () => Promise<PlanView>;
-  onPaid: (tx: string | null) => Promise<PlanView>;
+  pay: PayDesk;
   onNew: () => void;
 }) {
   const late = view.life === "returning" && view.code === "late_deposit";
   const over = view.life === "done" || view.life === "review" || late;
   const [kept, setKept] = useState(false);
+  const [now, setNow] = useState(view.priceAt);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 5_000);
+    return () => clearInterval(timer);
+  }, []);
+  // Whatever went wrong, no new price means nobody is watching, and the owner has to know.
+  const stale = view.life === "watching" && now - view.priceAt > STALE_MS;
   // One at a time, so that two broken levels never open two payments at once.
   const asked = view.sales.find((sale) => sale.stage === "ask");
   return (
@@ -74,17 +81,23 @@ export function Running({
             </span>
           )}
           {view.drill && <span className="made-up">{words.madeUp}</span>}
-          {view.life === "watching" && !view.drill && market && (
-            <span>
-              {market.price === null ? words.noPrice : words.sources(market.sources.length)}
+          {stale ? (
+            <span className="error" role="alert">
+              {words.stale(Math.round((now - view.priceAt) / 1000))}
             </span>
+          ) : (
+            view.life === "watching" &&
+            !view.drill &&
+            market?.price && <span>{words.sources(market.sources.length)}</span>
           )}
         </p>
         {view.wallet && view.life === "watching" && !view.sales.length && (
-          <p className="hint">{words.keepOpen}</p>
+          <p className="hint">
+            {words.keepOpen} <Awake words={words} />
+          </p>
         )}
         {late && <p className="hint">{words.late}</p>}
-        {!view.practice && !over && (
+        {link && !over && (
           <button
             className="link"
             onClick={() =>
@@ -147,9 +160,7 @@ export function Running({
           {view.sales.map((sale) => (
             <li key={`${sale.exit}-${sale.firedAt}`}>
               <Sale sale={sale} view={view} words={words} />
-              {sale === asked && (
-                <Approve sale={sale} view={view} words={words} onOffer={onOffer} onPaid={onPaid} />
-              )}
+              {sale === asked && <Approve sale={sale} view={view} words={words} pay={pay} />}
             </li>
           ))}
         </ol>

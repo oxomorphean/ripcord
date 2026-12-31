@@ -1,8 +1,11 @@
-import type { Plan } from "../plan";
-import type { WatchState } from "../engine";
+import type { Plan } from "./plan";
+import type { WatchState } from "./engine";
 import type { PracticeBook } from "./practice";
 
-/** Everything the server keeps about one plan. It is written to disk encrypted, as a whole. */
+/**
+ * Everything kept about one plan: encrypted on the server for plans that sell on their own, in the
+ * owner's browser for the rest.
+ */
 
 export type Stage =
   /** Wallet plans: waiting for the owner to pay an offer. */
@@ -53,6 +56,8 @@ export interface Sale {
   code: string | null;
   /** Wallet plans only. */
   offers: Offer[];
+  /** A wallet window was opened for this sale and has not answered yet. */
+  walletOpen?: boolean;
   paid: { address: string; at: number; tx: string | null; doneAt?: number } | null;
 }
 
