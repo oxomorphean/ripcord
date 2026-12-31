@@ -126,8 +126,8 @@ test("plays a real crash minute by minute", async ({ page }) => {
   await page.getByRole("button", { name: /5 Jun/ }).click();
   await expect(page.locator(".rehearsal[data-done]")).toBeVisible();
   // The level broke after 5 h 6 min. The sale lands as many minutes later as the route says.
-  const hint = page.getByText(/Sold \d+ min after the level broke/);
-  const minutes = Number(/Sold (\d+)/.exec(await hint.innerText())![1]);
+  const hint = page.getByText(/sold \d+ min after the level broke/);
+  const minutes = Number(/sold (\d+)/.exec(await hint.innerText())![1]);
   expect(minutes).toBeGreaterThan(0);
   await expect(page.getByText(`after 5 h ${6 + minutes} min`)).toBeVisible();
   await expect(page.getByText(/^\+\d+ USDT$/)).toBeVisible();

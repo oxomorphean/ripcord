@@ -46,7 +46,7 @@ const en = {
   } as Record<Day, [string, string]>,
   replay: (minutes: number) =>
     minutes
-      ? `Real minute prices. Sold ${minutes} min after the level broke, when the ZEC is there. No money moved.`
+      ? `Real minute prices, sold ${minutes} min after the level broke. No money moved.`
       : "Real minute prices, no money moved",
   undone: "The price fell over 10% while the ZEC was on its way, so NEAR would have sent it back.",
   outAt: "Out at",
@@ -267,7 +267,7 @@ const vi: Words = {
   },
   replay: (minutes) =>
     minutes
-      ? `Giá thật từng phút. Bán ${minutes} phút sau khi chạm mức, lúc ZEC tới nơi. Không có tiền nào di chuyển.`
+      ? `Giá thật từng phút, bán ${minutes} phút sau khi chạm mức. Không có tiền nào di chuyển.`
       : "Giá thật từng phút, không có tiền nào di chuyển",
   undone: "Giá rơi hơn 10% khi ZEC còn trên đường, nên NEAR sẽ trả ZEC lại.",
   outAt: "Bán ở",
