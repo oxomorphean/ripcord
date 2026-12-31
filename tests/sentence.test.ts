@@ -308,6 +308,21 @@ describe("sentences that could cost money when misread", () => {
       expect(next.amount).toBe(10);
     }
   });
+  it.each<[string, number, number, number]>([
+    // The amount as a wallet shows it, and thousands as people write them.
+    ["4.312 ZEC, stop 900", 1000, 4.312, 900],
+    ["4,312 ZEC, stop 900", 1000, 4312, 900],
+    ["4,312 ZEC, giảm còn 900 thì bán", 1000, 4.312, 900],
+    // Which one a price is, today's price tells.
+    ["4 ZEC, stop 1.050", 1100, 4, 1050],
+    ["4 ZEC, stop 1,050", 1100, 4, 1050],
+    ["4 ZEC, stop 52.125", 60, 4, 52.125],
+    ["4 ZEC, sell if it drops 12.125%", 1100, 4, 12.125],
+    ["4 ZEC, stop $1.125k", 1200, 4, 1125],
+  ])("settles %s at %d", (text, price, amount, level) => {
+    const { plan } = readSentence(text, price);
+    expect([plan.amount, plan.exits[0]?.level.value]).toEqual([amount, level]);
+  });
   it("trails by dollars as a part of today's price", () => {
     const text = "10 ZEC trail by $53";
     const { plan, spans } = readSentence(text, 1060);
@@ -352,6 +367,60 @@ describe("sentences that could cost money when misread", () => {
     const level = readSentence("2 ZEC at 900", 1000).plan;
     expect(means("2 ZEC at 900", level, 1000)).toBe(true);
     expect(means("2 ZEC at 900", level, 800)).toBe(false);
+  });
+  it("reads 6,000 made-up plans back as they were meant", () => {
+    let seed = 7;
+    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const between = (low: number, high: number, digits = 0) =>
+      Number((low + random() * (high - low)).toFixed(digits));
+    for (let round = 0; round < 6_000; round += 1) {
+      const price = between(20, 3_000, 2);
+      const amount = between(0.01, random() < 0.5 ? 30 : 900, random() < 0.5 ? 0 : 3) || 1;
+      const piece = Number((amount * between(0.1, 0.9, 1)).toFixed(4));
+      const share = Math.round((piece / amount) * 10_000) / 100;
+      const [low, lower] = [
+        between(price * 0.55, price * 0.95, 1),
+        between(price * 0.52, price * 0.54, 1),
+      ];
+      const high = between(price * 1.05, price * 1.8, 1);
+      const [part, more] = [between(1, 40, 1), between(41, 80, 1)];
+      const off = between(price * 0.06, price * 0.45, 1);
+      const under = Number((price - off).toFixed(2));
+      type Said = [string, ...[string, number, number][]];
+      const cases: Said[] = [
+        [`Keep ${amount} ZEC, sell if it drops ${part}%`, ["fall", part, 100]],
+        [
+          `${amount} ZEC, sell half at -${part}%, the rest at -${more}%`,
+          ["fall", part, 50],
+          ["fall", more, 50],
+        ],
+        [
+          `${amount} ZEC, stop ${low}, take profit ${high}`,
+          ["fall", low, 100],
+          ["rise", high, 100],
+        ],
+        [`${amount}ZEC@${low}`, ["fall", low, 100]],
+        [`sell ${piece} of my ${amount} ZEC at $${low}`, ["fall", low, share]],
+        [`${amount} ZEC, sell ${piece} ZEC if it falls to ${low}`, ["fall", low, share]],
+        [`${amount} ZEC, sell if it drops by $${off}`, ["fall", under, 100]],
+        [`${amount} ZEC, never sell under ${low}, take profit ${high}`, ["rise", high, 100]],
+        [`${amount} ZEC when price goes from ${price} to ${low}`, ["fall", low, 100]],
+        [`${amount} ZEC, SL ${low}, TP1 ${high}`, ["fall", low, 100], ["rise", high, 100]],
+        [`Giữ ${amount} ZEC, giảm ${part}% thì bán, sang USDT`, ["fall", part, 100]],
+        [
+          `${amount} ZEC, giá ${low} thì bán một nửa, ${lower} bán nốt`,
+          ["fall", low, 50],
+          ["fall", lower, 50],
+        ],
+        [`${amount} ZEC cắt lỗ ${low} chốt lời ${high}`, ["fall", low, 100], ["rise", high, 100]],
+        [`bán ${piece} trong ${amount} ZEC khi giảm còn ${low}`, ["fall", low, share]],
+        [`${amount} ZEC, đừng bán dưới ${low}, tăng ${part}% thì bán`, ["rise", part, 100]],
+      ];
+      const [text, ...exits] = cases[round % cases.length];
+      const { plan } = readSentence(text, price);
+      const got = plan.exits.map((x) => [x.side, x.level.value, x.share]);
+      expect([plan.amount, ...got], `${text} at ${price}`).toEqual([amount, ...exits]);
+    }
   });
   it("survives 5,000 jumbled sentences", () => {
     const words =

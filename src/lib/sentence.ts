@@ -46,8 +46,11 @@ export function fold(text: string): string {
 
 const NUMBER = String.raw`\d+(?:[.,]\d+)*`;
 
-/** "1,250.5", "1.250,5", "0,5" and "1.250" all mean what their writer meant. */
-export function readNumber(raw: string): number {
+/**
+ * "1,250.5", "1.250,5", "0,5" and "1.250" all mean what their writer meant. "4.312" can be four or
+ * four thousand; `near` is the size to expect and settles it.
+ */
+export function readNumber(raw: string, near: number | null = null): number {
   const lastDot = raw.lastIndexOf(".");
   const lastComma = raw.lastIndexOf(",");
   if (lastDot >= 0 && lastComma >= 0) {
@@ -58,9 +61,13 @@ export function readNumber(raw: string): number {
   const mark = lastDot >= 0 ? "." : lastComma >= 0 ? "," : "";
   if (!mark) return Number(raw);
   const parts = raw.split(mark);
-  const grouped =
-    parts.length > 2 || (parts[1].length === 3 && parts[0] !== "0" && parts[0].length <= 3);
-  return Number(grouped ? parts.join("") : parts.join("."));
+  if (parts.length > 2) return Number(parts.join(""));
+  const small = Number(parts.join("."));
+  if (parts[1].length !== 3 || parts[0] === "0" || parts[0].length > 3) return small;
+  const large = Number(parts.join(""));
+  if (near === null) return large;
+  const off = (value: number) => Math.abs(Math.log(value / near));
+  return off(small) < off(large) ? small : large;
 }
 
 const MONEY = String.raw`(?:\$|usdt|usdc|usd|dollars?|do la|dola|do)`;
@@ -312,6 +319,10 @@ export function readSentence(typed: string, price: number | null = null): Readin
     claim(addressMatch.index, end);
   }
 
+  // Wallets write "4.312 ZEC" for a little over four. "4,312 ZEC" is thousands, but not in Vietnamese.
+  const vietnamese = /[à-ỹ]/i.test(input) || BARE_VIETNAMESE.test(text);
+  const readAmount = (raw: string) =>
+    readNumber(raw, raw.includes(".") || vietnamese ? 0.001 : null);
   // "12 ZEC", and "5 of my 12 ZEC". Which one is the whole is settled once the levels are known.
   const amounts: Part[] = [];
   let whole: Part | null = null;
@@ -324,7 +335,7 @@ export function readSentence(typed: string, price: number | null = null): Readin
   )) {
     // "1/2 ZEC" is half a coin. Reading only the 2 would sell four times too much.
     const [, ones, top, under] = match;
-    const value = Number(ones ?? 0) + readNumber(top) / Number(under ?? 1);
+    const value = Number(ones ?? 0) + readAmount(top) / Number(under ?? 1);
     if (!(value > 0 && value <= 1_000_000)) continue;
     const part = { value, start: match.index, end: match.index + match[0].length };
     claim(part.start, part.end);
@@ -337,7 +348,7 @@ export function readSentence(typed: string, price: number | null = null): Readin
       const at = amounts.findIndex((other) => other.start === of.index);
       if (at >= 0) amounts.splice(at, 1);
       else claim(of.index, end);
-      pieces.push({ value: readNumber(of[1]), start: of.index, end: of.index + of[1].length });
+      pieces.push({ value: readAmount(of[1]), start: of.index, end: of.index + of[1].length });
     } else amounts.push(part);
   }
 
@@ -420,9 +431,11 @@ export function readSentence(typed: string, price: number | null = null): Readin
     if (!free(word)) continue;
     const raw = match[3] ?? match[6];
     const unit = match[4] ?? "";
-    const value = readNumber(raw) * (unit === "k" || match[7] ? 1000 : 1);
+    const relative = /^(?:%|percent|phan tram)$/.test(unit);
+    const thousands = unit === "k" || match[7];
+    const value = readNumber(raw, relative || thousands ? 1 : price) * (thousands ? 1000 : 1);
     if (!(value > 0)) continue;
-    if (/^(?:%|percent|phan tram)$/.test(unit)) {
+    if (relative) {
       // "90% of the price" is ten percent down.
       const share = OF_PRICE.exec(text.slice(end));
       if (share && value > 5 && value < 100) {
@@ -628,7 +641,7 @@ export function readSentence(typed: string, price: number | null = null): Readin
       new RegExp(`(?<![\\w.,$/%-])(${NUMBER})(?=\\s+(?:at|if|when|once|o|khi|neu|tai)\\b)`, "g"),
     )) {
       const part = {
-        value: readNumber(match[1]),
+        value: readAmount(match[1]),
         start: match.index,
         end: match.index + match[0].length,
       };
