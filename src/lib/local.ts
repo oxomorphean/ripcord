@@ -6,11 +6,12 @@ import {
   markUnpaid,
   noteWallet,
   sellAgain,
+  sellLess,
   stopHold,
   takeOffer,
   type Swaps,
 } from "./hold";
-import { addressProblem, checkPlan, type Dollar } from "./plan";
+import { ZEC, addressProblem, checkPlan, toAtomic, type Dollar } from "./plan";
 import { PracticeDesk } from "./practice";
 import type { PlanRecord } from "./record";
 import { Refusal } from "./refusal";
@@ -109,6 +110,11 @@ export class LocalDesk {
   /** Takes back a "sent" that was said by mistake, as long as nothing has been seen. */
   async unpaid(address: string): Promise<PlanView> {
     return this.change((record) => markUnpaid(record, address));
+  }
+
+  /** Sells only as much as the wallet can send, through a new address. */
+  async less(zec: string): Promise<PlanView> {
+    return this.change((record) => sellLess(record, toAtomic(zec, ZEC.decimals)));
   }
 
   /** Sells what NEAR sent back, through a new address. */

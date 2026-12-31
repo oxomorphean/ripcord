@@ -39,6 +39,7 @@ async function run(seed: number) {
   /** Which sale each payment was for. */
   const paidFor = new Map<string, number>();
   let again = 0;
+  let less = 0;
   const shelf = new Map<string, string>();
   /** Sales the page already knows are paid. */
   const settled = new Set<number>();
@@ -101,7 +102,10 @@ async function run(seed: number) {
 
   const check = () => {
     const { sales, remaining } = record();
-    const sold = sales.reduce((sum, sale) => sum + BigInt(sale.amount), 0n);
+    const sold = sales.reduce(
+      (sum, sale) => sum + BigInt(sale.amount) + BigInt(sale.spared ?? 0),
+      0n,
+    );
     if (stopped) expect(sold + BigInt(remaining)).toBeLessThanOrEqual(held);
     else expect(sold + BigInt(remaining)).toBe(held);
     for (const exit of new Set(paidFor.values())) {
@@ -113,11 +117,15 @@ async function run(seed: number) {
     }
     for (const sale of sales) {
       for (const offer of sale.offers)
-        expect(swaps.get(offer.address)!.amount).toBe(BigInt(sale.amount));
+        expect(swaps.get(offer.address)!.amount).toBe(BigInt(offer.amount!));
+      // What counts is what was paid, also when the sale had become smaller meanwhile.
+      const bought = sale.offers.find((offer) => offer.address === sale.paid?.address);
+      if (bought) expect(sale.amount).toBe(bought.amount);
       // Asking again for a sale that was paid is how an owner would lose money.
       if (settled.has(sale.exit)) expect(sale.stage).not.toBe("ask");
       if (sale.paid) settled.add(sale.exit);
       sale.offers.slice(1).forEach((offer, i) => {
+        if (offer.amount !== sale.offers[i].amount) return;
         expect(offer.at - sale.offers[i].at).toBeGreaterThanOrEqual(OFFER_FRESH_MS);
       });
       if (sale.stage === "landed") {
@@ -171,6 +179,10 @@ async function run(seed: number) {
       const { offers } = record().sales.find((sale) => sale.stage === "ask")!;
       const earlier = offers.slice(0, -1).some((offer) => paid.has(offer.address));
       if (earlier) await desk.paid(ask.offer.address, null).catch(() => {});
+    } else if (ask && chance(0.05)) {
+      // The wallet turns out to hold less.
+      const smaller = await desk.less((Number(ask.zec) * 0.9).toFixed(8)).catch(() => null);
+      if (smaller) less += 1;
     } else if (ask && chance(0.5)) await desk.offer().catch(() => {});
     else if (chance(0.02)) await desk.sell().catch(() => {});
     else if (chance(0.004)) {
@@ -200,7 +212,7 @@ async function run(seed: number) {
     } else if (known.has(address))
       expect(end.sales.find((sale) => sale.paid?.address === address)?.stage).toBe("landed");
     else expect(stopped).toBe(true);
-  return { paid: paid.size, sales: end.sales.length, stopped, again };
+  return { paid: paid.size, sales: end.sales.length, stopped, again, less };
 }
 
 describe("selling from the wallet when things go wrong", () => {
@@ -208,6 +220,7 @@ describe("selling from the wallet when things go wrong", () => {
     let paid = 0;
     let stopped = 0;
     let again = 0;
+    let less = 0;
     for (let seed = 1; seed <= 600; seed += 1) {
       const end = await run(seed * 7919).catch((error: unknown) => {
         throw new Error(`seed ${seed}: ${String(error)}`, { cause: error });
@@ -215,10 +228,12 @@ describe("selling from the wallet when things go wrong", () => {
       paid += end.paid;
       stopped += Number(end.stopped);
       again += end.again;
+      less += end.less;
     }
     // The runs have to reach the parts that matter, or they prove nothing.
     expect(paid).toBeGreaterThan(300);
     expect(stopped).toBeGreaterThan(20);
     expect(again).toBeGreaterThan(40);
+    expect(less).toBeGreaterThan(40);
   });
 });

@@ -29,6 +29,8 @@ export interface Leg {
 export interface Offer {
   address: string;
   at: number;
+  /** Atomic ZEC it was quoted for. A sale can get smaller after that. */
+  amount?: string;
   out: string;
   minOut: string;
   seconds: number;
@@ -60,6 +62,8 @@ export interface Sale {
   offers: Offer[];
   /** A wallet window was opened for this sale and has not answered yet. */
   walletOpen?: boolean;
+  /** Atomic ZEC of this sale that stays with its owner: fees, or more than the wallet can send. */
+  spared?: string;
   /** How many payments NEAR sent back. The chains show each of them for good. */
   returned?: number;
   paid: {

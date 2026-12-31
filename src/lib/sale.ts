@@ -1,5 +1,5 @@
 import { arm, levelNow, sellAmount, step } from "./engine";
-import { DOLLARS, ZEC, fromAtomic, zecToAtomic, type Plan } from "./plan";
+import { DOLLARS, ZEC, fromAtomic, zecToAtomic, type Dollar, type Plan } from "./plan";
 import type { Leg, Offer, PlanRecord, Sale } from "./record";
 import type { PlanView } from "./view";
 
@@ -44,6 +44,11 @@ export function newRecord(
 export const leg = (): Leg => ({ key: null, id: null, tries: 0 });
 /** Whether to ask again. A device whose clock was put back must not wait for the old time. */
 export const due = ({ nextAt }: Sale, now: number) => nextAt <= now || nextAt - now > 60_000;
+/** The latest offer, as long as it was made for what the sale is now. */
+export const current = ({ offers, amount }: Sale): Offer | undefined => {
+  const last = offers.at(-1);
+  return last && (last.amount ?? amount) === amount ? last : undefined;
+};
 export const settled = (sale: Sale) => sale.stage === "landed" || sale.stage === "review";
 
 /** Feeds a trusted price to the plan and opens a sale for every exit that fired. */
@@ -169,15 +174,7 @@ export function viewOf(record: PlanRecord): PlanView {
       manual: sale.manual,
       stage: sale.stage,
       dollars: sale.received ? fromAtomic(sale.received, DOLLARS[plan.into].decimals) : null,
-      expected: sale.offers.length
-        ? fromAtomic(
-            (
-              sale.offers.find((offer) => offer.address === sale.paid?.address) ??
-              sale.offers.at(-1)!
-            ).out,
-            DOLLARS[plan.into].decimals,
-          )
-        : null,
+      expected: expected(sale, plan.into),
       tx: sale.tx,
       block: sale.block,
       landedAt: sale.landedAt,
@@ -193,10 +190,7 @@ export function viewOf(record: PlanRecord): PlanView {
         sale.code === "swap_failed"
           ? (sale.offers.find((offer) => offer.address === sale.paid?.address)?.proof ?? null)
           : null,
-      offer:
-        sale.stage === "ask" && sale.offers.length
-          ? offerView(sale.offers.at(-1)!, plan.into)
-          : null,
+      offer: offerView(sale, plan.into),
     })),
     back: record.back
       ? {
@@ -233,8 +227,17 @@ function wayOf({ stage, paid, offers }: Sale) {
   return offer ? { at: paid!.at, seconds: offer.seconds } : null;
 }
 
-function offerView(offer: Offer, into: keyof typeof DOLLARS) {
+/** What the address that was paid promised, or else the one on screen. */
+function expected(sale: Sale, into: Dollar): string | null {
+  const paid = sale.offers.find((offer) => offer.address === sale.paid?.address);
+  const offer = paid ?? current(sale);
+  return offer ? fromAtomic(offer.out, DOLLARS[into].decimals) : null;
+}
+
+function offerView(sale: Sale, into: Dollar) {
   const { decimals } = DOLLARS[into];
+  const offer = current(sale);
+  if (sale.stage !== "ask" || !offer) return null;
   return {
     address: offer.address,
     dollars: fromAtomic(offer.out, decimals),

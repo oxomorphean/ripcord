@@ -14,7 +14,7 @@ import {
 } from "@/lib/view";
 import { formatMoney, formatPrice, formatZec, type Words } from "@/lib/words";
 import { Awake, Ringable, type useAwake } from "./Awake";
-import { Approve, Deposit, type PayDesk } from "./Pay";
+import { Approve, Deposit, Shield, type PayDesk } from "./Pay";
 
 const time = (at: number) =>
   new Date(at).toLocaleTimeString("en-GB", {
@@ -207,13 +207,14 @@ export function Running({
               {view.wallet && sale.code === "refunded" && (
                 <div className="approve">
                   <p className="error">{words.refundedSale}</p>
-                  {!shut && (
-                    <div className="actions">
+                  <div className="actions">
+                    {!shut && (
                       <button className="solid" onClick={() => void pay.again().catch(() => {})}>
                         {words.sellAgain}
                       </button>
-                    </div>
-                  )}
+                    )}
+                    <Shield words={words} />
+                  </div>
                 </div>
               )}
               {sale.proof && <Proof quote={sale.proof} words={words} />}

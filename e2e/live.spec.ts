@@ -30,7 +30,7 @@ test("one signature arms a live plan, and stopping sends the ZEC home", async ({
   await noir(page);
   await openArm(page, "2 ZEC, sell if it drops 60%, into USDT");
   await page.getByLabel("Dollars go to").fill(ADDRESS);
-  await page.getByRole("button", { name: "Use NoirWallet" }).click();
+  await page.getByRole("button", { name: "ZEC address from NoirWallet" }).click();
   await expect(page.getByLabel("ZEC comes back to")).toHaveValue(HOME);
   await expect(page.getByText("sell up to 2 ZEC for USDT")).toBeVisible();
   await page.getByRole("button", { name: "Continue" }).click();

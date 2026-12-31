@@ -67,6 +67,22 @@ reads the payout   ─────▶ asks a BNB Chain node ──────�
   to sell it again. The signed quote stays in the browser as proof, in case the ZEC does not come back.
 - The amount that landed is read back from BNB Chain, with its block, and not taken from NEAR's report.
 
+### With NoirWallet
+
+The page follows [NoirWallet's Provider API](https://docs.zknoir.com/developers/provider-api) and what
+its source does with each call.
+
+- When a level breaks, the wallet opens on the payment itself. A wallet that knows this page needs one
+  yes. It locks itself after 15 minutes, and then asks for its password first.
+- Whoever holds 12 ZEC cannot sell 12, because the wallet's own fee is missing. The page asks the wallet
+  for the most it can send, says so before you arm, and offers the amount that fits. "Keep all my ZEC"
+  gets its number the same way. That number never leaves the page.
+- If the wallet holds less by the time the level breaks, one button sells what is there.
+- ZEC that NEAR sent back lies at your transparent address, a little less than before. "Sell again" pays
+  from there, minus the fees. "Shield it again" moves it back into the shielded pool.
+- The wallet's reasons are told apart: a no, too little ZEC, still catching up with the chain. When it
+  cannot say whether it paid, the page does not ask for a second payment.
+
 ### Plans that sell on their own
 
 With a NEAR Intents partner key the server can also sell while you sleep, through the
@@ -111,11 +127,12 @@ yours tells them who, so use a new one.
   what the route will not take, so large plans have to sell in steps.
 - For wallet plans the page is the watcher, so it has to stay open on a device that is awake. If the
   device slept, the page says from when to when nobody watched.
-- NEAR pays ZEC to transparent addresses only, so ZEC that comes back needs shielding again.
+- NEAR pays ZEC to transparent addresses only, so ZEC that comes back has to be shielded again.
 - The signature protects what passes through the server, not the page itself. A server that sends you
   another page can drop the check. If you do not want to trust one, run your own copy.
 - No sale with real ZEC has been made with this code yet. The payment steps are tested against a
-  stand-in that checks every request against NEAR's published schemas.
+  stand-in that checks every request against NEAR's published schemas, and against one that opens the
+  same windows and gives the same refusals as NoirWallet's source.
 
 ## Tests
 

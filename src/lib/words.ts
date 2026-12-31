@@ -208,7 +208,18 @@ const en = {
   addressHint: "0x… on BNB Chain, best a new one",
   returnTo: "ZEC comes back to",
   returnHint: "t1… NEAR pays only this kind",
-  fromNoir: "Use NoirWallet",
+  homeFromNoir: "ZEC address from NoirWallet",
+  dollarsFromNoir: "BNB address from NoirWallet",
+  allInNoir: "All that NoirWallet holds",
+  walletHolds: (most: string, zec: string) =>
+    Number(most) > 0
+      ? `NoirWallet can send ${most} ZEC after its fee. This plan sells ${zec}.`
+      : `NoirWallet has no shielded ZEC to send yet. This plan sells ${zec}.`,
+  useAmount: (zec: string) => `Use ${zec} ZEC`,
+  sellPart: (zec: string) => `Sell ${zec} ZEC`,
+  shield: "Shield it again",
+  shielded: "NoirWallet is shielding it.",
+  lookInNoir: "Look in NoirWallet whether it worked.",
   rules: "You sign once. The watcher can then do only this:",
   ruleSell: (zec: string, into: string) => `sell up to ${zec} ZEC for ${into}`,
   rulePay: (address: string) => `pay the ${"dollars"} to ${address}`,
@@ -261,6 +272,11 @@ const en = {
     not_found: "This plan is not on this server any more.",
     passkey_cancelled: "Nothing was signed.",
     wallet_cancelled: "NoirWallet sent nothing.",
+    wallet_short: "NoirWallet does not hold enough for this sale and its fee. Nothing was sent.",
+    wallet_busy:
+      "NoirWallet is still catching up with the chain and sent nothing. Try again in a moment.",
+    wallet_silent: "NoirWallet did not say how much it holds. Open it, let it catch up, try again.",
+    wallet_empty: "NoirWallet has no shielded ZEC to send yet.",
     other: "That did not work. Nothing was sent.",
   } as Record<string, string>,
 };
@@ -450,7 +466,18 @@ const vi: Words = {
   addressHint: "0x… trên BNB Chain, nên dùng ví mới",
   returnTo: "ZEC trả lại về ví",
   returnHint: "t1… NEAR chỉ gửi được loại này",
-  fromNoir: "Lấy từ NoirWallet",
+  homeFromNoir: "Lấy địa chỉ ZEC từ NoirWallet",
+  dollarsFromNoir: "Lấy địa chỉ BNB từ NoirWallet",
+  allInNoir: "Lấy hết số trong NoirWallet",
+  walletHolds: (most, zec) =>
+    Number(most) > 0
+      ? `NoirWallet gửi được ${most} ZEC sau khi trừ phí. Lệnh này bán ${zec}.`
+      : `NoirWallet chưa có ZEC ẩn danh để gửi. Lệnh này bán ${zec}.`,
+  useAmount: (zec) => `Dùng ${zec} ZEC`,
+  sellPart: (zec) => `Bán ${zec} ZEC`,
+  shield: "Cất lại vào phần ẩn danh",
+  shielded: "NoirWallet đang cất lại.",
+  lookInNoir: "Xem trong NoirWallet đã xong chưa.",
   rules: "Bạn ký một lần. Bộ canh chỉ làm được đúng những việc này:",
   ruleSell: (zec, into) => `bán tối đa ${zec} ZEC lấy ${into}`,
   rulePay: (address) => `trả đô về ${address}`,
@@ -503,6 +530,10 @@ const vi: Words = {
     not_found: "Lệnh này không còn trên máy chủ.",
     passkey_cancelled: "Chưa ký gì cả.",
     wallet_cancelled: "NoirWallet chưa gửi gì.",
+    wallet_short: "NoirWallet không đủ ZEC cho lần bán này và phí. Chưa gửi gì.",
+    wallet_busy: "NoirWallet đang đồng bộ và chưa gửi gì. Thử lại sau giây lát.",
+    wallet_silent: "NoirWallet chưa cho biết đang có bao nhiêu. Mở ví, chờ đồng bộ rồi thử lại.",
+    wallet_empty: "NoirWallet chưa có ZEC ẩn danh để gửi.",
     other: "Không thực hiện được. Chưa có gì được gửi đi.",
   },
 };

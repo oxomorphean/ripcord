@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ADDRESS, HOME, noir, noirCalls, trustStandIn } from "./noir";
+import { ADDRESS, HOME, changePurse, noir, noirCalls, noirWindows, trustStandIn } from "./noir";
 
 async function tryToArm(page: Page, text = "2 ZEC, sell if it drops 60%, into USDT") {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -25,12 +25,15 @@ test("NoirWallet opens with the sale filled in, and the dollars land", async ({ 
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
   await noir(page);
   await hold(page);
-  expect(await noirCalls(page)).toEqual([]);
+  // Nothing but a silent look at whether the wallet knows this site.
+  expect((await noirCalls(page)).map((call) => call.method)).toEqual(["zcash_getAccounts"]);
   await page.getByRole("button", { name: "Sell now" }).click();
   await expect(page.locator(".sale")).toContainText("On its way");
   const pays = (await noirCalls(page)).filter((call) => call.method === "zcash_sendTransaction");
-  expect(pays).toHaveLength(1);
-  expect(pays[0].params).toEqual([
+  // The wallet turned the first one down, because it did not know this site yet.
+  expect(pays).toHaveLength(2);
+  expect(await noirWindows(page)).toEqual(["connect", "pay"]);
+  expect(pays[1].params).toEqual([
     { to: expect.stringMatching(/^t1/), amount: "2", fundingSource: "shielded" },
   ]);
   await expect(page.locator(".sale")).toHaveAttribute("data-stage", "landed", { timeout: 45_000 });
@@ -199,7 +202,7 @@ test("sells again, through a new address, what NEAR sent back", async ({ page })
     if (body.address !== refused) return route.fallback();
     await route.fulfill({ json: { state: "refunded", amountOut: null, tx: null } });
   });
-  await noir(page);
+  await noir(page, { known: true });
   await hold(page);
   await page.getByRole("button", { name: "Sell now" }).click();
   await expect(page.getByText("sent the ZEC to your return address")).toHaveCount(1, {
@@ -453,4 +456,114 @@ test("the server never hears the level", async ({ page }) => {
   expect(sent.filter((line) => line.includes("61.25"))).toEqual([]);
   await page.getByRole("button", { name: "Everyone else" }).click();
   await expect(page.getByText("The plan itself stays in this browser")).toBeVisible();
+});
+
+test("a wallet that knows the page needs one yes, and locked one password before it", async ({
+  page,
+}) => {
+  await noir(page, { known: true, shielded: 50 });
+  await hold(page, "2 ZEC, sell half at -60%, the rest at -70%, into USDT");
+  await changePurse(page, { locked: true });
+  await page.getByRole("button", { name: "Sell now" }).click();
+  await expect(page.locator(".sale")).toContainText("On its way");
+  expect(await noirWindows(page)).toEqual(["password", "pay"]);
+});
+
+test("fills in both addresses from NoirWallet", async ({ page }) => {
+  await noir(page, { dollars: ADDRESS });
+  await trustStandIn(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.getByLabel("Your plan")).toHaveValue(/into USDT$/);
+  await page.getByRole("button", { name: "Arm", exact: true }).click();
+  await page.getByRole("button", { name: "ZEC address from NoirWallet" }).click();
+  await expect(page.getByLabel("If the swap fails, ZEC comes back to")).toHaveValue(HOME);
+  await page.getByRole("button", { name: "BNB address from NoirWallet" }).click();
+  await expect(page.getByLabel("Dollars go to")).toHaveValue(ADDRESS);
+  await page.getByRole("button", { name: "Arm", exact: true }).click();
+  await expect(page.locator(".state")).toContainText("Watching");
+});
+
+test("says before arming that the wallet's fee is missing, and never tells the server", async ({
+  page,
+}) => {
+  const asked: string[] = [];
+  page.on("request", (request) => asked.push(request.url() + (request.postData() ?? "")));
+  await noir(page, { known: true, shielded: 12 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.getByLabel("Your plan")).toHaveValue(/into USDT$/);
+  await page.getByRole("button", { name: "Arm", exact: true }).click();
+  await expect(page.getByLabel("If the swap fails, ZEC comes back to")).toHaveValue(HOME);
+  await expect(page.getByText("NoirWallet can send 11.9998 ZEC after its fee")).toBeVisible();
+  await page.getByRole("button", { name: "Use 11.9998 ZEC" }).click();
+  await expect(page.getByLabel("Your plan")).toHaveValue(/^Keep 11\.9998 ZEC, sell if/);
+  await expect(page.getByText("NoirWallet can send")).toHaveCount(0);
+  expect(await noirWindows(page)).toEqual([]);
+  expect(asked.filter((line) => line.includes("11.99") || line.includes(HOME))).toEqual([]);
+});
+
+test("all my ZEC is a number that NoirWallet knows", async ({ page }) => {
+  await noir(page, { shielded: 7.5 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.getByLabel("Your plan")).toHaveValue(/into USDT$/);
+  await page.getByLabel("Your plan").fill("Keep all my ZEC, sell if it drops 15%");
+  await page.getByRole("button", { name: "All that NoirWallet holds" }).click();
+  await expect(page.getByLabel("Your plan")).toHaveValue("Keep 7.4998 ZEC, sell if it drops 15%");
+  await expect(page.getByRole("button", { name: "Arm", exact: true })).toBeEnabled();
+});
+
+test("sells what is there when the wallet holds less than the plan", async ({ page }) => {
+  await noir(page, { known: true, shielded: 2.5 });
+  await hold(page);
+  await changePurse(page, { shielded: 1.5 });
+  await page.getByRole("button", { name: "Sell now" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "does not hold enough" })).toBeVisible();
+  await page.getByRole("button", { name: "Sell 1.4998 ZEC" }).click();
+  await expect(page.locator(".sale")).toHaveAttribute("data-stage", "landed", { timeout: 45_000 });
+  await expect(page.locator(".sale")).toContainText("1.4998 ZEC");
+  const pays = (await noirCalls(page)).filter((call) => call.method === "zcash_sendTransaction");
+  expect(pays.map((call) => (call.params![0] as { amount: string }).amount)).toEqual([
+    "2",
+    "1.4998",
+  ]);
+});
+
+test("ZEC that came back is sold from where it lies, less the fees, or shielded", async ({
+  page,
+}) => {
+  let refund = true;
+  await page.route("**/api/swap", async (route) => {
+    const body = route.request().postDataJSON() as { ask: string };
+    if (body.ask !== "status" || !refund) return route.fallback();
+    await route.fulfill({ json: { state: "refunded", amountOut: null, tx: null } });
+  });
+  await noir(page, { known: true, shielded: 2.1 });
+  await hold(page);
+  await page.getByRole("button", { name: "Sell now" }).click();
+  await expect(page.getByRole("button", { name: "Sell again" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Shield it again" })).toBeVisible();
+  // NEAR takes its fee and pays the transparent address.
+  await changePurse(page, { transparent: 1.99968 });
+  refund = false;
+  await page.getByRole("button", { name: "Sell again" }).click();
+  await expect(page.locator(".sale")).toHaveAttribute("data-stage", "landed", { timeout: 45_000 });
+  const pays = (await noirCalls(page)).filter((call) => call.method === "zcash_sendTransaction");
+  expect(pays).toHaveLength(2);
+  expect(pays[1].params).toMatchObject([{ amount: "1.9989", fundingSource: "transparent" }]);
+});
+
+test("shields ZEC that came back", async ({ page }) => {
+  await page.route("**/api/swap", async (route) => {
+    const body = route.request().postDataJSON() as { ask: string };
+    if (body.ask !== "status") return route.fallback();
+    await route.fulfill({ json: { state: "refunded", amountOut: null, tx: null } });
+  });
+  await noir(page, { known: true });
+  await hold(page);
+  await page.getByRole("button", { name: "Sell now" }).click();
+  await page.getByRole("button", { name: "Shield it again" }).click({ timeout: 30_000 });
+  await expect(page.getByText("NoirWallet is shielding it.")).toBeVisible();
+  expect(await noirWindows(page)).toEqual(["pay", "shield"]);
 });

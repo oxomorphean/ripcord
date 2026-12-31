@@ -143,6 +143,9 @@ export function zecToAtomic(amount: number): bigint {
   return toAtomic(amount.toFixed(ZEC.decimals), ZEC.decimals);
 }
 
+/** Cut to four decimals, never rounded up: what a wallet holds has to cover it. */
+export const whole = (zec: number) => Math.floor(zec * 10_000 + 1e-6) / 10_000;
+
 /** Checks a plan that came from outside against the price now, and says what is wrong with it. */
 export function checkPlan(input: unknown, price: number): Plan {
   const parsed = planSchema.safeParse(input);

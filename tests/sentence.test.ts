@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { fold, means, readNumber, readSentence, rewrite, writeSentence } from "@/lib/sentence";
+import {
+  fold,
+  means,
+  readNumber,
+  readSentence,
+  rewrite,
+  writeSentence,
+  withAmount,
+} from "@/lib/sentence";
 import { planSchema, type Exit } from "@/lib/plan";
 
 const PRICE = 1038;
@@ -482,6 +490,24 @@ describe("sentences that could cost money when misread", () => {
       const { plan, spans } = readSentence(text, 1000);
       expect(planSchema.safeParse(plan).success, text).toBe(true);
       for (const span of spans) expect(span.end <= text.length && span.start < span.end).toBe(true);
+    }
+  });
+});
+
+describe("putting the wallet's amount into a sentence", () => {
+  it("replaces the words that stand for it and keeps the rest", () => {
+    for (const [typed, wanted] of [
+      ["Keep all my ZEC, sell if it drops 15%", "Keep 7.5 ZEC, sell if it drops 15%"],
+      ["my zec, trail 12%, into USDC", "7.5 ZEC, trail 12%, into USDC"],
+      ["sell all of my ZEC at 900", "sell 7.5 ZEC at 900"],
+      ["Giữ hết ZEC, giảm 15% thì bán", "Giữ 7.5 ZEC, giảm 15% thì bán"],
+      ["toàn bộ ZEC của tôi, giảm 10% thì bán", "7.5 ZEC, giảm 10% thì bán"],
+      ["sell if it drops 15%", "7.5 ZEC, sell if it drops 15%"],
+      ["Keep 12 ZEC, sell if it drops 15%", "Keep 7.5 ZEC, sell if it drops 15%"],
+      ["", "7.5 ZEC"],
+    ]) {
+      expect(withAmount(typed, 7.5, 1000), typed).toBe(wanted);
+      expect(readSentence(wanted, 1000).plan.amount, typed).toBe(7.5);
     }
   });
 });

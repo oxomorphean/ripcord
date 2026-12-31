@@ -5,11 +5,11 @@ import { replayYear, type Candle } from "@/lib/backtest";
 import { api, type RouteQuote } from "@/lib/client";
 import { largestSale } from "@/lib/engine";
 import { beat, findKeeper, localDesk, localKeeper, type Keeper } from "@/lib/keeper";
-import { problems, triggerPrice } from "@/lib/plan";
+import { problems, triggerPrice, whole } from "@/lib/plan";
 import { chime } from "@/lib/chime";
 import { Refusal } from "@/lib/refusal";
 import { asDistances, rehearse } from "@/lib/rehearse";
-import { means, readSentence, rewrite, writeSentence } from "@/lib/sentence";
+import { means, readSentence, rewrite, withAmount, writeSentence } from "@/lib/sentence";
 import { DAYS, merge, toCandles, type Day, type Series } from "@/lib/series";
 import {
   needsPage,
@@ -23,6 +23,7 @@ import {
   type Traces,
 } from "@/lib/view";
 import { formatMoney, formatPrice, formatZec, WORDS, type Locale, type Words } from "@/lib/words";
+import { hasNoir, noirAddress, noirMost } from "@/lib/noir";
 import { Arm } from "./Arm";
 import { useAwake } from "./Awake";
 import { PlanChart, type ChartLevel, type Trace } from "./PlanChart";
@@ -215,6 +216,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
       paid: (address, tx) => shown(localDesk().paid(address, tx)),
       unpaid: (address) => shown(localDesk().unpaid(address)),
       again: () => shown(localDesk().again()),
+      less: (zec) => shown(localDesk().less(zec)),
       walletOpen: (open, byItself) => shown(localDesk().walletOpen(open, byItself)),
     };
   }, [follow]);
@@ -410,6 +412,19 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
       setBusy(false);
     }
   };
+  /** "All my ZEC" is a number that only the wallet knows. */
+  const askNoir = async () => {
+    setError(null);
+    try {
+      await noirAddress();
+      const most = await noirMost();
+      if (!most) throw new Refusal(most === 0 ? "wallet_empty" : "wallet_silent");
+      takeOver();
+      setText(withAmount(text, whole(most), price));
+    } catch (problem) {
+      say(problem instanceof Refusal ? problem : new Refusal("wallet_silent"));
+    }
+  };
   const openDay = async (day: Day) => {
     try {
       const series = await file<Series>(`/days/${day}.json`);
@@ -590,6 +605,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
             plan={plan}
             live={market?.live ?? false}
             words={words}
+            onAmount={(zec) => setText(withAmount(text, zec, price))}
             onArmed={keep}
             onBack={() => setMode({ at: "plan" })}
           />
@@ -634,7 +650,12 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
                   {error ??
                     (blocker
                       ? words.problems[blocker]
-                      : words.refusedSize(formatZec(selling), selling < 1))}
+                      : words.refusedSize(formatZec(selling), selling < 1))}{" "}
+                  {blocker === "no_amount" && hasNoir() && (
+                    <button className="link" onClick={() => void askNoir()}>
+                      {words.allInNoir}
+                    </button>
+                  )}
                 </p>
               )}
               <div className="actions">

@@ -838,6 +838,27 @@ export function rewrite(typed: string, span: Span, value: number): string {
   return input.slice(0, span.start) + replaced + input.slice(span.end);
 }
 
+const ALL_OF_IT =
+  /(?:(?:all|the whole|toàn bộ|toan bo|tất cả|tat ca|hết|het)\s+(?:of\s+)?)?(?:(?:my|the|số|so)\s+)?(?<![\p{L}\d])(?:zec|zcash)(?![\p{L}\d])(?:\s+(?:của tôi|cua toi))?/iu;
+
+/** Puts an amount where the sentence has "all my ZEC", or in front if there is no such place. */
+export function withAmount(typed: string, zec: number, price: number | null): string {
+  const input = typed.normalize("NFC").trim();
+  const { plan, spans } = readSentence(input, price);
+  const span = spans.find(({ kind }) => kind === "amount");
+  const ways = [
+    ...(span ? [rewrite(input, span, zec)] : []),
+    input.replace(ALL_OF_IT, () => `${zec} ZEC`),
+    input ? `${zec} ZEC, ${input}` : `${zec} ZEC`,
+  ];
+  // Whatever else the sentence says has to stay as it was.
+  const same = (way: string) => {
+    const next = readSentence(way, price).plan;
+    return next.amount === zec && (!plan.exits.length || next.exits.length === plan.exits.length);
+  };
+  return ways.find(same) ?? ways.at(-1)!;
+}
+
 /** A plan written back as words. Reading them again gives the same plan. */
 export function writeSentence(plan: Plan, locale: "en" | "vi"): string {
   const vi = locale === "vi";

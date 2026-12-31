@@ -1,16 +1,19 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { shorten } from "@/lib/address";
 import { chime } from "@/lib/chime";
 import { api, type Prepared } from "@/lib/client";
 import { localDesk, localKeeper, serverKeeper, type Keeper } from "@/lib/keeper";
-import { hasNoir, noirAddress } from "@/lib/noir";
+import { hasNoir, hasNoirDollars, noirAddress, noirDollars, noirKnown, noirMost } from "@/lib/noir";
 import { createPasskey, hasPasskeys, signIntent } from "@/lib/passkey";
-import { addressProblem, type Plan } from "@/lib/plan";
+import { addressProblem, whole, type Plan } from "@/lib/plan";
 import { Refusal } from "@/lib/refusal";
 import { traces, type PlanView } from "@/lib/view";
 import { formatZec, type Words } from "@/lib/words";
+
+/** Every further payment of a plan costs the wallet's fee again. */
+const STEP_FEE = 0.0002;
 
 /**
  * Real ZEC. Either it stays in the owner's wallet and the owner approves the sale, or the watcher may
@@ -21,6 +24,7 @@ export function Arm({
   plan,
   live,
   words,
+  onAmount,
   onArmed,
   onBack,
 }: {
@@ -28,6 +32,8 @@ export function Arm({
   /** Whether this server can sell on its own. */
   live: boolean;
   words: Words;
+  /** Puts another amount into the sentence. */
+  onAmount: (zec: number) => void;
   onArmed: (keeper: Keeper, view: PlanView) => void;
   onBack: () => void;
 }) {
@@ -43,6 +49,27 @@ export function Arm({
   const until = new Date();
   until.setDate(until.getDate() + plan.days);
   const fail = (code: string) => setError(words.errors[code] ?? words.errors.other);
+
+  /** The most NoirWallet can send. Whoever holds 12 ZEC cannot sell 12: the wallet's fee is missing. */
+  const [most, setMost] = useState<number | null>(null);
+  const [home, setHome] = useState<string | null>(null);
+  useEffect(() => {
+    let gone = false;
+    // Silent: only a wallet that is open and knows this site answers.
+    void noirKnown().then(async (found) => {
+      if (gone || !found) return;
+      setHome(found);
+      setReturnTo((typed) => typed || found);
+      const room = await noirMost();
+      if (!gone) setMost(room);
+    });
+    return () => {
+      gone = true;
+    };
+  }, []);
+  const room = most === null ? null : whole(Math.max(0, most - (seen.payments - 1) * STEP_FEE));
+  const short = room !== null && seen.zec > room;
+  const fits = short ? whole(((plan.amount ?? 0) * room) / seen.zec) : 0;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -202,17 +229,50 @@ export function Arm({
           />
         </label>
         {hasNoir() && (
-          <button
-            type="button"
-            className="link"
-            onClick={() =>
-              noirAddress()
-                .then(setReturnTo)
-                .catch(() => fail("wallet_cancelled"))
-            }
-          >
-            {words.fromNoir}
-          </button>
+          <div className="from-noir">
+            {(!returnTo || returnTo !== home) && (
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  setError(null);
+                  noirAddress()
+                    .then((found) => {
+                      setHome(found);
+                      setReturnTo(found);
+                      return noirMost().then(setMost);
+                    })
+                    .catch(() => fail("wallet_cancelled"));
+                }}
+              >
+                {words.homeFromNoir}
+              </button>
+            )}
+            {hasNoirDollars() && (
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  setError(null);
+                  noirDollars()
+                    .then((found) => found && setAddress(found))
+                    .catch(() => fail("wallet_cancelled"));
+                }}
+              >
+                {words.dollarsFromNoir}
+              </button>
+            )}
+          </div>
+        )}
+        {short && (
+          <p className="hint" role="status">
+            {words.walletHolds(formatZec(room), formatZec(seen.zec))}{" "}
+            {fits > 0 && (
+              <button type="button" className="link" onClick={() => onAmount(fits)}>
+                {words.useAmount(formatZec(fits))}
+              </button>
+            )}
+          </p>
         )}
       </div>
       <div className="arm-rules">

@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { zcashUri } from "@/lib/address";
-import { Declined, hasNoir, noirPay } from "@/lib/noir";
+import { Declined, hasNoir, noirMost, noirPay, noirShield } from "@/lib/noir";
 import { Refusal } from "@/lib/refusal";
+import { whole } from "@/lib/plan";
 import type { PlanView, SaleView } from "@/lib/view";
 import { formatMoney, type Words } from "@/lib/words";
 import { QrCode } from "./QrCode";
@@ -19,7 +20,13 @@ export interface PayDesk {
   unpaid(address: string): Promise<PlanView>;
   /** NEAR sent the ZEC back, and it is to be sold after all. */
   again(): Promise<PlanView>;
+  /** The wallet cannot send all of it, so a smaller sale takes its place. */
+  less(zec: string): Promise<PlanView>;
 }
+
+/** Why the wallet sent nothing, as one of our own codes. */
+const refusal = ({ why }: Declined) =>
+  why === "short" ? "wallet_short" : why === "busy" ? "wallet_busy" : "wallet_cancelled";
 
 /** An address to pay, as a code to scan, text to copy and a link to open. */
 function PayPanel({
@@ -94,8 +101,9 @@ export function Deposit({ view, words }: { view: PlanView; words: Words }) {
               // Stays off once paid: a second click would send the ZEC twice.
               noirPay(address, zec).catch((problem) => {
                 setPaying(false);
-                const nothing = problem instanceof Declined;
-                setError(nothing ? words.errors.wallet_cancelled : words.checkWallet);
+                setError(
+                  problem instanceof Declined ? words.errors[refusal(problem)] : words.checkWallet,
+                );
               });
             }}
           >
@@ -135,12 +143,15 @@ export function Approve({
   const opened = useRef(false);
   // Read when the card appears: a window left open before a reload may still be waiting for a yes.
   const [unsure, setUnsure] = useState(sale.walletOpen);
+  /** The most the wallet can send, once it turned out to be less than the sale. */
+  const [most, setMost] = useState<string | null>(null);
 
   const run = useCallback(
     async (withNoir: boolean, byItself = false) => {
       setBusy(true);
       setError(null);
       setUnsure(false);
+      setMost(null);
       try {
         const offer = (await pay.offer()).sales.find((x) => x.stage === "ask")?.offer;
         setNow(Date.now());
@@ -148,12 +159,16 @@ export function Approve({
         await pay.walletOpen(true, byItself);
         let tx: string | null;
         try {
-          tx = await noirPay(offer.address, sale.zec);
+          tx = await noirPay(offer.address, sale.zec, sale.returned > 0);
         } catch (problem) {
           // It may have sent the ZEC and failed after that. Only the owner can look.
           if (!(problem instanceof Declined)) return setUnsure(true);
           await pay.walletOpen(false);
-          throw new Refusal("wallet_cancelled");
+          // Often it was not a no: the wallet's window said that the balance does not cover it.
+          const back = sale.returned > 0 ? await noirMost("transparent", offer.address) : 0;
+          const zec = whole(Math.max(back ?? 0, (await noirMost("shielded", offer.address)) ?? 0));
+          if (zec > 0 && zec < Number(sale.zec)) setMost(String(zec));
+          throw new Refusal(zec > 0 && zec < Number(sale.zec) ? "wallet_short" : refusal(problem));
         }
         await pay.paid(offer.address, tx);
       } catch (problem) {
@@ -164,8 +179,18 @@ export function Approve({
         setBusy(false);
       }
     },
-    [pay, sale.zec, words],
+    [pay, sale.zec, sale.returned, words],
   );
+  /** Set by a click on "sell what is there"; the sale has to have become smaller before it is paid. */
+  const [smaller, setSmaller] = useState<string | null>(null);
+  useEffect(() => {
+    if (smaller === null || Number(sale.zec) !== Number(smaller)) return;
+    const timer = setTimeout(() => {
+      setSmaller(null);
+      void run(true);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [smaller, sale.zec, run]);
 
   useEffect(() => {
     // Never by itself after a payment that went missing: it may still turn up.
@@ -188,8 +213,20 @@ export function Approve({
       {note}
     </p>
   );
+  const part = most && (
+    <button
+      className="solid"
+      disabled={busy}
+      onClick={() => {
+        setSmaller(most);
+        void pay.less(most).catch(() => setError(words.errors.other));
+      }}
+    >
+      {words.sellPart(most)}
+    </button>
+  );
   const noir = hasNoir() && (
-    <button className="solid" disabled={busy} onClick={() => void run(true)}>
+    <button className={most ? "quiet" : "solid"} disabled={busy} onClick={() => void run(true)}>
       {words.approveNoir}
     </button>
   );
@@ -227,6 +264,7 @@ export function Approve({
         }
         buttons={
           <>
+            {part}
             {noir}
             {sent(Boolean(noir))}
           </>
@@ -238,6 +276,7 @@ export function Approve({
   return (
     <div className="approve">
       <div className="actions">
+        {part}
         {noir}
         <button
           className={noir ? "quiet" : "solid"}
@@ -250,5 +289,40 @@ export function Approve({
       </div>
       {problem}
     </div>
+  );
+}
+
+/** ZEC that NEAR sent back lies in the open. NoirWallet can shield all of it with one yes. */
+export function Shield({ words }: { words: Words }) {
+  const [state, setState] = useState<"idle" | "asked" | "done">("idle");
+  const [error, setError] = useState<string | null>(null);
+  if (!hasNoir()) return null;
+  if (state === "done") return <span className="hint">{words.shielded}</span>;
+  return (
+    <>
+      <button
+        className="quiet"
+        disabled={state === "asked"}
+        onClick={() => {
+          setState("asked");
+          setError(null);
+          noirShield().then(
+            () => setState("done"),
+            (problem) => {
+              setState("idle");
+              const known = problem instanceof Declined;
+              setError(known ? words.errors[refusal(problem)] : words.lookInNoir);
+            },
+          );
+        }}
+      >
+        {words.shield}
+      </button>
+      {error && (
+        <span className="error" role="alert">
+          {error}
+        </span>
+      )}
+    </>
   );
 }
