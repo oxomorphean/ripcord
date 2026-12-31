@@ -202,7 +202,7 @@ export function PlanChart({
 
           <path className="price-line" d={line} />
           <line className="now-line" x1={nowX} x2={nowX} y1={top - 14} y2={height} />
-          {trace?.armed && (
+          {trace?.armed && !outside && (
             <text className="tick" x={nowX + 8} y={top - 4}>
               {words.armed}
             </text>
@@ -257,7 +257,9 @@ export function PlanChart({
                     <tspan className="level-distance">
                       {level.fired ? level.fired.name : percent(level.distance)}
                     </tspan>
-                    <tspan dx="8">{formatPrice(level.fired?.price ?? level.price)}</tspan>
+                    {!(narrow && level.fired?.manual) && (
+                      <tspan dx="8">{formatPrice(level.fired?.price ?? level.price)}</tspan>
+                    )}
                     {level.trailing && !narrow && !running && (
                       <tspan className="level-note" dx="8">
                         {words.follows}

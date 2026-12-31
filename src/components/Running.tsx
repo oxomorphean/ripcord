@@ -201,7 +201,7 @@ function Sale({ sale, view, words }: { sale: SaleView; view: PlanView; words: Wo
       <strong className="sale-money">
         {sale.dollars
           ? formatMoney(Number(sale.dollars))
-          : `≈ ${formatMoney(sale.offer ? Number(sale.offer.dollars) : Number(sale.zec) * sale.price)}`}{" "}
+          : `≈ ${formatMoney(Number(sale.expected ?? Number(sale.zec) * sale.price))}`}{" "}
         <small>{view.plan.into}</small>
       </strong>
       <ol>

@@ -16,7 +16,7 @@ export default defineConfig({
   reporter: "list",
   use: { channel, headless: true, locale: "en-US" },
   projects: [
-    { name: "practice", testMatch: /practice|wallet/, use: { baseURL: "http://127.0.0.1:3611" } },
+    { name: "practice", testMatch: /practice|wallet|server/, use: { baseURL: "http://127.0.0.1:3611" } },
     // Passkeys need a host name, so this one is opened as localhost.
     { name: "live", testMatch: /live/, use: { baseURL: "http://localhost:3612" } },
   ],

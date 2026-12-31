@@ -152,6 +152,15 @@ export function viewOf(record: PlanRecord): PlanView {
       manual: sale.manual,
       stage: sale.stage,
       dollars: sale.received ? fromAtomic(sale.received, DOLLARS[plan.into].decimals) : null,
+      expected: sale.offers.length
+        ? fromAtomic(
+            (
+              sale.offers.find((offer) => offer.address === sale.paid?.address) ??
+              sale.offers.at(-1)!
+            ).out,
+            DOLLARS[plan.into].decimals,
+          )
+        : null,
       tx: sale.tx,
       block: sale.block,
       landedAt: sale.landedAt,

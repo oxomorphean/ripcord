@@ -80,6 +80,15 @@ test("other people see neither the words nor the level", async ({ page }) => {
   expect(await line.getAttribute("d")).toBe(drawn);
 });
 
+test("other people cannot tell that a plan is armed", async ({ page }) => {
+  await ready(page);
+  await page.getByRole("button", { name: "Arm in practice" }).click();
+  await expect(page.locator(".chart")).toContainText("armed");
+  await page.getByRole("button", { name: "Everyone else" }).click();
+  await expect(page.locator(".chart")).not.toContainText("armed");
+  await expect(page.getByText("Nothing yet.")).toBeVisible();
+});
+
 test("plays a real crash minute by minute", async ({ page }) => {
   await ready(page);
   await page.getByRole("button", { name: "Past crashes" }).click();

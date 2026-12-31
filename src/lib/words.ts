@@ -54,6 +54,7 @@ const en = {
     too_close: "Too close to the price: it would sell at once",
     duplicate_level: "Two exits at the same price",
   } as Record<Problem, string>,
+  outsideBefore: "Nothing yet. Once you sell, the chains show this:",
   outsideTitle: "What the chains show",
   outsideRows: (zec: string, dollars: string, sealed: boolean) => [
     ["Zcash", `${zec} ZEC leaves the shielded pool for a one-time address.`],
@@ -239,6 +240,7 @@ const vi: Words = {
     too_close: "Quá sát giá hiện tại, sẽ bán ngay",
     duplicate_level: "Hai mức trùng nhau",
   },
+  outsideBefore: "Chưa thấy gì. Khi bạn bán, trên chuỗi sẽ hiện:",
   outsideTitle: "Trên chuỗi thấy gì",
   outsideRows: (zec, dollars, sealed) => [
     ["Zcash", `${zec} ZEC rời ví ẩn danh, tới một địa chỉ dùng một lần.`],

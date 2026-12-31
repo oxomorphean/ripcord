@@ -252,7 +252,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
           trailing: exit.trailing,
           distance: (level / (view ? (exit.trailing ? view.peak : view.reference) : at) - 1) * 100,
           dollars: sale
-            ? Number(sale.dollars ?? sale.offer?.dollars ?? Number(sale.zec) * sale.price * kept)
+            ? Number(sale.dollars ?? sale.expected ?? Number(sale.zec) * sale.price * kept)
             : held
               ? held * (exit.share / 100) * level * kept
               : null,
@@ -468,6 +468,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
         ) : hidden ? (
           <Outside
             words={words}
+            sold={view?.sales.some((sale) => sale.stage !== "ask") ?? false}
             sealed={
               view
                 ? !view.wallet || Boolean(market?.sealed)
@@ -626,6 +627,7 @@ function Outside({
   dollars,
   sealed,
   kept,
+  sold,
 }: {
   words: Words;
   zec: string;
@@ -633,10 +635,11 @@ function Outside({
   sealed: boolean;
   /** The plan is only in this browser, so not even the server can read it. */
   kept: boolean;
+  sold: boolean;
 }) {
   return (
     <div className="outside">
-      <h2>{words.outsideTitle}</h2>
+      <h2>{sold ? words.outsideTitle : words.outsideBefore}</h2>
       <dl>
         {words.outsideRows(zec, dollars, sealed).map(([where, what], i) => (
           <div key={where} data-nowhere={i === 2 || undefined}>

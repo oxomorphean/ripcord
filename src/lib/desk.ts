@@ -37,6 +37,7 @@ export interface PayRequest {
 }
 
 export class DeskError extends Error {
+  override readonly name = "DeskError";
   constructor(
     readonly code: string,
     /** The identical request may succeed later. It may also already have taken effect. */
@@ -44,6 +45,11 @@ export class DeskError extends Error {
     readonly retryAfterMs = 5_000,
   ) {
     super(code);
+  }
+
+  /** See `Refusal`: the class exists once per bundle. */
+  static override [Symbol.hasInstance](value: unknown): boolean {
+    return value instanceof Error && value.name === "DeskError";
   }
 }
 

@@ -10,6 +10,8 @@ export interface SaleView {
   manual: boolean;
   stage: "ask" | "sell" | "selling" | "pay" | "paying" | "landed" | "review";
   dollars: string | null;
+  /** Wallet plans: what the latest quote promises, until the dollars are there. */
+  expected: string | null;
   tx: string | null;
   block: number | null;
   landedAt: number | null;
