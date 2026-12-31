@@ -120,6 +120,16 @@ describe("reading a sentence", () => {
     ["10 ZEC, giảm 15% so với giá mua thì bán", 10, []],
     ["10 ZEC, sell if market cap drops 10%", 10, []],
     ["10 ZEC, stop at 15% below market", 10, ["-15%@100"]],
+    ["10 ZEC, dump 25% if it drops 15%", 10, ["-15%@25"]],
+    // "Chốt 25%" is a target by itself, and how much to sell once something else says when.
+    ["10 ZEC, chốt 25%", 10, ["+25%@100"]],
+    ["10 ZEC, cắt lỗ 15%, chốt 25%", 10, ["-15%@100", "+25%@100"]],
+    ["10 ZEC cắt lỗ 15% chốt 25%", 10, ["-15%@100", "+25%@100"]],
+    ["10 ZEC, chạm 1250 thì chốt 25%", 10, ["+1250$@25"]],
+    ["10 ZEC, chốt 25% nếu chạm 1250", 10, ["+1250$@25"]],
+    ["10 ZEC, nếu tăng 30%, chốt 50%", 10, ["+30%@50"]],
+    ["10 ZEC, giảm 15% thì chốt 25%", 10, ["-15%@25"]],
+    ["10 ZEC, chạm 870 thì chốt hết", 10, ["-870$@100"]],
     // Ten percent of the value lost is not a price at ten percent of it.
     ["10 ZEC, sell if it loses 10% of its value", 10, ["-10%@100"]],
     ["10 ZEC, mất 10% giá trị thì bán", 10, ["-10%@100"]],

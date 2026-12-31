@@ -161,6 +161,9 @@ const OF_PRICE =
   /^\s*(?:of\s+)?(?:the\s+|its\s+)?(?:(?:current|today['’]?s|present|market)\s+)*(?:price|value|gia(?:\s+hien\s+tai)?)\b/;
 const LOST =
   /\b(?:tanks?|plunges?|plummets?|slides?|sinks?|slips?|tumbles?|declines?|decreases?|drops?|falls?|loses?|lose|lost|down|giam|rot|roi|tut|sut|mat)\s+(?:by |about |over |more than |hon |qua |khoang )*$/;
+/** Words for something that happens to the price, unlike "cắt lỗ 15%", which names a level. */
+const EVENT =
+  /(?<!\b(?:cat|chot|dung) )\b(?:giam|rot|roi|tut|sut|ha|gay|mat|sap|thung|xuong|duoi|con|tang|len|tren|vuot|cham|dat|ve|toi|den|lai|loi|gia)\s*(?:(?:them|khoang|qua|hon|muc)\s*)?\$?$/;
 const cents = (value: number) => Math.round(value * 100) / 100;
 
 /** "do not sell under 900" must never sell at 900. "Not until" and "not unless" do mean a level. */
@@ -207,7 +210,7 @@ const FALL: Lexicon = {
 };
 const RISE: Lexicon = {
   pattern:
-    /\b(?:jumps?|soars?|surges?|spikes?|rall(?:y|ies)|increases?|rises?|climbs?|gains?|up|above|over|(?:higher|greater) than(?!\s*\$?[\d.,]+\s*%)|(?:take[- ]?)?profit(?=\s*(?:at|of|:)?\s*\$?\d)|take[- ]?profit|target|ceiling|tp\d?|pumps?|tang|len|tren|vuot|chot loi|chot|lai|loi)\b|(?<=\b(?:zec|zcash|price|gia)\s*(?:[/-]?\s*(?:usdt|usdc|usd)\s*)?)(?:>=?|≥)(?=\s*\$?\d[\d.,]*(?![\d.,]*\s*%))/,
+    /\b(?:jumps?|soars?|surges?|spikes?|rall(?:y|ies)|increases?|rises?|climbs?|gains?|up|above|over|(?:higher|greater) than(?!\s*\$?[\d.,]+\s*%)|(?:take[- ]?)?profit(?=\s*(?:at|of|:)?\s*\$?\d)|take[- ]?profit|target|ceiling|tp\d?|pumps?|tang|len|tren|vuot|chot loi|chot(?=\s+[$+]?\d[\d.,]*(?![\d.,]|\s*(?:\/|zec|zcash)))|lai|loi)\b|(?<=\b(?:zec|zcash|price|gia)\s*(?:[/-]?\s*(?:usdt|usdc|usd)\s*)?)(?:>=?|≥)(?=\s*\$?\d[\d.,]*(?![\d.,]*\s*%))/,
   accents: {
     tang: ["tăng"],
     len: ["lên"],
@@ -279,7 +282,7 @@ const REST: Lexicon = {
 };
 const SELL: Lexicon = {
   pattern:
-    /\b(?:sell|swap|exit|move|convert|turn|cash out|keep|ban|doi|thoat|chuyen|rut|xa|chot|giu)\b/,
+    /\b(?:sell|swap|exit|move|convert|turn|cash out|dump|liquidate|unload|offload|keep|ban|doi|thoat|chuyen|rut|xa|chot|giu)\b/,
   accents: {
     ban: ["bán"],
     doi: ["đổi"],
@@ -520,7 +523,7 @@ function readPlain(input: string, price: number | null, now: number): Reading {
   // "bám đỉnh 15%" names no direction, but a stop that follows the top sells on the way down.
   const falls = source.find(FALL);
   falls.push(...trails.filter((trail) => !falls.some((word) => overlaps(word, trail))));
-  const rises = source.find(RISE).filter((word) => !trails.some((trail) => overlaps(trail, word)));
+  let rises = source.find(RISE).filter((word) => !trails.some((trail) => overlaps(trail, word)));
   const touches = source.find(TOUCH);
   const sells = source.find(SELL);
   const keeps = source.find(KEEP);
@@ -649,6 +652,26 @@ function readPlain(input: string, price: number | null, now: number): Reading {
 
   const parts = clauses(source);
   const clauseOf = (at: number) => parts.findIndex((part) => at >= part.start && at < part.end);
+
+  // "Chốt 25%" is a target, but "chạm 1250 thì chốt 25%" sells a quarter there.
+  const eventAt = (at: number) => EVENT.test(text.slice(0, at));
+  rises = rises.filter((word) => {
+    if (word.text !== "chot") return true;
+    const own = figures.find((figure) => figure.start >= word.end && figure.start - word.end <= 2);
+    if (own?.level.unit !== "percent") return true;
+    const clause = clauseOf(word.start);
+    const before = parts[clause - 1];
+    const asked =
+      before &&
+      /\b(?:neu|khi)\b/.test(before.text) &&
+      !sells.some((w) => clauseOf(w.start) === clause - 1);
+    return !figures.some(
+      (figure) =>
+        figure !== own &&
+        eventAt(figure.start) &&
+        (clauseOf(figure.start) === clause || (asked && clauseOf(figure.start) === clause - 1)),
+    );
+  });
 
   type Draft = Exit & {
     start: number;

@@ -36,11 +36,12 @@ Some sentences to try, in English or Vietnamese:
 sell 5 of my 10 ZEC if it drops $100, for 2 weeks
 12 ZEC, trail 12%, into USDC
 12 ZEC, stop 880, take profit 1300, until Friday
+12 ZEC, sell a quarter each at 1200, 1300, 1400, 1500
 Giữ 12 ZEC, giảm 15% thì bán
 ```
 
 What it understood is on the chart before anything is armed. When a sentence does not say clearly how
-much to sell, or when, Ripcord does not arm it.
+much to sell, or when, Ripcord does not arm it. A plan has four levels at most.
 
 ## How a sale runs
 
@@ -159,7 +160,7 @@ npm run test:e2e
 random runs of lost answers, reloads, forgetful owners and restarts, one for sales from the wallet and
 one for sales on their own. They check that no coin is lost, sold twice or asked for twice, also when
 NEAR fails a swap or sends the ZEC back. A third writes 6,000 made-up plans as sentences and reads them
-back. [Another](tests/crash.test.ts) runs the whole watcher through four real days of falling prices
+back, and [thousands of phrases](tests/phrases.test.ts) in both languages have to be read right. [Another](tests/crash.test.ts) runs the whole watcher through four real days of falling prices
 while answers get lost, and checks that every broken level sold and no ZEC stayed behind. In the
 browser, [a storm](e2e/storm.spec.ts) presses, types and resizes at random while the price
 jumps and the network fails.
