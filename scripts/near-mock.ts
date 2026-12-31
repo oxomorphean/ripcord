@@ -71,7 +71,7 @@ export interface MockSwap {
   refundTo: string;
   confidential: boolean;
   out: string;
-  state: "PENDING_DEPOSIT" | "KNOWN_DEPOSIT_TX" | "PROCESSING" | "SUCCESS" | "REFUNDED";
+  state: "PENDING_DEPOSIT" | "KNOWN_DEPOSIT_TX" | "PROCESSING" | "SUCCESS" | "REFUNDED" | "FAILED";
   tx: string | null;
 }
 

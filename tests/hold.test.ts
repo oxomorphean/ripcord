@@ -36,6 +36,9 @@ async function run(seed: number) {
   };
   const swaps = new Map<string, Swap>();
   const paid = new Set<string>();
+  /** Which sale each payment was for. */
+  const paidFor = new Map<string, number>();
+  let again = 0;
   const shelf = new Map<string, string>();
   /** Sales the page already knows are paid. */
   const settled = new Set<number>();
@@ -101,6 +104,13 @@ async function run(seed: number) {
     const sold = sales.reduce((sum, sale) => sum + BigInt(sale.amount), 0n);
     if (stopped) expect(sold + BigInt(remaining)).toBeLessThanOrEqual(held);
     else expect(sold + BigInt(remaining)).toBe(held);
+    for (const exit of new Set(paidFor.values())) {
+      const standing = [...paidFor].filter(
+        ([address, sale]) => sale === exit && swaps.get(address)!.state !== "refunded",
+      );
+      // Selling again is only for ZEC that came back.
+      expect(standing.length).toBeLessThanOrEqual(1);
+    }
     for (const sale of sales) {
       for (const offer of sale.offers)
         expect(swaps.get(offer.address)!.amount).toBe(BigInt(sale.amount));
@@ -125,17 +135,24 @@ async function run(seed: number) {
     for (const swap of swaps.values())
       if (swap.state === "unpaid" && swap.noticedAt && swap.noticedAt <= now) swap.state = "moving";
     for (const swap of swaps.values())
-      if (swap.state === "moving" && chance(0.15)) swap.state = "done";
+      if (swap.state === "moving" && chance(0.15)) swap.state = chance(0.25) ? "refunded" : "done";
     if (chance(0.1)) desk = open();
     await desk.read().catch(() => {});
     const view = desk.peek()!;
     const ask = view.sales.find((sale) => sale.stage === "ask");
-    if (ask?.offer && !paid.has(ask.offer.address) && chance(0.4)) {
+    const returned = view.sales.find((sale) => sale.code === "refunded");
+    if (returned && chance(0.3)) {
+      if (await desk.again().catch(() => null)) {
+        settled.delete(returned.exit);
+        again += 1;
+      }
+    } else if (ask?.offer && !paid.has(ask.offer.address) && chance(0.4)) {
       // An owner never pays twice for one sale, so the page must not ask them to.
       const { offers } = record().sales.find((sale) => sale.stage === "ask")!;
       const before = offers.filter((offer) => paid.has(offer.address));
       if (!before.length) {
         paid.add(ask.offer.address);
+        paidFor.set(ask.offer.address, ask.exit);
         swaps.get(ask.offer.address)!.noticedAt = now + random() * 8 * 60_000;
         if (chance(0.6))
           await desk.paid(ask.offer.address, chance(0.5) ? "ab".repeat(32) : null).catch(() => {});
@@ -164,7 +181,8 @@ async function run(seed: number) {
   // The network heals and the chain finishes. Whatever was paid has to be found by the page.
   calm = true;
   for (const swap of swaps.values())
-    if (swap.noticedAt || swap.state === "moving") swap.state = "done";
+    if (swap.state !== "refunded" && (swap.noticedAt || swap.state === "moving"))
+      swap.state = "done";
   for (let turn = 0; turn < 40; turn += 1) {
     now += 10_000;
     await desk.read();
@@ -173,25 +191,31 @@ async function run(seed: number) {
   const end = record();
   const known = new Set(end.sales.flatMap((sale) => sale.offers.map((offer) => offer.address)));
   for (const address of paid)
-    if (known.has(address))
+    if (swaps.get(address)!.state === "refunded") {
+      const sale = end.sales.find((x) => x.offers.some((offer) => offer.address === address));
+      if (sale) expect(sale).toMatchObject({ stage: "review", code: "refunded" });
+    } else if (known.has(address))
       expect(end.sales.find((sale) => sale.paid?.address === address)?.stage).toBe("landed");
     else expect(stopped).toBe(true);
-  return { paid: paid.size, sales: end.sales.length, stopped };
+  return { paid: paid.size, sales: end.sales.length, stopped, again };
 }
 
 describe("selling from the wallet when things go wrong", () => {
   it("keeps every coin accounted for and finds every payment", async () => {
     let paid = 0;
     let stopped = 0;
+    let again = 0;
     for (let seed = 1; seed <= 600; seed += 1) {
       const end = await run(seed * 7919).catch((error: unknown) => {
         throw new Error(`seed ${seed}: ${String(error)}`, { cause: error });
       });
       paid += end.paid;
       stopped += Number(end.stopped);
+      again += end.again;
     }
     // The runs have to reach the parts that matter, or they prove nothing.
     expect(paid).toBeGreaterThan(300);
     expect(stopped).toBeGreaterThan(20);
+    expect(again).toBeGreaterThan(40);
   });
 });

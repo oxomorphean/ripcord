@@ -232,6 +232,18 @@ describe("a plan that leaves the ZEC in the wallet", () => {
     await expect(desk.again()).rejects.toThrow("nothing_to_sell");
   });
 
+  it("does not offer to sell again when a swap failed and nobody said that the ZEC is back", async () => {
+    const desk = build();
+    await hold(desk);
+    await fall(desk);
+    const { offer } = (await desk.offer()).sales[0];
+    mock.swaps.get(offer!.address)!.state = "FAILED";
+    await pass(desk, 2, 10);
+    expect(peek(desk)).toMatchObject({ life: "review", code: "swap_failed" });
+    expect(peek(desk).sales[0].returned).toBe(0);
+    await expect(desk.again()).rejects.toThrow("nothing_to_sell");
+  });
+
   it("does not wake the other levels of a stopped plan to sell again", async () => {
     const desk = build();
     await hold(desk, "10 ZEC, sell half at 900, the rest at 700");
