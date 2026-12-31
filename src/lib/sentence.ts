@@ -1,4 +1,12 @@
-import { DEFAULT_DAYS, MAX_DAYS, type Exit, type Level, type Plan } from "./plan";
+import {
+  DEFAULT_DAYS,
+  MAX_DAYS,
+  MOST_EXITS,
+  MOST_PERCENT,
+  type Exit,
+  type Level,
+  type Plan,
+} from "./plan";
 import { readUntil } from "./until";
 
 /**
@@ -86,7 +94,7 @@ const DOLLARS_OF = new RegExp(
 /** "if BTC drops 10%" and "every 5% down" ask for things this page cannot do. */
 const BEYOND = new RegExp(
   String.raw`(?<!\b(?:on|to|into|via|tren|sang|qua) )\b(?:btc|bitcoin|eth|ethereum|bnb|sol|solana|xmr|monero)(?:['’]s)?\s+(?:price\s+|gia\s+)?` +
-    String.raw`(?:is\s+|goes?\s+)?(?:drops?|falls?|dips?|loses|crash(?:es)?|rises?|climbs?|gains?|hits?|reach(?:es)?|breaks?|down|up|below|under|above|over|at|giam|rot|roi|tut|tang|len|xuong|cham|duoi|tren|ve)\b` +
+    String.raw`(?:is\s+|goes?\s+)?(?:drops?|falls?|dips?|loses|crash(?:es)?|rises?|climbs?|gains?|doubles|triples|hits?|reach(?:es)?|breaks?|down|up|below|under|above|over|at|giam|rot|roi|tut|tang|len|xuong|cham|duoi|tren|ve)\b` +
     String.raw`(?:(?![,.;](?:\s|$)|\b(?:but|and|or|nhung|va|hoac)\b).)*` +
     String.raw`|\b(?:every|each|moi)\s+${NUMBER}\s*%(?:\s*(?:down|up|drop|giam|tang))?`,
   "g",
@@ -98,12 +106,30 @@ const BOUGHT = new RegExp(
     String.raw`\$?(?<![\w.,/])${NUMBER}(?![\d.,]*\d|\s*(?:zec|zcash|%))\s*${MONEY}?`,
   "g",
 );
+/** "if I lose $300" is about all of it, and the level it means depends on what else is in the plan. */
+const LOSS = new RegExp(
+  String.raw`(?:\bi\s+(?:lose|lost)|\bi['’]?m\s+down|\b(?:max(?:imum)?|total)\s+loss|\brisk|(?<!\b(?:cat|dung|chan) )\blo)` +
+    String.raw`(?:\s+(?:of|over|more than|about|qua|hon|khoang|toi da))*\s*[:=]?\s*(?:\$\s*${NUMBER}k?|${NUMBER}\s*k?\s*${MONEY})(?!\s*%)`,
+  "g",
+);
 /** "with 2% slippage", "fee under 1%". */
 const FEES = new RegExp(
   String.raw`${NUMBER}\s*%\s*(?:max(?:imum)?\s+)?(?:slippage|fees?|truot gia|phi)\b` +
     String.raw`|\b(?:slippage|fees?|truot gia|phi)\s*(?:(?:of|under|below|at most|max|toi da|duoi)\s+|[:=<]\s*)*${NUMBER}\s*%`,
   "g",
 );
+/** "stop 900, limit 890" is one stop. This page sells at the market, so the limit has nothing to say. */
+const LIMIT = new RegExp(
+  String.raw`(?<=\b(?:stop(?:[- ]?loss)?|sl|cat lo|(?:take[- ]?)?profit|tp|chot loi)\s*(?:at|o|:)?\s*\$?${NUMBER}\s*${MONEY}?\s*[,/]?\s*(?:and\s+|with\s+(?:a\s+)?)?)` +
+    String.raw`limit\s*(?:price\s*)?(?:at|of|:)?\s*\$?${NUMBER}(?![\d.,]*\d|\s*%)`,
+  "g",
+);
+/** "when it doubles", "at 2x". Not "2x leverage" or "2x my entry". */
+const TIMES =
+  /\b(?:(doubles|gap doi|nhan doi)|(triples|gap ba|nhan ba))\b|(?<=\b(?:at|to|hits?|reach(?:es)?|goes|does|up|tang|len)\s+)(?:(2x|x2)|(3x|x3))\b(?!\s*(?:lev|long|margin|don bay))(?!\s+(?:my|the|gia|so)\s+(?:entry|cost|buy|purchase|von|mua|voi))/g;
+/** "a quarter each at 950, 900, 850" is a quarter at every one of them. */
+const EACH_BEFORE = /\b(?:each(?: time)?|every time|moi (?:lan|muc|nac|gia)(?: ban)?)\s*$/;
+const EACH_AFTER = /^\s*(?:each|apiece|every time|moi (?:lan|muc|nac|gia))\b/;
 /** "sell half and keep the rest" sells half. */
 const KEEP_REST =
   /\b(?:keep|hold|leave|giu)(?: lai)? (?:the )?(?:rest|remaining|remainder|other half|phan con lai|nua con lai|con lai|nua kia)\b/g;
@@ -417,7 +443,7 @@ export function readSentence(
     starts.push(end);
   }
   const bought = [...text.matchAll(BOUGHT)];
-  const others = [DOLLARS_OF, NOT_SELL, BEYOND, FEES, KEEP_REST];
+  const others = [DOLLARS_OF, NOT_SELL, BEYOND, FEES, KEEP_REST, LIMIT, LOSS];
   for (const match of [...bought, ...others.flatMap((x) => [...text.matchAll(x)])]) {
     const said = input.slice(match.index, match.index + 4).toLowerCase();
     // "đừng" (do not) and "dùng" (use) are the same word without their accents.
@@ -458,7 +484,7 @@ export function readSentence(
   }[] = [];
   for (const match of text.matchAll(
     new RegExp(
-      `(?<![\\w.,$/])([-+]?)(\\$?)\\s*(${NUMBER})(?!\\s?/|[\\d.,]*\\d)\\s*(%|percent\\b|phan tram\\b|usdt\\b|usdc\\b|usd\\b|dollars?\\b|do la\\b|dola\\b|do\\b|k\\b|\\$)?|(\\$)\\s*(${NUMBER})(k\\b)?`,
+      `(?<![\\w.,$/])([-+]?)(\\$?)\\s*(${NUMBER})(?!\\s?/\\s?\\d|[\\d.,]*\\d)\\s*(%|percent\\b|phan tram\\b|usdt\\b|usdc\\b|usd\\b|dollars?\\b|do la\\b|dola\\b|do\\b|k\\b|\\$)?|(\\$)\\s*(${NUMBER})(k\\b)?`,
       "g",
     ),
   )) {
@@ -481,7 +507,7 @@ export function readSentence(
         figures.push({ ...word, word, level, as: "-", tail: "%" });
         continue;
       }
-      if (value <= 95 || value === 100)
+      if (value <= MOST_PERCENT.rise)
         figures.push({ word, level: { unit: "percent", value }, start, end });
       continue;
     }
@@ -497,6 +523,11 @@ export function readSentence(
         (w) => w.start >= end && /^\s+(?:thi\s+)?$/.test(text.slice(end, w.start)),
       );
     const target = starts.some((from) => from < start && start - from <= 12);
+    // "at 950, 900, 850": only the first stands next to a word that says what it is.
+    const before = figures.at(-1);
+    const listed =
+      before?.level.unit === "price" &&
+      /^\s*(?:,|;|\/|\band\b|\bor\b|\bva\b|\bhoac\b|\s)+$/.test(text.slice(before.end, start));
     // Half-typed figures are bare too: "drops 1" on its way to "drops 15%" is not a one-dollar stop.
     const likely = price === null || (value > price / 20 && value < price * 20);
     // "5% below 1000" and "drops 10% from 1000" are one level, not two.
@@ -510,7 +541,10 @@ export function readSentence(
       .filter((w) => percent && w.end <= percent.start && percent.start - w.end <= 14)
       .sort((a, b) => b.end - a.end)[0];
     const based = between && (between[1] || between[2] || move);
-    if (!((priced || ((near || target || marked || based) && likely)) && value <= 1_000_000))
+    if (!(
+      (priced || ((near || target || marked || based || listed) && likely)) &&
+      value <= 1_000_000
+    ))
       continue;
     if (percent && based) {
       const up = between[2] || (!between[1] && rises.includes(move));
@@ -542,6 +576,20 @@ export function readSentence(
       figures.push({ word: { ...word, start: from }, level, start: from, end, as });
     } else figures.push({ word, level: { unit: "price", value }, start, end });
   }
+
+  for (const match of text.matchAll(TIMES)) {
+    const [start, end] = [match.index, match.index + match[0].length];
+    if (!free({ start, end })) continue;
+    const typedAs = input.slice(start, end).toLowerCase();
+    // "gấp đôi" is twice, "gặp đội" is meeting a team.
+    if (/^(?:gap|nhan)/.test(match[0]) && !/^(?:gấp|gap|nhân|nhan) (?:đôi|doi|ba)$/.test(typedAs))
+      continue;
+    const level = { unit: "percent", value: match[1] || match[3] ? 100 : 200 } as const;
+    const rising = /\b(?:up|tang|len)\s+$/.test(text.slice(0, start));
+    const as = rising ? "" : /^(?:gap|nhan)/.test(match[0]) ? "tăng " : "rises ";
+    figures.push({ word: { start, end, text: "+" }, level, start, end, as, tail: "%" });
+  }
+  figures.sort((a, b) => a.start - b.start);
 
   const parts = clauses(source);
   const clauseOf = (at: number) => parts.findIndex((part) => at >= part.start && at < part.end);
@@ -615,7 +663,7 @@ export function readSentence(
         !inClause &&
         next !== undefined &&
         /\b(?:at|if|when|once|o|khi|neu|tai)\b/.test(text.slice(figure.end, next.start));
-      if ((closeSell || paired) && sign !== "-" && sign !== "+") {
+      if ((closeSell || paired) && figure.level.value <= 100 && sign !== "-" && sign !== "+") {
         const kept = keeps.some((w) => w.end === lastSell);
         shares.push({
           value: kept ? 100 - figure.level.value : figure.level.value,
@@ -628,7 +676,16 @@ export function readSentence(
         continue;
       }
     }
-    if (figure.level.value === 100 && figure.level.unit === "percent") continue;
+    // "All of it" is a hundred percent too, so as a level it has to stand right behind a rise.
+    const risen =
+      sign === "+" ||
+      rises.some((w) =>
+        /^\s*(?:by|of|at|:|them|khoang|about)?\s*$/.test(
+          w.end <= figure.start ? text.slice(w.end, figure.start) : "-",
+        ),
+      ) ||
+      /^\s*(?:of\s+)?(?:profit|gain|loi|lai)\b/.test(text.slice(figure.end));
+    if (figure.level.value === 100 && figure.level.unit === "percent" && !risen) continue;
     // "bought at 800, take profit 20%": of 800 or of today's price? Better to ask.
     const moved = [...falls, ...rises].some(
       (w) =>
@@ -659,6 +716,7 @@ export function readSentence(
       else side = "fall";
     }
     if (!side) continue;
+    if (figure.level.unit === "percent" && figure.level.value > MOST_PERCENT[side]) continue;
     drafts.push({
       side,
       level: figure.level,
@@ -751,6 +809,11 @@ export function readSentence(
     target.shareSpan = { start: share.start, end: share.end };
     if (share.value === "rest") target.share = -1;
     else target.share = share.value;
+    const each =
+      EACH_AFTER.test(text.slice(share.end)) || EACH_BEFORE.test(text.slice(0, share.start));
+    if (each && share.value !== "rest")
+      for (const draft of drafts)
+        if (!draft.shareSet) Object.assign(draft, { shareSet: true, share: share.value });
   }
   for (const side of ["fall", "rise"] as const) {
     const own = drafts.filter((d) => d.side === side);
@@ -765,7 +828,8 @@ export function readSentence(
     if (own.length === 1 && own[0].share < 0) own[0].share = 100;
   }
 
-  const kept = drafts.filter((d) => d.share > 0).slice(0, 4);
+  // One more than a plan may have, so that the page can say so instead of leaving one out.
+  const kept = drafts.filter((d) => d.share > 0).slice(0, MOST_EXITS + 1);
   for (const trail of trails) {
     const near = kept
       .filter((d) => d.side === "fall" && d.level.unit === "percent")

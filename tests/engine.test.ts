@@ -201,6 +201,9 @@ describe("what cannot be armed", () => {
     expect(problems(plan("12 ZEC, take profit at 900"), 1000)).toEqual(["already_crossed"]);
     expect(problems(plan("12 ZEC, stop at 998"), 1000)).toEqual(["too_close"]);
     expect(problems(plan("12 ZEC, stop at 850"), 1000)).toEqual([]);
+    // Four at most, and none is left out in silence.
+    expect(problems(plan("12 ZEC, -10%, -20%, -30%, -40%"), 1000)).toEqual([]);
+    expect(problems(plan("12 ZEC, -10%, -20%, -30%, -40%, -50%"), 1000)).toEqual(["too_many"]);
   });
   it("rejects shares over 100 and a trailing price", () => {
     const base = plan("12 ZEC, drops 10%");

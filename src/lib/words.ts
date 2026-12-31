@@ -73,6 +73,7 @@ const en = {
   problems: {
     no_amount: "How much ZEC?",
     no_exit: "At what price?",
+    too_many: "Four levels at most",
     already_crossed: "The price is already past that level",
     too_close: "Too close to the price: it would sell at once",
     duplicate_level: "Two exits at the same price",
@@ -347,6 +348,7 @@ const vi: Words = {
   problems: {
     no_amount: "Bao nhiêu ZEC?",
     no_exit: "Bán ở mức nào?",
+    too_many: "Nhiều nhất bốn mức giá",
     already_crossed: "Giá đã qua mức đó rồi",
     too_close: "Quá sát giá hiện tại, sẽ bán ngay",
     duplicate_level: "Hai mức trùng nhau",

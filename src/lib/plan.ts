@@ -31,13 +31,17 @@ export const DOLLARS = {
 
 export type Dollar = keyof typeof DOLLARS;
 
+export const MOST_EXITS = 4;
 export const DEFAULT_DAYS = 30;
 /** A grant lives 365 days at most and has to outlast the plan, to send unsold ZEC home. */
 export const MAX_DAYS = 360;
 
+/** How far away a level may be. A price can double, but it cannot fall by more than all of itself. */
+export const MOST_PERCENT = { fall: 95, rise: 1_000 } as const;
+
 /** A level is a price in dollars or a distance from the price when the plan was armed. */
 export const levelSchema = z.discriminatedUnion("unit", [
-  z.object({ unit: z.literal("percent"), value: z.number().gt(0).max(95) }),
+  z.object({ unit: z.literal("percent"), value: z.number().gt(0).max(MOST_PERCENT.rise) }),
   z.object({ unit: z.literal("price"), value: z.number().gt(0).max(1_000_000) }),
 ]);
 export type Level = z.infer<typeof levelSchema>;
@@ -57,7 +61,8 @@ export const planSchema = z
   .object({
     /** Decimal ZEC, or null while the sentence has no amount. */
     amount: z.number().gt(0).max(1_000_000).nullable(),
-    exits: z.array(exitSchema).max(4),
+    /** One more than can be armed: `problems` has the words for it. */
+    exits: z.array(exitSchema).max(MOST_EXITS + 1),
     into: z.enum(["USDT", "USDC"]),
     days: z.number().int().min(1).max(MAX_DAYS),
     address: z
@@ -72,6 +77,8 @@ export const planSchema = z
         context.addIssue({ code: "custom", message: `shares_over_100_${side}`, path: ["exits"] });
     }
     plan.exits.forEach((exit, index) => {
+      if (exit.level.unit === "percent" && exit.level.value > MOST_PERCENT[exit.side])
+        context.addIssue({ code: "custom", message: "too_far", path: ["exits", index] });
       if (exit.trailing && (exit.side !== "fall" || exit.level.unit !== "percent"))
         context.addIssue({
           code: "custom",
@@ -103,7 +110,8 @@ export function triggerPrice(exit: Exit, reference: number, peak = reference): n
   return base * (1 + (sign * exit.level.value) / 100);
 }
 
-export type Problem = "no_amount" | "no_exit" | "already_crossed" | "too_close" | "duplicate_level";
+export type Problem =
+  "no_amount" | "no_exit" | "too_many" | "already_crossed" | "too_close" | "duplicate_level";
 
 /**
  * Reasons a plan cannot be armed at the current price. A stop above the market would sell at once,
@@ -113,6 +121,7 @@ export function problems(plan: Plan, price: number): Problem[] {
   const found = new Set<Problem>();
   if (plan.amount === null) found.add("no_amount");
   if (plan.exits.length === 0) found.add("no_exit");
+  if (plan.exits.length > MOST_EXITS) found.add("too_many");
   const seen = new Set<string>();
   for (const exit of plan.exits) {
     const at = triggerPrice(exit, price);

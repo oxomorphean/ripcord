@@ -1,5 +1,5 @@
 import { arm, finished, step, type WatchState } from "./engine";
-import { ROOM, triggerPrice, type Plan } from "./plan";
+import { MOST_PERCENT, ROOM, triggerPrice, type Plan } from "./plan";
 import type { Series } from "./series";
 
 /**
@@ -41,7 +41,10 @@ export function asDistances(plan: Plan, price: number): Plan {
       const distance = Math.abs(1 - triggerPrice(exit, price) / price) * 100;
       return {
         ...exit,
-        level: { unit: "percent" as const, value: Math.min(95, Math.max(0.1, distance)) },
+        level: {
+          unit: "percent" as const,
+          value: Math.min(MOST_PERCENT[exit.side], Math.max(0.1, distance)),
+        },
       };
     }),
   };
