@@ -82,7 +82,7 @@ export function readNumber(raw: string, near: number | null = null): number {
 const MONEY = String.raw`(?:\$|usdt|usdc|usd|dollars?|do la|dola|do)`;
 /** "goes from 1000 to 900" is about 900. */
 const MOVE_START = new RegExp(
-  String.raw`(?<=\b(?:goes?|moves?|falls?|drops?|dips?|crashes|rises?|climbs?|giam|rot|roi|tut|tang|di|xuong|len) (?:down |up )?)` +
+  String.raw`(?<=\b(?:price|gia|goes?|moves?|falls?|drops?|dips?|crashes|rises?|climbs?|giam|rot|roi|tut|tang|di|xuong|len) (?:down |up )?)` +
     String.raw`(?:from|tu)\s+\$?\s*${NUMBER}\s*${MONEY}?\s*(?=(?:down |up )?(?:to|xuong|con|den|toi|len|ve)\b)`,
   "g",
 );
@@ -94,7 +94,7 @@ const DOLLARS_OF = new RegExp(
 /** "if BTC drops 10%" and "every 5% down" ask for things this page cannot do. */
 const BEYOND = new RegExp(
   String.raw`(?<!\b(?:on|to|into|via|tren|sang|qua) )\b(?:btc|bitcoin|eth|ethereum|bnb|sol|solana|xmr|monero)(?:['’]s)?\s+(?:price\s+|gia\s+)?` +
-    String.raw`(?:is\s+|goes?\s+)?(?:drops?|falls?|dips?|loses|crash(?:es)?|rises?|climbs?|gains?|doubles|triples|hits?|reach(?:es)?|breaks?|down|up|below|under|above|over|at|giam|rot|roi|tut|tang|len|xuong|cham|duoi|tren|ve)\b` +
+    String.raw`(?:is\s+|goes?\s+)?(?:drops?|falls?|dips?|loses|crash(?:es)?|tanks?|plunges?|plummets?|slides?|sinks?|slips?|tumbles?|declines?|jumps?|soars?|surges?|spikes?|rallies|moves?|rises?|climbs?|gains?|doubles|triples|hits?|reach(?:es)?|breaks?|down|up|below|under|above|over|at|giam|rot|roi|tut|tang|len|xuong|cham|duoi|tren|ve)\b` +
     String.raw`(?:(?![,.;](?:\s|$)|\b(?:but|and|or|nhung|va|hoac)\b).)*` +
     String.raw`|\b(?:every|each|moi)\s+${NUMBER}\s*%(?:\s*(?:down|up|drop|giam|tang))?`,
   "g",
@@ -135,16 +135,18 @@ const KEEP_REST =
   /\b(?:keep|hold|leave|giu)(?: lai)? (?:the )?(?:rest|remaining|remainder|other half|phan con lai|nua con lai|con lai|nua kia)\b/g;
 /** What may stand between "sell" and how much. */
 const ABOUT =
-  /^\s*(?:only|just|at least|at most|up to|no more than|about|around|chi|khoang|toi da|it nhat)?\s*$/;
+  /^\s*(?:lai\s*)?(?:only|just|at least|at most|up to|no more than|about|around|chi|khoang|toi da|it nhat)?\s*$/;
 /** Words that can say by how much the price moves. "Stop 100" cannot. */
 const MOVES =
-  /^(?:drops?|falls?|fell|dips?|loses?|lose|down|rises?|climbs?|gains?|up|giam|rot|roi|tut|mat|tang|len)$/;
-const ENGLISH_MOVES = /^(?:drops?|falls?|fell|dips?|loses?|lose|down|rises?|climbs?|gains?|up)$/;
+  /^(?:tanks?|plunges?|plummets?|slides?|sinks?|slips?|tumbles?|declines?|decreases?|jumps?|soars?|surges?|spikes?|rall(?:y|ies)|increases?|drops?|falls?|fell|dips?|loses?|lose|down|rises?|climbs?|gains?|up|giam|rot|roi|tut|sut|ha|mat|tang|len)$/;
+const ENGLISH_MOVES = /^(?!(?:giam|rot|roi|tut|sut|ha|mat|tang|len)$)/;
 /** "at 10% profit", "10% loss". Not "stop 10% profit 20%", where the word starts the next level. */
 const RESULT = /^\s*(?:of\s+)?(profit|gain|loss|loi|lai|lo)\b(?!\s*(?:at|o|:)?\s*[-+$]?\d)/;
 const RESULT_WORDS = new Set(["profit", "gain", "loss", "lời", "lãi", "lỗ", "loi", "lo"]);
 const OF_PRICE =
   /^\s*(?:of\s+)?(?:the\s+|its\s+)?(?:(?:current|today['’]?s|present|market)\s+)*(?:price|value|gia(?:\s+hien\s+tai)?)\b/;
+const LOST =
+  /\b(?:tanks?|plunges?|plummets?|slides?|sinks?|slips?|tumbles?|declines?|decreases?|drops?|falls?|loses?|lose|lost|down|giam|rot|roi|tut|sut|mat)\s+(?:by |about |over |more than |hon |qua |khoang )*$/;
 const cents = (value: number) => Math.round(value * 100) / 100;
 
 /** "do not sell under 900" must never sell at 900. "Not until" and "not unless" do mean a level. */
@@ -169,13 +171,16 @@ interface Lexicon {
 
 const FALL: Lexicon = {
   pattern:
-    /\b(?:drops?|falls?|fell|dips?|loses?|lose|down|below|under|crash(?:es)?|stop(?:[- ]?loss)?|floor|sl\d?|trail(?:s|ing)?|giam|rot|roi|xuong|tut|duoi|mat|sap|cat lo|lo|thung|san|con(?=\s+\$?\d))\b|(?<=\b(?:zec|zcash|price|gia)\s*)(?:<=?|≤)(?=\s*\$?\d[\d.,]*(?![\d.,]*\s*%))/,
+    /\b(?:tanks?|plunges?|plummets?|slides?|sinks?|slips?|tumbles?|declines?|decreases?|drops?|falls?|fell|dips?|loses?|lose|down|below|under|crash(?:es)?|stop(?:[- ]?loss)?|loss|risk|floor|sl\d?|trail(?:s|ing)?|giam|rot|roi|xuong|tut|sut|ha|gay|duoi|mat|sap|cat lo|lo|thung|san|con(?=\s+\$?\d))\b|(?<=\b(?:zec|zcash|price|gia)\s*)(?:<=?|≤)(?=\s*\$?\d[\d.,]*(?![\d.,]*\s*%))/,
   accents: {
     giam: ["giảm"],
     rot: ["rớt", "rọt"],
     roi: ["rơi"],
     xuong: ["xuống"],
     tut: ["tụt"],
+    sut: ["sụt"],
+    ha: ["hạ"],
+    gay: ["gãy"],
     duoi: ["dưới"],
     mat: ["mất"],
     sap: ["sập"],
@@ -188,7 +193,7 @@ const FALL: Lexicon = {
 };
 const RISE: Lexicon = {
   pattern:
-    /\b(?:rises?|climbs?|gains?|up|above|over|(?:take[- ]?)?profit(?=\s*(?:at|of|:)?\s*\$?\d)|take[- ]?profit|target|ceiling|tp\d?|pumps?|tang|len|tren|vuot|chot loi|chot|lai|loi)\b|(?<=\b(?:zec|zcash|price|gia)\s*)(?:>=?|≥)(?=\s*\$?\d[\d.,]*(?![\d.,]*\s*%))/,
+    /\b(?:jumps?|soars?|surges?|spikes?|rall(?:y|ies)|increases?|rises?|climbs?|gains?|up|above|over|(?:take[- ]?)?profit(?=\s*(?:at|of|:)?\s*\$?\d)|take[- ]?profit|target|ceiling|tp\d?|pumps?|tang|len|tren|vuot|chot loi|chot|lai|loi)\b|(?<=\b(?:zec|zcash|price|gia)\s*)(?:>=?|≥)(?=\s*\$?\d[\d.,]*(?![\d.,]*\s*%))/,
   accents: {
     tang: ["tăng"],
     len: ["lên"],
@@ -204,7 +209,7 @@ const RISE: Lexicon = {
 /** Words that point at a price without saying from which side; the current price decides. */
 const TOUCH: Lexicon = {
   pattern:
-    /\b(?:reach(?:es)?|hits?|touch(?:es)?|at|price|gets? to|cham|dat|ve|toi|den|tai|gia|o)\b/,
+    /\b(?:reach(?:es)?|hits?|touch(?:es)?|breaks?|cross(?:es)?|past|at|price|levels?|gets? to|cham|dat|ve|toi|den|tai|gia|muc|o)\b/,
   accents: {
     cham: ["chạm"],
     dat: ["đạt"],
@@ -213,6 +218,7 @@ const TOUCH: Lexicon = {
     den: ["đến"],
     tai: ["tại"],
     gia: ["giá"],
+    muc: ["mức"],
     o: ["ở"],
   },
 };
@@ -272,7 +278,7 @@ const SELL: Lexicon = {
   },
 };
 const KEEP: Lexicon = {
-  pattern: /\b(?:keep|hold|giu|giu lai)\b/,
+  pattern: /\b(?:keep|hold|giu lai|giu)\b/,
   accents: { giu: ["giữ"], "giu lai": ["giữ lại"] },
 };
 const CUT: Lexicon = {
@@ -467,7 +473,9 @@ export function readSentence(
   }
 
   const trails = source.find(TRAIL);
+  // "bám đỉnh 15%" names no direction, but a stop that follows the top sells on the way down.
   const falls = source.find(FALL);
+  falls.push(...trails.filter((trail) => !falls.some((word) => overlaps(word, trail))));
   const rises = source.find(RISE).filter((word) => !trails.some((trail) => overlaps(trail, word)));
   const touches = source.find(TOUCH);
   const sells = source.find(SELL);
@@ -500,7 +508,9 @@ export function readSentence(
     if (!(value > 0)) continue;
     if (relative) {
       // "90% of the price" is ten percent down.
-      const share = OF_PRICE.exec(text.slice(end));
+      // "loses 10% of its value" is ten percent down as well.
+      const lost = LOST.test(text.slice(0, start));
+      const share = lost ? null : OF_PRICE.exec(text.slice(end));
       if (share && value > 5 && value < 100) {
         const level = { unit: "percent", value: cents(100 - value) } as const;
         const word = { start, end: end + share[0].length, text: "-" };
@@ -656,7 +666,11 @@ export function readSentence(
           .map((w) => w.end),
       );
       const closeSell =
-        lastSell >= 0 && figure.start - lastSell <= 6 && lastSell > (inClause ? lead : -1);
+        lastSell >= 0 &&
+        figure.start - lastSell <= 6 &&
+        lastSell > (inClause ? lead : -1) &&
+        // "sell at 15% down" says where and not how much.
+        !/\b(?:at|when|if|once|khi|neu|o|tai)\b/.test(text.slice(lastSell, figure.start));
       // "60% at -25%": the first figure is how much, the second is where.
       const next = figures.find((f) => f.start >= figure.end && clauseOf(f.start) === clause);
       const paired =
@@ -713,7 +727,7 @@ export function readSentence(
       else if (figure.level.unit === "price" && price !== null)
         side = figure.level.value < price ? "fall" : "rise";
       else if (lead >= 0) side = fallAt > riseAt ? "fall" : "rise";
-      else side = "fall";
+      else if (figure.level.unit === "price") side = "fall";
     }
     if (!side) continue;
     if (figure.level.unit === "percent" && figure.level.value > MOST_PERCENT[side]) continue;
