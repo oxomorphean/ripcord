@@ -23,12 +23,15 @@ import type { Store } from "./store";
 
 const DAY = 86_400_000;
 const MOST_OPEN = 500;
+/** How long one round waits for slow plans before the next price is looked at. */
+const PATIENCE_MS = 4_000;
 interface Parts {
   store: Store;
   feed: { read(): Promise<Reading> };
   api: AgentApi;
   confirm: Confirm;
   clock: () => number;
+  patienceMs?: number;
 }
 
 export class Service {
@@ -36,6 +39,8 @@ export class Service {
   private timer: NodeJS.Timeout | null = null;
   private ticking: Promise<void> | null = null;
   private readonly locks = new Map<string, Promise<unknown>>();
+  /** Plans an earlier round is still working on. */
+  private readonly busy = new Set<string>();
   lastTick = 0;
 
   constructor(private readonly parts: Parts) {}
@@ -211,23 +216,33 @@ export class Service {
   async tick(): Promise<void> {
     const { store, feed, clock } = this.parts;
     if (!store.hold(this.owner, 60_000, clock())) return;
-    const ids = store.openIds();
-    if (ids.length) {
+    const queue = store.openIds().filter((id) => !this.busy.has(id));
+    if (queue.length) {
       const { price } = await feed.read();
-      // Plans do not share anything, so a slow one must not hold up the rest.
-      const queue = [...ids];
       const worker = async () => {
         for (let id = queue.shift(); id; id = queue.shift()) {
+          this.busy.add(id);
           try {
             await this.locked(id, (record, save) => this.pass(record, price, save));
           } catch (error) {
             const code =
               error instanceof DeskError || error instanceof Refusal ? error.code : "error";
             console.error(`[ripcord] plan pass stopped: ${code}`);
+          } finally {
+            this.busy.delete(id);
           }
         }
       };
-      await Promise.all(Array.from({ length: Math.min(8, ids.length) }, worker));
+      const all = Promise.all(Array.from({ length: Math.min(8, queue.length) }, worker));
+      // Plans do not share anything, so one that waits for NEAR must not hold up the rest.
+      let timer: NodeJS.Timeout | undefined;
+      const enough = new Promise((done) => {
+        timer = setTimeout(done, this.parts.patienceMs ?? PATIENCE_MS);
+      });
+      await Promise.race([all, enough]);
+      clearTimeout(timer);
+      // Whoever had no turn gets one in the next round, with a price that is still fresh.
+      queue.length = 0;
     }
     this.lastTick = clock();
   }

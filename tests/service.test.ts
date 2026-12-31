@@ -30,13 +30,14 @@ afterEach(async () => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-function build() {
+function build(api = new AgentApi("mock-key", mock.url), patienceMs?: number) {
   const store = new Store(directory);
   stores.push(store);
   return new Service({
     store,
+    patienceMs,
     feed: { read: async () => ({ at: now, price, used: ["a", "b"], dropped: [] }) },
-    api: new AgentApi("mock-key", mock.url),
+    api,
     confirm: async () => ({ block: 77 }),
     clock: () => now,
   });
@@ -110,6 +111,36 @@ it("sells an agent plan at once when asked", async () => {
   await pass(service, 8);
   expect(service.read(id)).toMatchObject({ life: "done" });
   expect(mock.payouts[0]).toMatchObject({ chain: "bsc", recipient: ADDRESS.toLowerCase() });
+});
+
+it("sells the other plans while one waits for an answer that never comes", async () => {
+  const api = new AgentApi("mock-key", mock.url);
+  const desk = api.desk.bind(api);
+  let stuck = "";
+  let asked = 0;
+  api.desk = (id, grant) => {
+    const real = desk(id, grant);
+    if (id === stuck) {
+      real.quote = () => {
+        asked += 1;
+        return new Promise(() => {});
+      };
+    }
+    return real;
+  };
+  const service = build(api, 60);
+  const [slow, fine] = [await armed(service), await armed(service)];
+  const agents = [...mock.agents.keys()];
+  for (const agent of agents) mock.fund(agent, "1000000000");
+  await pass(service, 3);
+  stuck = agents[0];
+  price = 840;
+  await pass(service, 16);
+  expect(service.read(fine.id)).toMatchObject({ life: "done" });
+  expect(mock.payouts).toHaveLength(1);
+  // The stuck one keeps its place and is not asked for a second time.
+  expect(service.read(slow.id)).toMatchObject({ life: "watching" });
+  expect(asked).toBe(1);
 });
 
 describe("arming with real money", () => {
