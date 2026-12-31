@@ -44,7 +44,8 @@ reads the payout   ─────▶ asks a BNB Chain node ──────�
 
 - A price counts only when at least two fresh sources agree within 2%, and it has to stay past the
   level for 20 seconds. One wrong print on one exchange sells nothing.
-- If the swap fails, NEAR sends the ZEC back to your own transparent address.
+- If the swap fails, NEAR sends the ZEC back to your own transparent address. The page rings and offers
+  to sell it again.
 - "On BNB Chain" appears after the transfer was read back from the chain, not when NEAR reports it.
 
 ### Plans that sell on their own
