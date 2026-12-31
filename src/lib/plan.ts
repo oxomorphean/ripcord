@@ -83,6 +83,13 @@ export const planSchema = z
 export type Plan = z.infer<typeof planSchema>;
 
 /** The price at which an exit fires, given the price at arming and the highest price since. */
+/**
+ * How far under its quote a sale may still land, in percent. ZEC needs minutes to arrive, and a swap
+ * that misses this is undone. Out at a worse price beats not out at all, so a stop gets more room. On
+ * 5 June and 5 February 2026 the price often fell more than 3% in those minutes, seldom 10%.
+ */
+export const ROOM = { fall: 10, rise: 3 } as const;
+
 export function triggerPrice(exit: Exit, reference: number, peak = reference): number {
   if (exit.level.unit === "price") return exit.level.value;
   const base = exit.trailing ? Math.max(reference, peak) : reference;

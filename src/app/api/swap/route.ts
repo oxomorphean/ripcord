@@ -3,6 +3,7 @@ import { checkZcash } from "@/lib/address";
 import { app } from "@/lib/server/app";
 import { findPayout } from "@/lib/server/bsc";
 import { answer, limit, readBody, reply } from "@/lib/server/http";
+import { ROOM } from "@/lib/plan";
 import { Refusal } from "@/lib/refusal";
 
 const into = z.enum(["USDT", "USDC"]);
@@ -13,7 +14,7 @@ const amount = z
   .transform(BigInt);
 const address = z.string().max(60);
 const asks = z.discriminatedUnion("ask", [
-  z.object({ ask: z.literal("firm"), amount, into, pair }),
+  z.object({ ask: z.literal("firm"), amount, into, pair, room: z.number().min(1).max(ROOM.fall) }),
   z.object({ ask: z.literal("status"), address }),
   z.object({ ask: z.literal("submit"), address, tx: z.string().regex(/^[0-9a-fA-F]{64}$/) }),
   z.object({ ask: z.literal("payout"), tx: z.string().max(80), into, to: z.string().max(60) }),
@@ -34,7 +35,7 @@ export function POST(request: Request) {
       throw new Refusal("bad_request");
     switch (data.ask) {
       case "firm":
-        return reply(await swaps.firm(data.amount, data.into, data.pair));
+        return reply(await swaps.firm(data.amount, data.into, data.pair, data.room));
       case "status":
         return reply(await swaps.status(data.address));
       case "submit":

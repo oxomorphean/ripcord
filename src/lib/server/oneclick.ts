@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DOLLARS, ZEC, fromAtomic, type Dollar } from "../plan";
+import { DOLLARS, ROOM, ZEC, fromAtomic, type Dollar } from "../plan";
 import { DeskError } from "../desk";
 import type { FirmOffer, Pair, SwapStatus } from "../hold";
 import { getJson } from "./fetch";
@@ -85,13 +85,13 @@ export class OneClick {
     throw new DeskError(`oneclick_${answer.status}`, answer.status >= 500 || answer.status === 429);
   }
 
-  private async ask(dry: boolean, amount: bigint, into: Dollar, pair: Pair) {
+  private async ask(dry: boolean, amount: bigint, into: Dollar, pair: Pair, room: number) {
     return quoteBody.parse(
       await this.call("/v0/quote", {
         dry,
         swapType: "EXACT_INPUT",
-        // A stop is there to sell in a falling market, so it gives the price room to move.
-        slippageTolerance: 300,
+        // In hundredths of a percent.
+        slippageTolerance: Math.round(room * 100),
         originAsset: ZEC.assetId,
         depositType: "ORIGIN_CHAIN",
         destinationAsset: DOLLARS[into].assetId,
@@ -108,7 +108,7 @@ export class OneClick {
 
   /** A price check against the market price. It reserves nothing and moves nothing. */
   async estimate(amount: bigint, into: Dollar, price: number | null = null): Promise<PublicQuote> {
-    const quote = await this.ask(true, amount, into, SAMPLE);
+    const quote = await this.ask(true, amount, into, SAMPLE, ROOM.fall);
     const dollars = Number(fromAtomic(quote.amountOut, DOLLARS[into].decimals));
     // NEAR's own dollar value can lag the market by a minute, which made the route look free.
     const worth = price
@@ -123,8 +123,8 @@ export class OneClick {
   }
 
   /** A real quote with a one-time address. Nothing happens unless someone pays it. */
-  async firm(amount: bigint, into: Dollar, pair: Pair): Promise<FirmOffer> {
-    const quote = await this.ask(false, amount, into, pair);
+  async firm(amount: bigint, into: Dollar, pair: Pair, room: number): Promise<FirmOffer> {
+    const quote = await this.ask(false, amount, into, pair, room);
     if (!quote.depositAddress || BigInt(quote.amountIn) !== amount)
       throw new DeskError("bad_offer", true);
     return {

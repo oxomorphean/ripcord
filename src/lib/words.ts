@@ -44,7 +44,11 @@ const en = {
     "2026-08-22": ["22 Aug", "a one-minute flash to 692"],
     "2026-02-05": ["5 Feb", "fell 17%, then came back"],
   } as Record<Day, [string, string]>,
-  replay: "Real minute prices, no money moved",
+  replay: (minutes: number) =>
+    minutes
+      ? `Real minute prices. Sold ${minutes} min after the level broke, when the ZEC is there. No money moved.`
+      : "Real minute prices, no money moved",
+  undone: "The price fell over 10% while the ZEC was on its way, so NEAR would have sent it back.",
   outAt: "Out at",
   outAfter: (h: number, m: number) => `after ${h ? `${h} h ` : ""}${m} min`,
   lowest: "Lowest after",
@@ -261,7 +265,11 @@ const vi: Words = {
     "2026-08-22": ["22/8", "sập một phút xuống 692"],
     "2026-02-05": ["5/2", "rơi 17% rồi hồi lại"],
   },
-  replay: "Giá thật từng phút, không có tiền nào di chuyển",
+  replay: (minutes) =>
+    minutes
+      ? `Giá thật từng phút. Bán ${minutes} phút sau khi chạm mức, lúc ZEC tới nơi. Không có tiền nào di chuyển.`
+      : "Giá thật từng phút, không có tiền nào di chuyển",
+  undone: "Giá rơi hơn 10% khi ZEC còn trên đường, nên NEAR sẽ trả ZEC lại.",
   outAt: "Bán ở",
   outAfter: (h, m) => `sau ${h ? `${h} giờ ` : ""}${m} phút`,
   lowest: "Đáy sau đó",

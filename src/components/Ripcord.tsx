@@ -30,6 +30,7 @@ import { SentenceInput } from "./SentenceInput";
 
 /** What a route usually keeps, until a live quote says otherwise. */
 const USUAL_COST = 0.8;
+const USUAL_SECONDS = 460;
 const YEAR_HOURS = 365 * 24;
 /** The words an armed plan was written in. They stay in this browser, like the plan. */
 const SAID = "ripcord.words";
@@ -328,10 +329,13 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   const blockers = price === null ? [] : problems(plan, price);
   const [blocker] = blockers;
 
+  // The watcher's ZEC is already where it is sold. From a wallet it has to cross the Zcash chain.
+  const usual = route && "seconds" in route ? route.seconds : USUAL_SECONDS;
+  const minutes = market?.live ? 0 : Math.ceil(usual / 60);
   const run = useMemo(
     () =>
       mode.at === "rehearsal" && price !== null
-        ? rehearse(asDistances(plan, price), mode.series, cost)
+        ? rehearse(asDistances(plan, price), mode.series, cost, minutes)
         : null,
     // The day is played with the plan as it stood when it was opened.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -509,6 +513,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
         {mode.at === "rehearsal" && run ? (
           <Verdict
             run={run}
+            minutes={minutes}
             played={played}
             zec={plan.amount ?? 1}
             into={plan.into}
@@ -709,6 +714,7 @@ function Outside({
 
 function Verdict({
   run,
+  minutes,
   played,
   zec,
   into,
@@ -717,6 +723,8 @@ function Verdict({
   onClose,
 }: {
   run: NonNullable<ReturnType<typeof rehearse>>;
+  /** From the broken level to the sale. */
+  minutes: number;
   /** How far the day has played: the answer is not given away before it happens. */
   played: Played;
   zec: number;
@@ -761,12 +769,18 @@ function Verdict({
         ) : (
           <div data-later={played !== "end" || undefined}>
             <dt>{words.noExit}</dt>
-            <dd>{under ? words.flash : `${words.dayEnd}: ${formatPrice(run.end.price)}`}</dd>
+            <dd>
+              {run.undone
+                ? words.undone
+                : under
+                  ? words.flash
+                  : `${words.dayEnd}: ${formatPrice(run.end.price)}`}
+            </dd>
           </div>
         )}
       </dl>
       <div className="go">
-        <p className="hint">{words.replay}</p>
+        <p className="hint">{words.replay(minutes)}</p>
         <div className="actions">
           <button className="quiet" onClick={onDays}>
             {words.another}

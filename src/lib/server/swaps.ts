@@ -11,10 +11,10 @@ import type { OneClick } from "./oneclick";
 export class SwapRelay implements Swaps {
   constructor(private readonly oneclick: OneClick) {}
 
-  async firm(amount: bigint, into: Dollar, pair: Pair): Promise<FirmOffer> {
+  async firm(amount: bigint, into: Dollar, pair: Pair, room: number): Promise<FirmOffer> {
     const problem = await addressProblem(pair.to, pair.home);
     if (problem) throw new Refusal(problem);
-    return routed(() => this.oneclick.firm(amount, into, pair));
+    return routed(() => this.oneclick.firm(amount, into, pair, room));
   }
 
   async status(address: string): Promise<SwapStatus> {

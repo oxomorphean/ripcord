@@ -48,6 +48,35 @@ describe("a real day", () => {
     expect(run.levels[0].every((x) => x !== null)).toBe(true);
     expect(run.levels.at(-1)!.every((x) => x === null)).toBe(true);
   });
+  it("sells at the price of the minute the ZEC arrives, not of the one the level broke", () => {
+    const at = (minutes: number) =>
+      rehearse(plan("10 ZEC, drops 10%"), day("2026-06-05"), 0, minutes);
+    const [now, later] = [at(0), at(8)];
+    expect(later.exits[0].bar).toBe(now.exits[0].bar + 8);
+    expect(later.exits[0].price).toBe(later.closes[later.exits[0].bar]);
+    expect(later.exits[0].price).toBeLessThan(now.exits[0].price);
+    expect(later.end.value).toBe(later.exits[0].price);
+    // Until it lands the ZEC still moves with the market.
+    expect(later.value[now.exits[0].bar + 4]).toBe(later.closes[now.exits[0].bar + 4]);
+  });
+  it("keeps the ZEC when the price runs away under a sale", () => {
+    const closes = [...Array(30).fill(100), ...Array(5).fill(89), ...Array(30).fill(75)];
+    const series = {
+      source: "",
+      at: 0,
+      step: 60_000,
+      bars: closes.map((c) => [c, c, c] as [number, number, number]),
+    };
+    const run = rehearse(plan("10 ZEC, drops 10%"), series, 0, 8);
+    expect(run).toMatchObject({ undone: 1, exits: [], end: { price: 75, value: 75 } });
+    const quick = rehearse(plan("10 ZEC, drops 10%"), series, 0, 1);
+    expect(quick).toMatchObject({ undone: 0, end: { price: 75, value: 89 } });
+  });
+  it("settles a sale that is under way when the day ends", () => {
+    const run = rehearse(plan("10 ZEC, drops 10%"), day("2026-06-05"), 0, 5_000);
+    expect(run.exits.length + run.undone).toBe(1);
+    expect(run.exits.every((exit) => exit.bar === run.closes.length - 1)).toBe(true);
+  });
   it("carries a fixed price over as a distance", () => {
     const [exit] = asDistances(plan("10 ZEC, stop at 850"), 1000).exits;
     expect(exit.level).toEqual({ unit: "percent", value: expect.closeTo(15, 6) });

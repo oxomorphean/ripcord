@@ -133,6 +133,20 @@ describe("a plan that leaves the ZEC in the wallet", () => {
     expect(peek(desk).sales[0]).toMatchObject({ stage: "ask", code: "payment_lost" });
   });
 
+  it("gives a stop more room to land than a target", async () => {
+    const least = async (text: string, to: number) => {
+      price = 1000;
+      shelf.clear();
+      const desk = build();
+      await hold(desk, text);
+      await fall(desk, to);
+      const { offer } = (await desk.offer()).sales[0];
+      return Number(offer!.least) / Number(offer!.dollars);
+    };
+    expect(await least("10 ZEC, stop at 850", 840)).toBeCloseTo(0.9, 6);
+    expect(await least("10 ZEC, take profit 1100", 1110)).toBeCloseTo(0.97, 6);
+  });
+
   it("opens the wallet by itself only once, and again when the owner asks", async () => {
     const [one, two] = [build(), build()];
     await hold(one);

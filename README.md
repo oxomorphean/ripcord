@@ -77,7 +77,8 @@ yours tells them who, so use a new one.
 ## Limits worth knowing
 
 - **A stop does not guarantee its price.** Zcash takes several minutes to confirm and the price keeps
-  moving. In a fast crash you get less than the level says.
+  moving. In a fast crash you get less than the level says. A stop may land up to 10% under its quote;
+  below that NEAR undoes the swap and the ZEC comes back. **Past crashes** counts those minutes too.
 - **Stops often sell too early.** The page counts how often your level broke in the past 12 months and
   how often the price came back within 30 days. For ZEC in 2026 that was nearly always. We show it
   before you arm.

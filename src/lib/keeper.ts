@@ -28,8 +28,8 @@ export function localDesk(): LocalDesk {
       (await api.quote(Number(amount) / 1e8, into).catch(() => ({ cost: 0.8 }))).cost,
     check: (zec, into) => api.quote(zec, into),
     swaps: {
-      firm: (amount, into, pair) =>
-        api.swap<FirmOffer>("firm", { amount: amount.toString(), into, pair }),
+      firm: (amount, into, pair, room) =>
+        api.swap<FirmOffer>("firm", { amount: amount.toString(), into, pair, room }),
       status: (address) => api.swap<SwapStatus>("status", { address }),
       submit: (address, tx) => api.swap("submit", { address, tx }),
     },

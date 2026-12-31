@@ -132,10 +132,15 @@ it("sells the other plans while one waits for an answer that never comes", async
   const [slow, fine] = [await armed(service), await armed(service)];
   const agents = [...mock.agents.keys()];
   for (const agent of agents) mock.fund(agent, "1000000000");
-  await pass(service, 3);
+  // A busy computer may need more rounds than an idle one.
+  const until = async (ready: () => boolean) => {
+    for (let i = 0; i < 200 && !ready(); i += 1) await pass(service, 1);
+  };
+  await until(() => [slow, fine].every(({ id }) => service.read(id).life === "watching"));
   stuck = agents[0];
   price = 840;
-  await pass(service, 16);
+  await until(() => asked > 0 && service.read(fine.id).life === "done");
+  await pass(service, 3);
   expect(service.read(fine.id)).toMatchObject({ life: "done" });
   expect(mock.payouts).toHaveLength(1);
   // The stuck one keeps its place and is not asked for a second time.

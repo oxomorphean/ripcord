@@ -425,7 +425,10 @@ export async function startNearMock(
       const quote: Json = {
         amountIn: wanted.amount,
         amountOut: out,
-        minAmountOut: ((BigInt(out) * 97n) / 100n).toString(),
+        minAmountOut: (
+          (BigInt(out) * BigInt(10_000 - Number(wanted.slippageTolerance))) /
+          10_000n
+        ).toString(),
         amountInUsd: String((Number(wanted.amount) / 1e8) * price()),
         timeEstimate: 460,
       };

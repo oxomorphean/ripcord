@@ -1,6 +1,6 @@
 import { checkZcash } from "./address";
 import { finished } from "./engine";
-import { DOLLARS, ZEC, fromAtomic, type Dollar } from "./plan";
+import { DOLLARS, ROOM, ZEC, fromAtomic, type Dollar } from "./plan";
 import type { Offer, PlanRecord, Sale } from "./record";
 import { Refusal } from "./refusal";
 import { OFFER_FRESH_MS, confirmPayouts, proven, settled, type Confirm } from "./sale";
@@ -40,7 +40,8 @@ export interface SwapStatus {
 }
 /** What a wallet plan needs from the outside world. */
 export interface Swaps {
-  firm(amount: bigint, into: Dollar, pair: Pair): Promise<FirmOffer>;
+  /** `room` is how far under the quote the swap may still land, in percent. */
+  firm(amount: bigint, into: Dollar, pair: Pair, room: number): Promise<FirmOffer>;
   status(address: string): Promise<SwapStatus>;
   submit(address: string, tx: string): Promise<void>;
 }
@@ -137,7 +138,8 @@ export async function takeOffer(
   if (last && now - last.at < OFFER_FRESH_MS) return;
   const { into, address } = record.plan;
   const pair = { to: address ?? "", home: record.returnTo ?? "" };
-  const firm = await swaps.firm(BigInt(sale.amount), into, pair);
+  const room = sale.manual ? ROOM.fall : ROOM[record.plan.exits[sale.exit].side];
+  const firm = await swaps.firm(BigInt(sale.amount), into, pair, room);
   if ((await checkZcash(firm.address)) !== "transparent") throw new Refusal("bad_offer", 502);
   const dollars = Number(fromAtomic(firm.amountOut, DOLLARS[into].decimals));
   const worth = Number(fromAtomic(sale.amount, ZEC.decimals)) * (price ?? sale.price);
