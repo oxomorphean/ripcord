@@ -78,6 +78,9 @@ amounts and times can guess that they belong together.
 - **Stops often sell too early.** The page counts how often your level broke in the past 12 months and
   how often the price came back within 30 days. For ZEC in 2026 that was nearly always. We show it
   before you arm.
+- **Size matters.** On 31 December 2026 the route quoted about 8 minutes for 300 ZEC, about 38 minutes
+  for 500 ZEC, and had no room for 1,000 ZEC in one sale. The page shows the time and refuses to arm
+  what the route will not take, so large plans have to sell in steps.
 - For wallet plans the page is the watcher, so it has to stay open on a device that is awake.
 - NEAR pays ZEC to transparent addresses only, so ZEC that comes back needs shielding again.
 - No sale with real ZEC has been made with this code yet. The payment steps are tested against a

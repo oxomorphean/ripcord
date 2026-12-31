@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { replayYear, type Candle } from "@/lib/backtest";
-import { api } from "@/lib/client";
+import { api, type RouteQuote } from "@/lib/client";
+import { largestSale } from "@/lib/engine";
 import { beat, findKeeper, localDesk, localKeeper, type Keeper } from "@/lib/keeper";
 import { problems, triggerPrice } from "@/lib/plan";
 import { chime } from "@/lib/chime";
@@ -41,7 +42,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   const [market, setMarket] = useState<MarketView | null>(null);
   const [year, setYear] = useState<Candle[]>([]);
   const [recent, setRecent] = useState<Candle[]>([]);
-  const [route, setRoute] = useState<{ cost: number } | null>(null);
+  const [route, setRoute] = useState<RouteQuote | { refused: number } | null>(null);
   const [mode, setMode] = useState<Mode>({ at: "plan" });
   const [said, setSaid] = useState("");
   const [played, setPlayed] = useState<Played>("before");
@@ -230,23 +231,28 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   }, [title]);
 
   const { plan, spans } = useMemo(() => readSentence(text, price), [text, price]);
-  const amount = plan.amount;
+  const selling = plan.amount ? largestSale(plan) : 0;
   useEffect(() => {
-    if (!amount || amount < 0.001) return;
+    if (selling < 0.0005) return;
     let gone = false;
     const timer = setTimeout(() => {
       void api
-        .quote(amount, plan.into)
+        .quote(selling, plan.into)
         .then((quote) => !gone && setRoute(quote))
-        .catch(() => {});
+        .catch((problem) => {
+          if (!gone && problem instanceof Refusal && problem.code === "route_refused")
+            setRoute({ refused: selling });
+        });
     }, 600);
     return () => {
       gone = true;
       clearTimeout(timer);
     };
-  }, [amount, plan.into]);
+  }, [selling, plan.into]);
 
-  const cost = route?.cost ?? USUAL_COST;
+  const cost = route && "cost" in route ? route.cost : USUAL_COST;
+  /** NEAR said no to a sale of this size. */
+  const refused = route !== null && "refused" in route && route.refused === selling;
   const shown = view?.plan ?? plan;
   const at = view?.price ?? price;
   const levels: ChartLevel[] = useMemo(() => {
@@ -560,7 +566,11 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
               )}
               <div>
                 <dt>{words.cost}</dt>
-                <dd>{cost.toFixed(1)}%</dd>
+                <dd>
+                  {refused
+                    ? "–"
+                    : `${cost.toFixed(1)}%${route && "seconds" in route ? `, ${words.minutes(Math.round(route.seconds / 60))}` : ""}`}
+                </dd>
               </div>
               <div>
                 <dt>{words.watchedFor}</dt>
@@ -568,9 +578,12 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
               </div>
             </dl>
             <div className="go">
-              {(error || (blocker && !typing)) && (
+              {(error || ((blocker || refused) && !typing)) && (
                 <p className={error ? "error" : "hint"} role={error ? "alert" : undefined}>
-                  {error ?? words.problems[blocker]}
+                  {error ??
+                    (blocker
+                      ? words.problems[blocker]
+                      : words.refusedSize(formatZec(selling), selling < 1))}
                 </p>
               )}
               <div className="actions">
@@ -593,7 +606,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
                 </button>
                 <button
                   className="solid"
-                  disabled={blockers.length > 0 || !market}
+                  disabled={blockers.length > 0 || refused || !market}
                   onClick={() => {
                     takeOver();
                     setMode({ at: "arm" });

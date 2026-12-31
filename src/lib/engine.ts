@@ -160,6 +160,12 @@ export function step(
   return { state: next, fired };
 }
 
+/** The most ZEC one level of this plan sells. The route has limits per sale, not per plan. */
+export function largestSale({ amount, exits }: Plan): number {
+  const share = Math.max(0, ...exits.map((exit) => exit.share));
+  return Number((((amount ?? 0) * (share || 100)) / 100).toFixed(8));
+}
+
 /**
  * How much each fired exit sells. Shares are of the ZEC held at arming; the last exit on a side that
  * covers everything takes the remainder, so no dust is left behind by rounding.

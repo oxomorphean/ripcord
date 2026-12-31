@@ -22,7 +22,8 @@ async function call<T>(
     throw new Refusal("offline");
   }
   const body = (await response.json().catch(() => null)) as { error?: string } | null;
-  if (!response.ok) throw new Refusal(body?.error ?? "other");
+  // A connection cut halfway gives a good status and no body. That is not an answer.
+  if (!response.ok || body === null) throw new Refusal(body?.error ?? "other");
   return body as T;
 }
 
@@ -48,8 +49,12 @@ export interface RouteQuote {
   seconds: number;
 }
 
-/** The nearest of 1, 2, 5, 10, 20, 50 and so on. */
+/**
+ * The nearest of 1, 2, 5, 10, 20, 50 and so on. From 200 ZEC up it is one leading digit, because the
+ * route stops taking sales somewhere under a thousand and a coarse guess would be wrong about it.
+ */
 export function roundSize(zec: number): number {
+  if (zec >= 200) return Number(zec.toPrecision(1));
   const base = 10 ** Math.floor(Math.log10(zec));
   const step = [1, 2, 5, 10].reduce((best, next) =>
     Math.abs(Math.log(zec / base / next)) < Math.abs(Math.log(zec / base / best)) ? next : best,

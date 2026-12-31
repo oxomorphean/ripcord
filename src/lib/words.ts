@@ -19,7 +19,11 @@ const en = {
   atStop: "at the stop",
   atTarget: "at the target",
   follows: "follows the top",
-  cost: "Route cost",
+  cost: "Route",
+  refusedSize: (zec: string, small: boolean) =>
+    small
+      ? `${zec} ZEC is too little for the route.`
+      : `No room for ${zec} ZEC in one sale right now. Sell in steps.`,
   touched: "Past 12 months",
   touchedBody: (n: number, back: number) =>
     n === 0
@@ -177,7 +181,7 @@ const en = {
     return_invalid: "That is not a Zcash mainnet address.",
     return_shielded:
       "NEAR can only send ZEC to a transparent address (t1…). Your wallet can shield it again.",
-    route_refused: "NEAR does not take this amount or address.",
+    route_refused: "NEAR does not take this amount right now, or not to this address.",
     no_quote: "No quote right now. Try again in a moment.",
     thin_market: "The quote is far under the market. Try again in a moment.",
     nothing_to_pay: "There is nothing to pay any more.",
@@ -209,7 +213,11 @@ const vi: Words = {
   atStop: "tại mức cắt",
   atTarget: "tại mức chốt",
   follows: "bám theo đỉnh",
-  cost: "Phí đường đi",
+  cost: "Đường đổi",
+  refusedSize: (zec, small) =>
+    small
+      ? `${zec} ZEC ít quá, tuyến đổi không nhận.`
+      : `Lúc này không bán được ${zec} ZEC trong một lần. Hãy chia làm nhiều nấc.`,
   touched: "12 tháng qua",
   touchedBody: (n, back) =>
     n === 0
@@ -365,7 +373,7 @@ const vi: Words = {
     return_invalid: "Đây không phải địa chỉ Zcash mạng chính.",
     return_shielded:
       "NEAR chỉ gửi ZEC tới địa chỉ công khai (t1…). Ví của bạn có thể ẩn danh lại sau.",
-    route_refused: "NEAR không nhận số lượng hoặc địa chỉ này.",
+    route_refused: "Lúc này NEAR không nhận số lượng này, hoặc không nhận địa chỉ này.",
     no_quote: "Chưa có báo giá. Thử lại sau giây lát.",
     thin_market: "Báo giá thấp hơn thị trường nhiều. Thử lại sau giây lát.",
     nothing_to_pay: "Không còn gì để trả nữa.",

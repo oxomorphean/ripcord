@@ -418,6 +418,8 @@ export async function startNearMock(
       if (!/^t[13]/.test(wanted.refundTo)) throw new ApiError(400, "refundTo is not valid");
       const confidential = Boolean(wanted.confidentiality && wanted.confidentiality !== "public");
       if (confidential && !request.headers.authorization) throw new ApiError(401, "unauthorized");
+      if (BigInt(wanted.amount) > 900n * 100_000_000n)
+        throw new ApiError(400, "No liquidity available");
       const out = worth(wanted);
       const quote: Json = {
         amountIn: wanted.amount,

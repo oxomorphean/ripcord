@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { arm, combine, finished, sellAmount, step, type WatchState } from "@/lib/engine";
+import { roundSize } from "@/lib/client";
+import {
+  arm,
+  combine,
+  finished,
+  largestSale,
+  sellAmount,
+  step,
+  type WatchState,
+} from "@/lib/engine";
 import {
   fromAtomic,
   planSchema,
@@ -207,5 +216,18 @@ describe("the past year", () => {
     expect(
       replayYear(plan("1 ZEC, take profit at 1800"), candles(Array(100).fill(1000))),
     ).toBeNull();
+  });
+});
+
+describe("what the route is asked", () => {
+  it("is about one sale, not the whole plan", () => {
+    expect(largestSale(plan("1000 ZEC, stop 900"))).toBe(1000);
+    expect(largestSale(plan("1000 ZEC, sell half at -10%, the rest at -20%"))).toBe(500);
+    expect(largestSale(plan("1000 ZEC, sell 30% at -10%, the rest at -20%"))).toBe(700);
+    expect(largestSale(plan("12 ZEC"))).toBe(12);
+  });
+  it("never gives the exact size away", () => {
+    expect([0.0123, 1.4, 12, 34, 88, 199].map(roundSize)).toEqual([0.01, 1, 10, 50, 100, 200]);
+    expect([240, 700, 849, 960].map(roundSize)).toEqual([200, 700, 800, 1000]);
   });
 });

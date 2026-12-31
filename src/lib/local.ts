@@ -1,5 +1,5 @@
 import type { Desk } from "./desk";
-import { levelNow } from "./engine";
+import { largestSale, levelNow } from "./engine";
 import { advanceHold, markPaid, noteWallet, stopHold, takeOffer, type Swaps } from "./hold";
 import { addressProblem, checkPlan, type Dollar } from "./plan";
 import { PracticeDesk } from "./practice";
@@ -61,7 +61,7 @@ export class LocalDesk {
       const problem = await addressProblem(plan.address, returnTo ?? "");
       if (problem) throw new Refusal(problem);
       // Better to hear now than during a crash that this route is closed.
-      await this.parts.check(plan.amount ?? 0, plan.into);
+      await this.parts.check(largestSale(plan), plan.into);
     }
     const record = newRecord(this.parts.id(), plan, price, kind, this.parts.clock());
     record.returnTo = returnTo ?? null;

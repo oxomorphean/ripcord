@@ -60,6 +60,31 @@ test("says what is missing instead of guessing", async ({ page }) => {
   await expect(arm).toBeDisabled();
 });
 
+test("an answer cut short does not take the price away", async ({ page }) => {
+  await page.clock.install();
+  await ready(page);
+  let cut = 0;
+  await page.route("**/api/market", (route) => {
+    cut += 1;
+    return route.fulfill({ status: 200, contentType: "application/json", body: '{"at":' });
+  });
+  await page.clock.runFor(6_000);
+  await expect.poll(() => cut).toBeGreaterThan(0);
+  await expect(page.getByRole("button", { name: "Arm", exact: true })).toBeEnabled();
+});
+
+test("says before arming what the route will not take", async ({ page }) => {
+  await ready(page);
+  const field = page.getByLabel("Your plan");
+  const arm = page.getByRole("button", { name: "Arm", exact: true });
+  await field.fill("1500 ZEC, stop 300");
+  await expect(page.getByText("No room for 1,500 ZEC in one sale")).toBeVisible();
+  await expect(arm).toBeDisabled();
+  await field.fill("1500 ZEC, sell half at -40%, the rest at -60%");
+  await expect(arm).toBeEnabled();
+  await expect(page.locator(".facts")).toContainText("about 8 min");
+});
+
 test("other people see neither the words nor the level", async ({ page }) => {
   // One fixed price, so that any movement of the chart can only come from the plan.
   const at = Date.now();
