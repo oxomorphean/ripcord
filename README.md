@@ -71,7 +71,8 @@ give the level away. The server can still see that a page stays open, and roughl
 typed.
 
 What Ripcord does not hide: the ZEC payment and the dollar payout are both public. Someone who compares
-amounts and times can guess that they belong together.
+amounts and times can guess that they belong together. A payout address that is already known to be
+yours tells them who, so use a new one.
 
 ## Limits worth knowing
 

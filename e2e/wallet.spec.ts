@@ -34,6 +34,19 @@ test("NoirWallet opens with the sale filled in, and the dollars land", async ({ 
   expect(errors).toEqual([]);
 });
 
+test("says how a plan with steps is paid before it is armed", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.getByLabel("Your plan")).toHaveValue(/into USDT$/);
+  await page.getByLabel("Your plan").fill("12 ZEC, sell half at -10%, the rest at -20%");
+  await page.getByRole("button", { name: "Arm", exact: true }).click();
+  await expect(page.getByText("you pay each step to its own one-time address")).toBeVisible();
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByLabel("Your plan").fill("12 ZEC, stop 400, take profit 1900");
+  await page.getByRole("button", { name: "Arm", exact: true }).click();
+  await expect(page.getByText("you pay 12 ZEC to a one-time address")).toBeVisible();
+});
+
 test("any other wallet can pay the same address", async ({ page }) => {
   await hold(page);
   await page.getByRole("button", { name: "Sell now" }).click();

@@ -128,9 +128,11 @@ const en = {
   byWatcher: ["The watcher does", "Works while you sleep"],
   walletRules:
     "Your ZEC stays in your wallet and the plan in this browser. When the price crosses:",
-  walletSteps: (zec: string, into: string, address: string) => [
+  walletSteps: (zec: string, parts: number, into: string, address: string) => [
     "this page asks you to approve, so keep it open",
-    `you pay ${zec} ZEC to a one-time address`,
+    parts > 1
+      ? `you pay each step to its own one-time address, ${zec} ZEC in all`
+      : `you pay ${zec} ZEC to a one-time address`,
     `${into} arrives at ${address}`,
   ],
   walletRisk:
@@ -165,7 +167,7 @@ const en = {
   refunded: "The swap did not go through. Your ZEC was sent back to your return address.",
   askTitle: "Approve",
   address: "Dollars go to",
-  addressHint: "0x… on BNB Chain",
+  addressHint: "0x… on BNB Chain, best a new one",
   returnTo: "ZEC comes back to",
   returnHint: "t1… (NEAR can only pay transparent addresses)",
   fromNoir: "Use NoirWallet",
@@ -342,9 +344,11 @@ const vi: Words = {
   byWallet: ["Tôi tự duyệt", "ZEC nằm yên trong ví bạn"],
   byWatcher: ["Bộ canh tự bán", "Chạy cả khi bạn ngủ"],
   walletRules: "ZEC ở lại trong ví, lệnh ở lại trong trình duyệt này. Khi giá chạm mức:",
-  walletSteps: (zec, into, address) => [
+  walletSteps: (zec, parts, into, address) => [
     "trang này hỏi bạn duyệt, nên hãy để trang mở",
-    `bạn trả ${zec} ZEC vào một địa chỉ dùng một lần`,
+    parts > 1
+      ? `bạn trả từng nấc vào một địa chỉ riêng, tổng cộng ${zec} ZEC`
+      : `bạn trả ${zec} ZEC vào một địa chỉ dùng một lần`,
     `${into} về ${address}`,
   ],
   walletRisk:
@@ -378,7 +382,7 @@ const vi: Words = {
   refunded: "Lần đổi không thành. ZEC đã được trả về địa chỉ của bạn.",
   askTitle: "Duyệt bán",
   address: "Đô về ví",
-  addressHint: "0x… trên BNB Chain",
+  addressHint: "0x… trên BNB Chain, nên dùng ví mới",
   returnTo: "ZEC trả lại về ví",
   returnHint: "t1… (NEAR chỉ gửi được tới địa chỉ công khai)",
   fromNoir: "Lấy từ NoirWallet",

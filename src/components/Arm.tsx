@@ -8,13 +8,13 @@ import { hasNoir, noirAddress } from "@/lib/noir";
 import { createPasskey, hasPasskeys, signIntent } from "@/lib/passkey";
 import { addressProblem, type Plan } from "@/lib/plan";
 import { Refusal } from "@/lib/refusal";
-import type { PlanView } from "@/lib/view";
+import { traces, type PlanView } from "@/lib/view";
 import { formatZec, type Words } from "@/lib/words";
 
 /**
  * Real ZEC. Either it stays in the owner's wallet and the owner approves the sale, or the watcher may
- * sell on its own: then the page shows the two addresses, then exactly what is being signed, in our words and in NEAR's, then asks for
- * the key.
+ * sell on its own. Then the page shows the two addresses, exactly what is being signed, in our words
+ * and in NEAR's, and only after that asks for the key.
  */
 export function Arm({
   plan,
@@ -38,6 +38,7 @@ export function Arm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const seen = traces(plan, null, [], 0, true);
   const until = new Date();
   until.setDate(until.getDate() + plan.days);
   const fail = (code: string) => setError(words.errors[code] ?? words.errors.other);
@@ -215,9 +216,11 @@ export function Arm({
           <>
             <p>{words.walletRules}</p>
             <ul>
-              {words.walletSteps(formatZec(plan.amount ?? 0), plan.into, target).map((step) => (
-                <li key={step}>{step}</li>
-              ))}
+              {words
+                .walletSteps(formatZec(seen.zec), seen.payments, plan.into, target)
+                .map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
             </ul>
             <p className="hint">{words.walletRisk}</p>
           </>
