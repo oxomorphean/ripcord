@@ -364,6 +364,25 @@ test("asks at once, also while the page shows what others see", async ({ page })
   await expect(page.locator(".outside")).toBeVisible();
 });
 
+test("a connection that hangs does not stop the watch", async ({ page }) => {
+  const market = { at: 0, price: 1000, sources: ["a", "b"], live: false, sealed: false };
+  let hang = 0;
+  let asked = 0;
+  await page.route("**/api/market", async (route) => {
+    asked += 1;
+    // Never answered, as when a phone leaves its wifi.
+    if (hang > 0) hang -= 1;
+    else await route.fulfill({ json: market });
+  });
+  await hold(page, "12 ZEC, sell if it drops 10%, into USDT");
+  hang = 1;
+  await expect.poll(() => hang, { timeout: 10_000 }).toBe(0);
+  const then = asked;
+  market.price = 940;
+  await expect(page.locator(".chart")).toContainText("940", { timeout: 20_000 });
+  expect(asked).toBeGreaterThan(then);
+});
+
 test("says when nobody was watching", async ({ page }) => {
   await page.clock.install({ time: new Date(2026, 11, 30, 23, 10) });
   await hold(page);

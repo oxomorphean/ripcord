@@ -3,10 +3,13 @@ import { Refusal } from "./refusal";
 import type { SignedQuote } from "./signed";
 import { PRICE_MS, type MarketView, type PlanView } from "./view";
 
-/** Calls from the page to its own server. Every failure becomes a short code. */
+/**
+ * Calls from the page to its own server. Every failure becomes a short code. A network that hangs is
+ * one too: the page cannot look at the price while it waits for an answer that never comes.
+ */
 async function call<T>(
   path: string,
-  init: { method?: string; body?: unknown; token?: string } = {},
+  init: { method?: string; body?: unknown; token?: string; patience?: number } = {},
 ): Promise<T> {
   let response: Response;
   try {
@@ -18,6 +21,7 @@ async function call<T>(
         ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
       },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      signal: AbortSignal.timeout(init.patience ?? 60_000),
     });
   } catch {
     throw new Refusal("offline");
@@ -72,7 +76,7 @@ const SAME_PRICE_MS = PRICE_MS - 1_000;
 let asked: { at: number; answer: Promise<MarketView> } | null = null;
 function market(): Promise<MarketView> {
   if (!asked || Date.now() - asked.at > SAME_PRICE_MS || Date.now() < asked.at) {
-    const answer = call<MarketView>("/api/market");
+    const answer = call<MarketView>("/api/market", { patience: 8_000 });
     asked = { at: Date.now(), answer };
     // A failure is not worth sharing.
     answer.catch(() => (asked = null));
@@ -84,11 +88,11 @@ export const api = {
   market,
   /** Asks for a round size near the real one: the cost hardly changes, and the size stays private. */
   quote: (zec: number, into: string) =>
-    call<RouteQuote>(`/api/quote?zec=${roundSize(zec)}&into=${into}`),
+    call<RouteQuote>(`/api/quote?zec=${roundSize(zec)}&into=${into}`, { patience: 20_000 }),
   prepare: (plan: Plan, returnTo: string, owner: OwnerKey) =>
     call<Prepared>("/api/plans", { method: "POST", body: { plan, returnTo, owner } }),
   swap: <T>(ask: string, body: object) =>
-    call<T>("/api/swap", { method: "POST", body: { ask, ...body } }),
+    call<T>("/api/swap", { method: "POST", body: { ask, ...body }, patience: 20_000 }),
   sell: ({ id, token }: Ticket) =>
     call<PlanView>(`/api/plans/${id}/sell`, { method: "POST", token }),
   sign: ({ id, token }: Ticket, signed_data: unknown) =>

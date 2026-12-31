@@ -4,7 +4,7 @@ import { DOLLARS, ROOM, ZEC, fromAtomic, type Dollar } from "./plan";
 import type { Offer, PlanRecord, Sale } from "./record";
 import { Refusal } from "./refusal";
 import type { SignedQuote } from "./signed";
-import { OFFER_FRESH_MS, confirmPayouts, proven, settled, type Confirm } from "./sale";
+import { OFFER_FRESH_MS, confirmPayouts, due, proven, settled, type Confirm } from "./sale";
 
 /**
  * Plans whose ZEC never leaves the owner's wallet. The page only watches: when an exit fires it asks,
@@ -72,8 +72,14 @@ function watched({ paid, offers }: Sale, now: number): Offer[] {
 async function follow(sale: Sale, { now, swaps }: HoldContext): Promise<void> {
   sale.nextAt = now + POLL_MS;
   let answered = true;
-  for (const offer of watched(sale, now)) {
-    const seen = await swaps.status(offer.address).catch(() => null);
+  // All at once: the price is not looked at while this waits.
+  const answers = await Promise.all(
+    watched(sale, now).map(async (offer) => ({
+      offer,
+      seen: await swaps.status(offer.address).catch(() => null),
+    })),
+  );
+  for (const { offer, seen } of answers) {
     if (!seen) answered = false;
     if (!seen || seen.state === "unpaid") continue;
     if (sale.paid?.address !== offer.address)
@@ -109,7 +115,7 @@ async function follow(sale: Sale, { now, swaps }: HoldContext): Promise<void> {
 export async function advanceHold(record: PlanRecord, context: HoldContext): Promise<void> {
   const { now } = context;
   for (const sale of record.sales)
-    if (!settled(sale) && sale.offers.length && sale.nextAt <= now) await follow(sale, context);
+    if (!settled(sale) && sale.offers.length && due(sale, now)) await follow(sale, context);
   await confirmPayouts(record, now, context.confirm);
   if (record.life !== "watching") return;
   const over = now >= record.expiresAt;

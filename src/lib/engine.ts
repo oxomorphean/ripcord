@@ -128,8 +128,9 @@ export function step(
   at: number,
   rules = WATCH_RULES,
 ): { state: WatchState; fired: Fired[] } {
-  if (at < state.lastAt) return { state, fired: [] };
-  const gap = at - state.lastAt > rules.gapMs;
+  // A little back is an answer that came late. A lot is a device whose clock was put right.
+  if (at < state.lastAt && state.lastAt - at <= rules.gapMs) return { state, fired: [] };
+  const gap = Math.abs(at - state.lastAt) > rules.gapMs;
   const next: WatchState = {
     ...state,
     crossedSince: [...state.crossedSince],
@@ -137,7 +138,8 @@ export function step(
     lastPrice: price,
     lastAt: at,
   };
-  if (gap && !finished(plan, state)) next.unwatched = { from: state.lastAt, to: at };
+  if (gap && at > state.lastAt && !finished(plan, state))
+    next.unwatched = { from: state.lastAt, to: at };
   const fired: Fired[] = [];
   plan.exits.forEach((exit, index) => {
     if (next.fired[index]) return;

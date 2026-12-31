@@ -114,6 +114,16 @@ describe("firing", () => {
     expect(sold.fired[0]).not.toBeNull();
     expect(step(stop, sold, 700, 9_999_000).state.unwatched).toEqual(state.unwatched);
   });
+  it("watches on after the device's clock is put right", () => {
+    const hour = 3_600_000;
+    // Armed with a clock that was two hours ahead.
+    const armed = arm(stop, 1000, now + 2 * hour);
+    const first = step(stop, armed, 840, now);
+    expect(first.fired).toEqual([]);
+    expect(first.state).toMatchObject({ lastAt: now, lastPrice: 840, crossedSince: [now] });
+    expect(first.state.unwatched).toBeUndefined();
+    expect(step(stop, first.state, 840, now + 20_000).fired).toHaveLength(1);
+  });
   it("fires once only", () => {
     const { fired } = run(stop, [
       [10, 800],

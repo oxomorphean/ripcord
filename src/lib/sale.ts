@@ -42,6 +42,8 @@ export function newRecord(
 }
 
 export const leg = (): Leg => ({ key: null, id: null, tries: 0 });
+/** Whether to ask again. A device whose clock was put back must not wait for the old time. */
+export const due = ({ nextAt }: Sale, now: number) => nextAt <= now || nextAt - now > 60_000;
 export const settled = (sale: Sale) => sale.stage === "landed" || sale.stage === "review";
 
 /** Feeds a trusted price to the plan and opens a sale for every exit that fired. */
@@ -125,7 +127,7 @@ export const proven = (sale: Sale, now: number, confirm?: Confirm) =>
 export async function confirmPayouts(record: PlanRecord, now: number, confirm?: Confirm) {
   if (!confirm) return;
   for (const sale of record.sales) {
-    if (sale.stage !== "landed" || sale.block !== null || !sale.tx || sale.nextAt > now) continue;
+    if (sale.stage !== "landed" || sale.block !== null || !sale.tx || !due(sale, now)) continue;
     const seen = await confirm(sale.tx, record).catch(() => null);
     if (!seen) {
       sale.nextAt = now + 15_000;
