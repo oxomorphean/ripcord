@@ -1,3 +1,4 @@
+import { fromBase58 } from "./base58";
 import { keccak256 } from "./keccak";
 
 /** Address checks that catch a mistyped character before any money is sent to it. */
@@ -50,27 +51,6 @@ function bech32(address: string): { prefix: string; constant: number } | null {
   return { prefix, constant: check >>> 0 };
 }
 
-const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-
-function base58(text: string): Uint8Array | null {
-  let value = 0n;
-  for (const char of text) {
-    const digit = BASE58.indexOf(char);
-    if (digit < 0) return null;
-    value = value * 58n + BigInt(digit);
-  }
-  const bytes: number[] = [];
-  while (value > 0n) {
-    bytes.unshift(Number(value & 255n));
-    value >>= 8n;
-  }
-  for (const char of text) {
-    if (char !== "1") break;
-    bytes.unshift(0);
-  }
-  return Uint8Array.from(bytes);
-}
-
 async function sha256(bytes: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource));
 }
@@ -89,7 +69,7 @@ export async function checkZcash(address: string): Promise<ZcashKind | null> {
     return read?.prefix === "zs" && read.constant === 1 && address.length === 78 ? "sapling" : null;
   }
   if (/^t[13]/.test(address)) {
-    const bytes = base58(address);
+    const bytes = fromBase58(address);
     if (!bytes || bytes.length !== 26) return null;
     const version = (bytes[0] << 8) | bytes[1];
     if (version !== 0x1cb8 && version !== 0x1cbd) return null;

@@ -224,6 +224,9 @@ const en = {
     no_quote: "No quote right now. Try again in a moment.",
     thin_market: "The quote is far under the market. Try again in a moment.",
     nothing_to_pay: "There is nothing to pay any more.",
+    not_signed:
+      "An address came back that NEAR did not sign, so it is not shown. Try again in a moment.",
+    old_browser: "This browser is too old to check NEAR's signature. Update it first.",
     refunded: "ZEC came back",
     payment_seen: "Your payment was seen. It is on its way.",
     payment_lost:
@@ -453,6 +456,9 @@ const vi: Words = {
     no_quote: "Chưa có báo giá. Thử lại sau giây lát.",
     thin_market: "Báo giá thấp hơn thị trường nhiều. Thử lại sau giây lát.",
     nothing_to_pay: "Không còn gì để trả nữa.",
+    not_signed:
+      "Địa chỉ nhận về không có chữ ký của NEAR nên không hiện ra. Hãy thử lại sau giây lát.",
+    old_browser: "Trình duyệt này quá cũ, không kiểm được chữ ký của NEAR. Hãy cập nhật trước.",
     refunded: "ZEC đã quay lại",
     payment_seen: "Đã thấy khoản trả của bạn. Tiền đang trên đường.",
     payment_lost:

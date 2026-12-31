@@ -1,6 +1,7 @@
 import type { Plan } from "./plan";
 import type { WatchState } from "./engine";
 import type { PracticeBook } from "./practice";
+import type { SignedQuote } from "./signed";
 
 /**
  * Everything kept about one plan: encrypted on the server for plans that sell on their own, in the
@@ -32,6 +33,8 @@ export interface Offer {
   minOut: string;
   deadline: number;
   seconds: number;
+  /** NEAR's signed quote, for a dispute. */
+  proof?: SignedQuote;
 }
 
 export interface Sale {

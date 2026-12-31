@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startNearMock, type NearMock } from "../scripts/near-mock";
+import { MOCK_KEY } from "../scripts/mock-key";
 import { checkZcash } from "@/lib/address";
+import type { Swaps } from "@/lib/hold";
 import { LocalDesk } from "@/lib/local";
 import { zecToAtomic } from "@/lib/plan";
+import type { PlanRecord } from "@/lib/record";
 import { readSentence } from "@/lib/sentence";
 import { OneClick } from "@/lib/server/oneclick";
 import { SwapRelay } from "@/lib/server/swaps";
+import { isSigned, readOffer } from "@/lib/signed";
 import { shieldedAddress } from "./zcash";
 
 const ADDRESS = "0x8894E0a0c962CB723c1976a4421c95949bE2D4E3";
@@ -30,6 +34,7 @@ afterEach(() => mock.close());
 /** Every desk in one test shares the browser's storage and its lock, like tabs do. */
 let turn: Promise<unknown> = Promise.resolve();
 function build(key?: string) {
+  const relay = new SwapRelay(new OneClick(key, mock.url));
   return new LocalDesk({
     storage: {
       getItem: (name) => shelf.get(name) ?? null,
@@ -44,7 +49,16 @@ function build(key?: string) {
     price: async () => price,
     cost: async () => 0.8,
     check: (zec, into) => new OneClick(key, mock.url).estimate(zecToAtomic(zec), into),
-    swaps: new SwapRelay(new OneClick(key, mock.url)),
+    swaps: {
+      firm: async (amount, into, pair, room) =>
+        readOffer(
+          await relay.firm(amount, into, pair, room),
+          { amount, into, pair, room },
+          MOCK_KEY,
+        ),
+      status: (address) => relay.status(address),
+      submit: (address, tx) => relay.submit(address, tx),
+    },
     confirm: async () => ({ block: 77 }),
     clock: () => now,
     id: () => "one",
@@ -232,6 +246,23 @@ describe("a plan that leaves the ZEC in the wallet", () => {
     await expect(desk.again()).rejects.toThrow("nothing_to_sell");
   });
 
+  it("keeps NEAR's signed quote for the addresses that may have been paid of late", async () => {
+    const desk = build();
+    await hold(desk);
+    await fall(desk);
+    for (let i = 0; i < 5; i += 1) {
+      await desk.offer();
+      now += 5 * 60_000;
+    }
+    const kept = JSON.parse(shelf.get("ripcord.local")!) as PlanRecord;
+    const { offers } = kept.sales[0];
+    expect(offers.map((offer) => Boolean(offer.proof))).toEqual([false, false, true, true, true]);
+    for (const { address, proof } of offers.slice(-3)) {
+      expect(proof!.quote.depositAddress).toBe(address);
+      expect(await isSigned(proof!, MOCK_KEY)).toBe(true);
+    }
+  });
+
   it("does not offer to sell again when a swap failed and nobody said that the ZEC is back", async () => {
     const desk = build();
     await hold(desk);
@@ -350,10 +381,9 @@ describe("what the server hears", () => {
   it("nothing until the owner sells, and nothing about a level even then", async () => {
     const heard: unknown[] = [];
     const desk = build();
-    const relay = new SwapRelay(new OneClick(undefined, mock.url));
-    const parts = (desk as unknown as { parts: { swaps: object } }).parts;
-    parts.swaps = new Proxy(relay, {
-      get: (target, name: keyof SwapRelay) =>
+    const parts = (desk as unknown as { parts: { swaps: Swaps } }).parts;
+    parts.swaps = new Proxy(parts.swaps, {
+      get: (target, name: keyof Swaps) =>
         typeof target[name] === "function"
           ? (...args: unknown[]) => {
               heard.push([name, args]);

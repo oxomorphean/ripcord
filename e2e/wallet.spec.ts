@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ADDRESS, HOME, noir, noirCalls } from "./noir";
+import { ADDRESS, HOME, noir, noirCalls, trustStandIn } from "./noir";
 
-async function hold(page: Page, text = "2 ZEC, stop 400, into USDT") {
+async function hold(page: Page, text = "2 ZEC, stop 400, into USDT", trusted = true) {
+  if (trusted) await trustStandIn(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await expect(page.getByLabel("Your plan")).toHaveValue(/into USDT$/);
@@ -108,6 +109,30 @@ for (const [name, reply] of [
     ).toBeVisible();
     await expect(page.getByText("NoirWallet sent nothing.")).toHaveCount(0);
   });
+
+test("shows no address, and opens no wallet, unless NEAR signed it", async ({ page }) => {
+  await noir(page);
+  await hold(page, undefined, false);
+  await page.getByRole("button", { name: "Sell now" }).click();
+  await expect(page.getByText("that NEAR did not sign")).toBeVisible();
+  await expect(page.locator(".deposit")).toHaveCount(0);
+  const paid = (await noirCalls(page)).filter((call) => call.method === "zcash_sendTransaction");
+  expect(paid).toEqual([]);
+});
+
+test("does not arm in a browser that cannot check NEAR's signature", async ({ page }) => {
+  await page.addInitScript(() => {
+    crypto.subtle.importKey = () => Promise.reject(new Error("unknown algorithm"));
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.getByLabel("Your plan")).toHaveValue(/into USDT$/);
+  await page.getByRole("button", { name: "Arm", exact: true }).click();
+  await page.getByLabel("Dollars go to").fill(ADDRESS);
+  await page.getByLabel("If the swap fails, ZEC comes back to").fill(HOME);
+  await page.getByRole("button", { name: "Arm", exact: true }).click();
+  await expect(page.getByText("too old to check NEAR's signature")).toBeVisible();
+});
 
 test("sells again, through a new address, what NEAR sent back", async ({ page }) => {
   let refused = "";

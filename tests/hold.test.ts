@@ -56,6 +56,7 @@ async function run(seed: number) {
         minOut: String((out * 97n) / 100n),
         deadline: now + 3 * 3_600_000,
         seconds: 460,
+        proof: { quoteRequest: {}, quote: {}, timestamp: "", signature: "" },
       };
     },
     async status(address) {

@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { DOLLARS, ROOM, ZEC, fromAtomic, type Dollar } from "../plan";
 import { DeskError } from "../desk";
-import type { FirmOffer, Pair, SwapStatus } from "../hold";
+import type { Pair, SwapStatus } from "../hold";
+import type { SignedQuote } from "../signed";
 import { getJson } from "./fetch";
 
 /**
@@ -17,11 +18,13 @@ const quoteBody = z.looseObject({
     amountIn: z.string().regex(/^\d+$/),
     amountOut: z.string().regex(/^\d+$/),
     minAmountOut: z.string().regex(/^\d+$/),
-    amountInUsd: z.coerce.number().optional(),
+    // Checked but never converted: a changed field would break the signature.
+    amountInUsd: z.string().optional(),
     timeEstimate: z.number().optional(),
-    depositAddress: z.string().optional(),
-    deadline: z.string().optional(),
   }),
+  quoteRequest: z.record(z.string(), z.unknown()).optional(),
+  timestamp: z.string().optional(),
+  signature: z.string().optional(),
 });
 
 const statusBody = z.looseObject({
@@ -103,17 +106,17 @@ export class OneClick {
         deadline: new Date(Date.now() + WINDOW_MS).toISOString(),
         ...(this.sealed ? { confidentiality: "basic" } : {}),
       }),
-    ).quote;
+    );
   }
 
   /** A price check against the market price. It reserves nothing and moves nothing. */
   async estimate(amount: bigint, into: Dollar, price: number | null = null): Promise<PublicQuote> {
-    const quote = await this.ask(true, amount, into, SAMPLE, ROOM.fall);
+    const { quote } = await this.ask(true, amount, into, SAMPLE, ROOM.fall);
     const dollars = Number(fromAtomic(quote.amountOut, DOLLARS[into].decimals));
     // NEAR's own dollar value can lag the market by a minute, which made the route look free.
     const worth = price
       ? Number(fromAtomic(amount.toString(), ZEC.decimals)) * price
-      : (quote.amountInUsd ?? 0);
+      : Number(quote.amountInUsd ?? 0);
     return {
       amountOut: quote.amountOut,
       dollars,
@@ -122,21 +125,17 @@ export class OneClick {
     };
   }
 
-  /** A real quote with a one-time address. Nothing happens unless someone pays it. */
-  async firm(amount: bigint, into: Dollar, pair: Pair, room: number): Promise<FirmOffer> {
-    const quote = await this.ask(false, amount, into, pair, room);
-    if (!quote.depositAddress || BigInt(quote.amountIn) !== amount)
-      throw new DeskError("bad_offer", true);
-    return {
-      address: quote.depositAddress,
-      amountOut: quote.amountOut,
-      minOut: quote.minAmountOut,
-      deadline: Math.min(
-        Date.now() + WINDOW_MS,
-        quote.deadline ? Date.parse(quote.deadline) : Infinity,
-      ),
-      seconds: quote.timeEstimate ?? 0,
-    };
+  /** A real quote with a one-time address, as NEAR signed it. Nothing happens unless it is paid. */
+  async firm(amount: bigint, into: Dollar, pair: Pair, room: number): Promise<SignedQuote> {
+    const { quoteRequest, quote, timestamp, signature } = await this.ask(
+      false,
+      amount,
+      into,
+      pair,
+      room,
+    );
+    if (!quoteRequest || !timestamp || !signature) throw new DeskError("bad_offer", true);
+    return { quoteRequest, quote, timestamp, signature };
   }
 
   async status(address: string): Promise<SwapStatus> {

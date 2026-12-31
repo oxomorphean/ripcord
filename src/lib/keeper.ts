@@ -1,6 +1,8 @@
 import { api, type Ticket } from "./client";
-import type { FirmOffer, SwapStatus } from "./hold";
+import type { SwapStatus } from "./hold";
 import { LocalDesk } from "./local";
+import { Refusal } from "./refusal";
+import { canCheck, readOffer, type SignedQuote } from "./signed";
 import type { PlanView } from "./view";
 
 /**
@@ -26,10 +28,17 @@ export function localDesk(): LocalDesk {
     price: async () => (await api.market()).price,
     cost: async (amount, into) =>
       (await api.quote(Number(amount) / 1e8, into).catch(() => ({ cost: 0.8 }))).cost,
-    check: (zec, into) => api.quote(zec, into),
+    check: async (zec, into) => {
+      // Found out now, and not when the ZEC has to be sold.
+      if (!(await canCheck())) throw new Refusal("old_browser");
+      await api.quote(zec, into);
+    },
     swaps: {
-      firm: (amount, into, pair, room) =>
-        api.swap<FirmOffer>("firm", { amount: amount.toString(), into, pair, room }),
+      firm: async (amount, into, pair, room) =>
+        readOffer(
+          await api.swap<SignedQuote>("firm", { amount: amount.toString(), into, pair, room }),
+          { amount, into, pair, room },
+        ),
       status: (address) => api.swap<SwapStatus>("status", { address }),
       submit: (address, tx) => api.swap("submit", { address, tx }),
     },

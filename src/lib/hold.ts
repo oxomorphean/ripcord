@@ -3,6 +3,7 @@ import { finished } from "./engine";
 import { DOLLARS, ROOM, ZEC, fromAtomic, type Dollar } from "./plan";
 import type { Offer, PlanRecord, Sale } from "./record";
 import { Refusal } from "./refusal";
+import type { SignedQuote } from "./signed";
 import { OFFER_FRESH_MS, confirmPayouts, proven, settled, type Confirm } from "./sale";
 
 /**
@@ -32,6 +33,8 @@ export interface FirmOffer {
   /** After this a payment is refunded instead of swapped. */
   deadline: number;
   seconds: number;
+  /** The quote with NEAR's signature, already checked. */
+  proof: SignedQuote;
 }
 export interface SwapStatus {
   state: "unpaid" | "moving" | "short" | "done" | "refunded" | "failed";
@@ -152,7 +155,10 @@ export async function takeOffer(
     minOut: firm.minOut,
     deadline: firm.deadline,
     seconds: firm.seconds,
+    proof: firm.proof,
   });
+  // Only for addresses that may have been paid of late: a night of quotes would fill the browser.
+  for (const old of sale.offers.slice(0, -3)) delete old.proof;
   sale.code = null;
 }
 

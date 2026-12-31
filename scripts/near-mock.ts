@@ -1,8 +1,11 @@
-import { createHash, createPublicKey, randomBytes, verify } from "node:crypto";
+import { createHash, createPublicKey, randomBytes, sign, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { toBase58 } from "../src/lib/base58";
+import { signedText } from "../src/lib/signed";
+import { MOCK_PRIVATE } from "./mock-key";
 
 /**
  * A stand-in for the NEAR Intents Agent API and the 1Click Swap API, for tests and local demos only. Requests are checked
@@ -110,18 +113,11 @@ const clickChecks = {
   submit: plain(click.SubmitDepositTxRequest),
 };
 
-/** A well-formed transparent address nobody has the key to. */
 /** A valid transparent address that nobody holds a key to. */
 export function freshAddress(): string {
   const body = Buffer.concat([Buffer.from([0x1c, 0xb8]), randomBytes(20)]);
   const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest();
-  let value = BigInt(`0x${Buffer.concat([body, sha(sha(body)).subarray(0, 4)]).toString("hex")}`);
-  let text = "";
-  while (value > 0n) {
-    text = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"[Number(value % 58n)] + text;
-    value /= 58n;
-  }
-  return text;
+  return toBase58(Buffer.concat([body, sha(sha(body)).subarray(0, 4)]));
 }
 
 class ApiError extends Error {
@@ -413,7 +409,11 @@ export async function startNearMock(
   }
 
   /** The 1Click Swap API: quotes, one-time addresses and their status. */
-  function oneClick(request: IncomingMessage, url: URL, body: unknown): [number, Json] {
+  async function oneClick(
+    request: IncomingMessage,
+    url: URL,
+    body: unknown,
+  ): Promise<[number, Json]> {
     if (url.pathname === "/v0/quote") {
       const wanted = parse(clickChecks.quote, body) as Record<string, string> & { dry: boolean };
       if (!/^t[13]/.test(wanted.refundTo)) throw new ApiError(400, "refundTo is not valid");
@@ -424,7 +424,11 @@ export async function startNearMock(
       const out = worth(wanted);
       const quote: Json = {
         amountIn: wanted.amount,
+        amountInFormatted: String(Number(wanted.amount) / 1e8),
+        minAmountIn: wanted.amount,
         amountOut: out,
+        amountOutFormatted: String(Number(out) / 1e18),
+        amountOutUsd: String(Number(out) / 1e18),
         minAmountOut: (
           (BigInt(out) * BigInt(10_000 - Number(wanted.slippageTolerance))) /
           10_000n
@@ -446,7 +450,9 @@ export async function startNearMock(
           tx: null,
         });
       }
-      return [201, { quote, quoteRequest: wanted, timestamp: new Date().toISOString() }];
+      const answer = { quote, quoteRequest: wanted, timestamp: new Date().toISOString() };
+      const text = await signedText({ ...answer, signature: "" });
+      return [201, { ...answer, signature: `ed25519:${toBase58(sign(null, text, MOCK_PRIVATE))}` }];
     }
     if (url.pathname === "/v0/deposit/submit") {
       const sent = parse(clickChecks.submit, body) as { depositAddress: string; txHash: string };
@@ -494,7 +500,7 @@ export async function startNearMock(
   const server: Server = createServer((request, response) => {
     const chunks: Buffer[] = [];
     request.on("data", (chunk: Buffer) => chunks.push(chunk));
-    request.on("end", () => {
+    request.on("end", async () => {
       const url = new URL(request.url ?? "/", "http://localhost");
       const slot = mock.trouble.findIndex((entry) => url.pathname.endsWith(entry.path));
       const trouble = slot >= 0 ? mock.trouble.splice(slot, 1)[0].mode : null;
@@ -508,7 +514,7 @@ export async function startNearMock(
           ? (JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown)
           : undefined;
         [code, body] = url.pathname.startsWith("/v0/")
-          ? oneClick(request, url, sent)
+          ? await oneClick(request, url, sent)
           : route(request, url, sent);
         if (trouble === "drop_after") return void request.socket.destroy();
       } catch (error) {
