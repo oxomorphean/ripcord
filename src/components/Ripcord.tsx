@@ -203,6 +203,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
       offer: () => shown(localDesk().offer()),
       paid: (address, tx) => shown(localDesk().paid(address, tx)),
       unpaid: (address) => shown(localDesk().unpaid(address)),
+      again: () => shown(localDesk().again()),
       walletOpen: (open, byItself) => shown(localDesk().walletOpen(open, byItself)),
     };
   }, [follow]);
@@ -233,15 +234,23 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
     return () => clearInterval(timer);
   }, [unanswered]);
 
+  // The owner has often left by the time a swap is undone, and still holds ZEC that is falling.
+  const returned = view?.sales.some((sale) => sale.code === "refunded") ?? false;
+  useEffect(() => {
+    if (returned) chime();
+  }, [returned]);
+
   // The tab itself says what happened, for when it sits in the background.
   const landed = view?.sales.findLast((sale) => sale.dollars !== null);
   const title = asking
     ? `● ${words.askTitle}`
-    : landed
-      ? `${words.soldTitle} ${formatMoney(Number(landed.dollars))} ${view!.plan.into}`
-      : view && life === "watching"
-        ? `ZEC ${formatPrice(view.price)}`
-        : null;
+    : returned
+      ? `● ${words.errors.refunded}`
+      : landed
+        ? `${words.soldTitle} ${formatMoney(Number(landed.dollars))} ${view!.plan.into}`
+        : view && life === "watching"
+          ? `ZEC ${formatPrice(view.price)}`
+          : null;
   useEffect(() => {
     document.title = title ? `${title} · Ripcord` : "Ripcord";
   }, [title]);
@@ -417,7 +426,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   return (
     <main data-ready={price !== null || undefined}>
       <p className="spoken" role="status">
-        {(asking || landed) && title}
+        {(asking || returned || landed) && title}
       </p>
       <header>
         <button

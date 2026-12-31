@@ -60,6 +60,8 @@ export function Running({
   const stale = view.life === "watching" && now - view.priceAt > STALE_MS;
   // Stopped or out of time, and only waiting for a payment that was already made.
   const ending = view.life === "watching" && Math.max(now, view.priceAt) >= view.expiresAt;
+  // Selling again would wake the levels that a stopped plan still had.
+  const shut = Math.max(now, view.priceAt) >= view.expiresAt && Number(view.left) > 0;
   // One at a time, so that two broken levels never open two payments at once.
   const asked = view.sales.find((sale) => sale.stage === "ask");
   return (
@@ -128,15 +130,10 @@ export function Running({
             {kept ? words.copied : words.keep}
           </button>
         )}
-        {view.life === "review" && (
+        {/* ZEC that came back is told next to its sale. */}
+        {view.life === "review" && view.code !== "refunded" && (
           <p className="error">
-            {view.code === "refunded" ? (
-              words.refunded
-            ) : (
-              <>
-                {words.reviewBody} {view.code && <code>{view.code}</code>}
-              </>
-            )}
+            {words.reviewBody} {view.code && <code>{view.code}</code>}
           </p>
         )}
         {error && (
@@ -186,6 +183,18 @@ export function Running({
                 >
                   {words.notSent}
                 </button>
+              )}
+              {view.wallet && sale.code === "refunded" && (
+                <div className="approve">
+                  <p className="error">{words.refundedSale}</p>
+                  {!shut && (
+                    <div className="actions">
+                      <button className="solid" onClick={() => void pay.again().catch(() => {})}>
+                        {words.sellAgain}
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
               {sale === asked && <Approve sale={sale} view={view} words={words} pay={pay} />}
             </li>

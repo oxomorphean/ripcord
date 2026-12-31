@@ -17,6 +17,8 @@ export interface PayDesk {
   paid(address: string, tx: string | null): Promise<PlanView>;
   /** "I have sent it" was a mistake. */
   unpaid(address: string): Promise<PlanView>;
+  /** NEAR sent the ZEC back, and it is to be sold after all. */
+  again(): Promise<PlanView>;
 }
 
 /** An address to pay, as a code to scan, text to copy and a link to open. */

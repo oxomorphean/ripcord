@@ -222,6 +222,27 @@ describe("a plan that leaves the ZEC in the wallet", () => {
     mock.swaps.get(offer!.address)!.state = "REFUNDED";
     await pass(desk, 2, 10);
     expect(peek(desk)).toMatchObject({ life: "review", code: "refunded" });
+    // The owner still holds the ZEC and can sell it after all, through a new address.
+    expect(await desk.again()).toMatchObject({ life: "watching", sales: [{ stage: "ask" }] });
+    const next = (await desk.offer()).sales[0].offer!;
+    expect(next.address).not.toBe(offer!.address);
+    mock.swaps.get(next.address)!.state = "KNOWN_DEPOSIT_TX";
+    await pass(desk, 5, 10);
+    expect(peek(desk)).toMatchObject({ life: "done", sales: [{ stage: "landed" }] });
+    await expect(desk.again()).rejects.toThrow("nothing_to_sell");
+  });
+
+  it("does not wake the other levels of a stopped plan to sell again", async () => {
+    const desk = build();
+    await hold(desk, "10 ZEC, sell half at 900, the rest at 700");
+    await fall(desk, 890);
+    const { offer } = (await desk.offer()).sales[0];
+    await desk.paid(offer!.address, null);
+    await desk.stop();
+    mock.swaps.get(offer!.address)!.state = "REFUNDED";
+    await pass(desk, 3, 10);
+    expect(peek(desk)).toMatchObject({ life: "review", code: "refunded" });
+    await expect(desk.again()).rejects.toThrow("nothing_to_sell");
   });
 
   it("refuses an offer far under the market", async () => {

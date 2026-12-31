@@ -5,6 +5,7 @@ import {
   markPaid,
   markUnpaid,
   noteWallet,
+  sellAgain,
   stopHold,
   takeOffer,
   type Swaps,
@@ -108,6 +109,11 @@ export class LocalDesk {
   /** Takes back a "sent" that was said by mistake, as long as nothing has been seen. */
   async unpaid(address: string): Promise<PlanView> {
     return this.change((record) => markUnpaid(record, address));
+  }
+
+  /** Sells what NEAR sent back, through a new address. */
+  async again(): Promise<PlanView> {
+    return this.change((record) => sellAgain(record, this.parts.clock()));
   }
 
   /** Sells everything that is left now, without waiting for a level. */

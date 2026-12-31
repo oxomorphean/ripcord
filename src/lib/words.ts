@@ -155,6 +155,9 @@ const en = {
   send: (zec: string) => `Send ${zec} ZEC`,
   refundTo: "If the swap fails, ZEC comes back to",
   sellNow: "Sell now",
+  sellAgain: "Sell again",
+  refundedSale:
+    "NEAR could not finish this sale and sent the ZEC to your return address. Once it is back in your wallet you can sell it again.",
   approve: "Approve the sale",
   approveNoir: "Sell with NoirWallet",
   approveOther: "Pay from another wallet",
@@ -168,7 +171,6 @@ const en = {
   soFar: (spent: number, usual: number) =>
     spent <= usual ? `, ${spent} of about ${usual} min` : `, ${spent} min so far`,
   minutes: (n: number) => `about ${n} min`,
-  refunded: "The swap did not go through. Your ZEC was sent back to your return address.",
   askTitle: "Approve",
   address: "Dollars go to",
   addressHint: "0x… on BNB Chain, best a new one",
@@ -210,6 +212,7 @@ const en = {
     no_quote: "No quote right now. Try again in a moment.",
     thin_market: "The quote is far under the market. Try again in a moment.",
     nothing_to_pay: "There is nothing to pay any more.",
+    refunded: "ZEC came back",
     payment_seen: "Your payment was seen. It is on its way.",
     payment_lost:
       "Your wallet sent it, but the payment never reached the chain. Look there before you pay again.",
@@ -374,6 +377,9 @@ const vi: Words = {
   send: (zec) => `Gửi ${zec} ZEC`,
   refundTo: "Nếu đổi không thành, ZEC trả về",
   sellNow: "Bán ngay",
+  sellAgain: "Bán lại",
+  refundedSale:
+    "NEAR không hoàn tất được lần bán này và đã trả ZEC về địa chỉ nhận lại. Khi ZEC về tới ví, bạn bán lại được.",
   approve: "Duyệt bán",
   approveNoir: "Bán bằng NoirWallet",
   approveOther: "Trả từ ví khác",
@@ -387,7 +393,6 @@ const vi: Words = {
   soFar: (spent, usual) =>
     spent <= usual ? `, ${spent} trên khoảng ${usual} phút` : `, đã ${spent} phút`,
   minutes: (n) => `khoảng ${n} phút`,
-  refunded: "Lần đổi không thành. ZEC đã được trả về địa chỉ của bạn.",
   askTitle: "Duyệt bán",
   address: "Đô về ví",
   addressHint: "0x… trên BNB Chain, nên dùng ví mới",
@@ -429,6 +434,7 @@ const vi: Words = {
     no_quote: "Chưa có báo giá. Thử lại sau giây lát.",
     thin_market: "Báo giá thấp hơn thị trường nhiều. Thử lại sau giây lát.",
     nothing_to_pay: "Không còn gì để trả nữa.",
+    refunded: "ZEC đã quay lại",
     payment_seen: "Đã thấy khoản trả của bạn. Tiền đang trên đường.",
     payment_lost:
       "Ví đã gửi nhưng khoản trả không lên được chuỗi. Hãy xem trong ví trước khi trả lại.",

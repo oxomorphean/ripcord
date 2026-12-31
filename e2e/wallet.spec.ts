@@ -109,6 +109,33 @@ for (const [name, reply] of [
     await expect(page.getByText("NoirWallet sent nothing.")).toHaveCount(0);
   });
 
+test("sells again, through a new address, what NEAR sent back", async ({ page }) => {
+  let refused = "";
+  await page.route("**/api/swap", async (route) => {
+    const body = route.request().postDataJSON() as { ask: string; address?: string };
+    if (body.ask !== "status") return route.fallback();
+    refused ||= body.address!;
+    if (body.address !== refused) return route.fallback();
+    await route.fulfill({ json: { state: "refunded", amountOut: null, tx: null } });
+  });
+  await noir(page);
+  await hold(page);
+  await page.getByRole("button", { name: "Sell now" }).click();
+  await expect(page.getByText("sent the ZEC to your return address")).toHaveCount(1, {
+    timeout: 30_000,
+  });
+  await expect(page).toHaveTitle(/ZEC came back/);
+  await page.getByRole("button", { name: "Sell again" }).click();
+  await expect(page.locator(".sale")).toHaveAttribute("data-stage", "landed", { timeout: 45_000 });
+  await expect(page.getByText("sent the ZEC to your return address")).toHaveCount(0);
+  const paid = (await noirCalls(page))
+    .filter((call) => call.method === "zcash_sendTransaction")
+    .map((call) => (call.params![0] as { to: string }).to);
+  expect(paid).toHaveLength(2);
+  expect(paid[0]).toBe(refused);
+  expect(paid[1]).not.toBe(refused);
+});
+
 test("two windows with one plan open the wallet once", async ({ page, context }) => {
   // Two tabs of one window are never both visible. Two windows side by side are.
   await context.addInitScript(() => {

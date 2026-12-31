@@ -187,6 +187,19 @@ export function markUnpaid(record: PlanRecord, address: string) {
   sale.code = null;
 }
 
+/** NEAR sent the ZEC back, so its owner still holds it and may sell it at today's price. */
+export function sellAgain(record: PlanRecord, now: number) {
+  const sale = record.sales.find((x) => x.stage === "review" && x.code === "refunded");
+  // A plan that ran out with levels still open would start watching them again.
+  const shut = now >= record.expiresAt && record.remaining !== "0";
+  if (!record.wallet || !sale || shut) throw new Refusal("nothing_to_sell", 409);
+  // Its old address has told all it will ever tell.
+  Object.assign(sale, { stage: "ask", code: null, paid: null, offers: [], walletOpen: false });
+  sale.nextAt = now;
+  record.life = "watching";
+  record.expiresAt = Math.max(record.expiresAt, now + 86_400_000);
+}
+
 /** Nothing was ever taken, so stopping only ends the watch. Payments under way still pay out. */
 export function stopHold(record: PlanRecord, now: number) {
   dropAsked(record);
