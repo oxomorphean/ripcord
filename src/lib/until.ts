@@ -13,7 +13,7 @@ const MONTHS =
   "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
 const NAMES = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
-const LEAD = String.raw`\b(?:until|till|through|den|toi|het)\s+(?:the\s+|het\s+|ngay\s+)*`;
+const LEAD = String.raw`\b(?:until|till|through|by|den|toi|het)\s+(?:the\s+|het\s+|ngay\s+)*`;
 const DATE = [
   String.raw`(?<tomorrow>tomorrow|mai)`,
   String.raw`(?:end of (?:the |this )?month|(?:cuoi )?thang(?: nay)?(?!\s*\d))`,
@@ -64,7 +64,8 @@ export function readUntil(text: string, now: Date): Until | null {
     date = new Date(year, today.getMonth(), today.getDate() + ahead);
   } else if (said.name) date = next(monthOf(said.name), Number(said.day));
   else if (said.name2) date = next(monthOf(said.name2), Number(said.day2));
-  else if (said.bare) date = next(monthOf(said.bare), 1);
+  else if (said.bare && !match[0].startsWith("through")) date = next(monthOf(said.bare), 1);
+  else if (said.bare) date = next(monthOf(said.bare) + 1, 0);
   else if (said.whole) date = next(monthOf(said.whole) + 1, 0);
   else if (said.number || said.wholeNumber) {
     let [day, month] = [Number(said.day3 ?? 0), Number(said.number ?? said.wholeNumber)];

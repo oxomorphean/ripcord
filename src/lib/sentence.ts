@@ -80,7 +80,7 @@ const MOVE_START = new RegExp(
 );
 /** "100 USD of ZEC" says how much, in a way that cannot be sold exactly. */
 const DOLLARS_OF = new RegExp(
-  String.raw`(?:\$\s*${NUMBER}|(?<![\w.,$/])${NUMBER}\s*${MONEY})\s*(?:worth\s+)?(?:of\s+|tien\s+)?(?:my\s+)?(?:zec|zcash)\b`,
+  String.raw`(?:\$\s*${NUMBER}|(?<![\w.,$/])${NUMBER}\s*${MONEY})\s*(?:worth\b|(?:of\s+|tien\s+)?(?:my\s+)?(?:zec|zcash)\b)`,
   "g",
 );
 /** "if BTC drops 10%" and "every 5% down" ask for things this page cannot do. */
@@ -162,7 +162,7 @@ const FALL: Lexicon = {
 };
 const RISE: Lexicon = {
   pattern:
-    /\b(?:rises?|climbs?|gains?|up|above|over|(?:take[- ]?)?profit(?=\s*(?:at|of|:)?\s*\$?\d)|take[- ]?profit|target|tp\d?|pumps?|tang|len|tren|vuot|chot loi|chot|lai|loi)\b|(?<=\b(?:zec|zcash|price|gia)\s*)(?:>=?|≥)(?=\s*\$?\d[\d.,]*(?![\d.,]*\s*%))/,
+    /\b(?:rises?|climbs?|gains?|up|above|over|(?:take[- ]?)?profit(?=\s*(?:at|of|:)?\s*\$?\d)|take[- ]?profit|target|ceiling|tp\d?|pumps?|tang|len|tren|vuot|chot loi|chot|lai|loi)\b|(?<=\b(?:zec|zcash|price|gia)\s*)(?:>=?|≥)(?=\s*\$?\d[\d.,]*(?![\d.,]*\s*%))/,
   accents: {
     tang: ["tăng"],
     len: ["lên"],
@@ -714,6 +714,8 @@ export function readSentence(
       if (clause && said && free(part) && (ends || placed(part)) && part.value <= whole.value)
         if (!drafts.some((d) => overlaps(d, part))) pieces.push(part);
     }
+  // "10 ZEC, sell $5000 worth at 900" is not all ten, and how much it is changes with the price.
+  if (text.search(DOLLARS_OF) >= 0) whole = null;
   const amount = whole && Math.round(whole.value * 1e8) / 1e8;
   if (whole) {
     if (!pieces.some((part) => part.start === whole.start))

@@ -263,6 +263,15 @@ describe("sentences that could cost money when misread", () => {
     ],
     // Ten percent less, and not ninety.
     ["10 ZEC, stop at 90% of the current price", 10, [["fall", 10, 100]]],
+    ["10 ZEC, sell $5000 worth at 900", null, [["fall", 900, 100]]],
+    [
+      "10 ZEC, floor 900, ceiling 1300",
+      10,
+      [
+        ["fall", 900, 100],
+        ["rise", 1300, 100],
+      ],
+    ],
     ["10 ZEC, sell if it drops 10% from 1100", 10, [["fall", 990, 100]]],
     ["10 ZEC, giá tăng 10% từ 1200 thì bán", 10, [["rise", 1320, 100]]],
     // What was paid once is no level, and a gain on it is not a gain on today's price.

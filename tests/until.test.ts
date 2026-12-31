@@ -15,6 +15,8 @@ describe("the day a plan ends", () => {
     ["until Jan 15th", 15],
     ["until the 15th of January", 15],
     ["until March", 60],
+    ["through January", 31],
+    ["by Friday", 1],
     ["till the end of January", 31],
     ["until the end of the month", 1],
     ["until end of week", 3],
