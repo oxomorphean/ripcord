@@ -91,6 +91,14 @@ ZEC and may do two things: swap into the dollar you chose, and pay the two addre
 watcher's grant cannot send money anywhere else. The server has to store these plans, and does so
 encrypted.
 
+- When a crash breaks two levels at once, all the ZEC is sold before any dollars are paid out. Dollars
+  can wait.
+- If you send a little first to see that it arrives, that part is watched at once, and the page gives
+  you a new address for the rest. NEAR's deposit addresses take one payment each.
+- ZEC beyond the plan's amount is not sold. It goes home at the end.
+- A route that refuses is asked again for about three quarters of an hour. If it still refuses, the ZEC
+  goes home, and the plan says that it needs you.
+
 ## Who sees what
 
 |                                                | Your ZEC wallet pays  | The stop price | The swap                      | USDT arrives |
@@ -106,9 +114,9 @@ The page asks for the price every 5 seconds, near a level or far from it, becaus
 give the level away. The server can still see that a page stays open, and roughly how much ZEC was
 typed.
 
-When you sell from your wallet, our server asks NEAR for you. NEAR learns the amount and the two addresses but not your
-IP address. Our server sees all three and stores none of them. It only counts requests per IP address
-in memory, against abuse. Whoever hosts it may log who connected and when.
+When you sell from your wallet, our server asks NEAR for you. NEAR learns the amount and the two
+addresses but not your IP address. Our server sees all three and stores none of them. It only counts
+requests per IP address in memory, against abuse. Whoever hosts it may log who connected and when.
 
 What Ripcord does not hide: the ZEC payment and the dollar payout are both public. Someone who compares
 amounts and times can guess that they belong together. A payout address that is already known to be

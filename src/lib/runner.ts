@@ -1,5 +1,5 @@
 import { finished } from "./engine";
-import { DOLLARS, ZEC, fromAtomic } from "./plan";
+import { DOLLARS, ZEC, fromAtomic, zecLimit } from "./plan";
 import { DeskError, type Desk, type Operation } from "./desk";
 import type { GoingBack, PlanRecord, Sale } from "./record";
 import { confirmPayouts, leg, proven, settled, type Confirm } from "./sale";
@@ -28,9 +28,24 @@ export const RUN_RULES = {
   thin: 3,
   /** For at most this long: a stop that never sells protects nobody. */
   patienceMs: 120_000,
-  tries: 6,
+  /** About three quarters of an hour. Routes fail most on the days a stop is for. */
+  tries: 20,
+  /** For a refusal that the signed rules or the request itself cause. Waiting changes nothing. */
+  hopelessTries: 3,
   followMs: 4_000,
+  /** Atomic ZEC. Sending less than this home costs more than it brings. */
+  dust: 100_000n,
 };
+
+const HOPELESS = /^(policy_transaction_limit_exceeded|policy_\w+_denied|validation_\w+)$/;
+/** The signed rules count actions per hour. Nothing was recorded, so the same request goes again. */
+const LATER = new Set(["policy_action_limit_exceeded", "policy_limit_exceeded"]);
+const spent = (tries: number, code: string) =>
+  tries >= (HOPELESS.test(code) ? RUN_RULES.hopelessTries : RUN_RULES.tries);
+
+/** Somebody may still pay the deposit address of this plan, and that ZEC has to go home too. */
+const awaited = ({ agent }: PlanRecord) =>
+  Boolean(agent?.depositId && agent.expecting && !agent.depositClosed);
 
 /** Starts sending unsold ZEC home. Sales already under way finish on their own. */
 export function sendBack(record: PlanRecord, why: GoingBack["why"], now: number) {
@@ -46,11 +61,12 @@ async function attempt(send: () => Promise<Operation>): Promise<Outcome> {
     return { operation: await send() };
   } catch (error) {
     if (!(error instanceof DeskError)) return { wait: 5_000 };
+    if (LATER.has(error.code)) return { wait: 180_000 };
     return error.retryable ? { wait: error.retryAfterMs } : { refused: error.code };
   }
 }
 
-const backoff = (tries: number) => Math.min(60_000, 2_000 * 2 ** tries);
+const backoff = (tries: number) => Math.min(180_000, 2_000 * 2 ** tries);
 
 async function read<T>(ask: () => Promise<T>): Promise<T | null> {
   try {
@@ -70,7 +86,29 @@ function untouched(record: PlanRecord, sale: Sale, part: "swap" | "pay"): bigint
     return others.reduce((sum, x) => sum + BigInt(x.received ?? "0"), BigInt(sale.received ?? "0"));
   return others
     .filter((x) => x.received === null)
-    .reduce((sum, x) => sum + BigInt(x.amount), BigInt(record.remaining) + BigInt(sale.amount));
+    .reduce(
+      (sum, x) => sum + BigInt(x.amount),
+      BigInt(record.remaining) + BigInt(sale.amount) + BigInt(record.agent?.extra ?? "0"),
+    );
+}
+
+/** A request for this sale may be out there, so nothing else may move money until it is settled. */
+const started = ({ stage, swap, pay }: Sale) =>
+  stage === "selling" ||
+  stage === "paying" ||
+  (stage === "sell" && swap.key !== null) ||
+  (stage === "pay" && pay.key !== null);
+
+/**
+ * Which sale to work on. One at a time: the wallet refuses a second money operation while one is
+ * running, and a balance only proves something when a single step can have changed it. When a crash
+ * breaks two levels at once, all the ZEC is sold before any dollars are paid out, because dollars can
+ * wait and ZEC cannot.
+ */
+function upNext(sales: Sale[], now: number): Sale | undefined {
+  const open = sales.filter((sale) => !settled(sale));
+  const ready = open.filter((sale) => sale.nextAt <= now);
+  return open.find(started) ?? ready.find((sale) => sale.stage === "sell") ?? ready[0] ?? open[0];
 }
 
 async function advanceSale(record: PlanRecord, sale: Sale, context: RunContext): Promise<void> {
@@ -96,7 +134,7 @@ async function advanceSale(record: PlanRecord, sale: Sale, context: RunContext):
     }
     if (!intact) return review(code);
     legNow.tries += 1;
-    if (legNow.tries >= RUN_RULES.tries) return review(code);
+    if (spent(legNow.tries, code)) return review(code);
     legNow.key = null;
     legNow.id = null;
     sale.stage = part === "swap" ? "sell" : "pay";
@@ -200,14 +238,24 @@ async function advanceBack(
   };
   const absorb = async (operation: Operation) => {
     if (operation.status === "done") {
-      back.stage = "landed";
       back.tx = operation.tx ?? null;
       back.code = null;
       record.remaining = "0";
+      back.sent = (BigInt(back.sent ?? "0") + BigInt(back.amount ?? "0")).toString();
+      if (!record.agent) {
+        back.stage = "landed";
+        return;
+      }
+      // One more look: there may be more than fits in one payment.
+      back.leg = leg();
+      back.amount = null;
+      back.stage = "send";
+      back.nextAt = now + 5_000;
     } else if (operation.status === "failed") {
       const held = operation.neverRan ? null : await read(() => desk.balance("ZEC"));
       if (!operation.neverRan && held === null) return later(5_000);
-      if (held !== null && held < BigInt(back.amount ?? "0")) {
+      // After a first payment home the balance can lag behind. The next look will show it.
+      if (held !== null && held < BigInt(back.amount ?? "0") && !back.sent) {
         back.stage = "review";
         back.code = operation.code ?? "return_failed";
         return;
@@ -220,7 +268,7 @@ async function advanceBack(
   };
   const again = (code: string) => {
     back.leg.tries += 1;
-    if (back.leg.tries >= RUN_RULES.tries) {
+    if (spent(back.leg.tries, code)) {
       back.stage = "review";
       back.code = code;
       return;
@@ -237,15 +285,15 @@ async function advanceBack(
       const held = await read(() => desk.balance("ZEC"));
       if (held === null) return later(5_000, "waiting_for_desk");
       // Stopped before the ZEC came in: it may still be on its way, and has to go home too.
-      const mayArrive = record.held === "0" && record.agent && !record.agent.depositClosed;
-      if (held === 0n && mayArrive) return later(30_000, "late_deposit");
-      if (held === 0n) {
+      if (held === 0n && awaited(record)) return later(30_000, "late_deposit");
+      if (held === 0n || (back.sent && held <= RUN_RULES.dust)) {
         back.stage = "landed";
-        back.amount = "0";
+        back.amount = back.sent ?? "0";
         record.remaining = "0";
         return;
       }
-      back.amount = held.toString();
+      const most = record.agent ? zecLimit(record.plan) : held;
+      back.amount = (held < most ? held : most).toString();
       back.leg.key = `rip-back-${crypto.randomUUID()}`;
       save();
     }
@@ -269,24 +317,28 @@ async function advanceBack(
 /** One pass over everything a plan has in flight. */
 export async function advance(record: PlanRecord, context: RunContext): Promise<void> {
   const { now } = context;
-  // One at a time: the wallet refuses a second money operation while one is running, and a balance
-  // only proves something when a single step can have changed it.
-  const moving = record.sales.find((sale) => !settled(sale));
+  const moving = upNext(record.sales, now);
   if (moving && moving.nextAt <= now) await advanceSale(record, moving, context);
   await confirmPayouts(record, now, context.confirm);
   if (record.back && !moving && record.back.nextAt <= now)
     await advanceBack(record, record.back, context);
 
+  const closed = () => record.sales.every((sale) => proven(sale, now, context.confirm));
+  const ended = () => (record.sales.some(({ stage }) => stage === "review") ? "review" : "done");
   if (record.life === "watching" && finished(record.plan, record.watch)) {
     if (BigInt(record.remaining) > 0n) sendBack(record, "finished", now);
-    else if (record.sales.every((sale) => proven(sale, now, context.confirm)))
-      record.life = record.sales.some((sale) => sale.stage === "review") ? "review" : "done";
+    else if (closed()) {
+      // A sale that was given up, or a deposit larger than the plan, leaves ZEC behind.
+      const left = record.agent ? await read(() => context.desk.balance("ZEC")) : 0n;
+      if (awaited(record) || (left !== null && left > RUN_RULES.dust))
+        sendBack(record, "finished", now);
+      else if (left !== null) record.life = ended();
+    }
   }
   if (record.life === "watching" && now >= record.expiresAt) sendBack(record, "expired", now);
-  const closed = record.sales.every((sale) => proven(sale, now, context.confirm));
-  if (record.life === "returning" && record.back && closed) {
-    const stuck = record.back.stage === "review" || record.sales.some((s) => s.stage === "review");
-    if (stuck) record.life = "review";
-    else if (record.back.stage === "landed") record.life = "done";
+  // A stuck sale is no reason to keep the ZEC that was never part of it.
+  if (record.life === "returning" && record.back && closed()) {
+    if (record.back.stage === "review") record.life = "review";
+    else if (record.back.stage === "landed") record.life = ended();
   }
 }

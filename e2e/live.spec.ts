@@ -67,6 +67,25 @@ test("one signature arms a live plan, and stopping sends the ZEC home", async ({
   expect(errors).toEqual([]);
 });
 
+test("a small payment first, then the rest at an address of its own", async ({ page }) => {
+  await passkeys(page);
+  await openArm(page, "3 ZEC, sell if it drops 60%, into USDT");
+  await page.getByLabel("Dollars go to").fill(ADDRESS);
+  await page.getByLabel("ZEC comes back to").fill(HOME);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Sign with passkey" }).click();
+  await expect(page.getByText("Send your ZEC here")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Send the rest here")).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByText("0.01 of 3 ZEC arrived")).toBeVisible();
+  await expect(page.getByText("2.99 ZEC, from a shielded balance")).toBeVisible();
+  await expect(page.getByText("Send the rest here")).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator(".state")).toContainText("Watching");
+  await page.getByRole("button", { name: "Stop and return ZEC" }).click();
+  await expect(page.getByText(/^3\.03 ZEC went back to t1/)).toBeVisible({ timeout: 40_000 });
+  await expect(page.locator(".state")).toContainText("Finished");
+});
+
 test("refuses addresses that would lose the money", async ({ page }) => {
   await passkeys(page);
   await openArm(page, "2 ZEC, sell if it drops 60%, into USDT");

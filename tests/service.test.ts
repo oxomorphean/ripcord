@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startNearMock, type NearMock } from "../scripts/near-mock";
 import { readSentence } from "@/lib/sentence";
+import { DeskError } from "@/lib/desk";
 import { AgentApi, createAgentRequest, policyFor } from "@/lib/server/agent-api";
 import { Service } from "@/lib/server/service";
 import { Store } from "@/lib/server/store";
@@ -88,6 +89,98 @@ describe("ZEC that arrives late", () => {
     expect(service.read(stopped.id).life).toBe("done");
     expect(service.read(left.id)).toMatchObject({ life: "done", code: "deposit_expired" });
   });
+});
+
+describe("a deposit that is not the plan's amount", () => {
+  const paid = (recipient: string) =>
+    mock.payouts
+      .filter((payout) => payout.recipient === recipient && payout.chain === "zec")
+      .reduce((sum, payout) => sum + BigInt(payout.amount), 0n);
+
+  it("sells the plan's amount and sends the rest home when too much came", async () => {
+    const service = build();
+    const { id } = await armed(service);
+    mock.fund([...mock.agents.keys()][0], "2500000000");
+    await pass(service, 3);
+    price = 840;
+    await pass(service, 60);
+    const end = service.read(id);
+    expect(end.life).toBe("done");
+    expect(end.sales).toHaveLength(1);
+    expect(end.sales[0]).toMatchObject({ stage: "landed", zec: "10.1" });
+    expect(paid(HOME)).toBe(1_490_000_000n);
+  });
+
+  it("sends all of it home when stopped", async () => {
+    const service = build();
+    const { id } = await armed(service);
+    mock.fund([...mock.agents.keys()][0], "2500000000");
+    await pass(service, 3);
+    await service.stop(id);
+    await pass(service, 40);
+    expect(service.read(id).life).toBe("done");
+    expect(paid(HOME)).toBe(2_500_000_000n);
+  });
+
+  it("protects the rest too when a small test payment came first", async () => {
+    const service = build();
+    const { id } = await armed(service);
+    const [agent] = mock.agents.keys();
+    mock.fund(agent, "1000000");
+    await pass(service, 3);
+    expect(service.read(id)).toMatchObject({ life: "watching", zec: "0.01" });
+    // An address takes one payment, so the rest needs one of its own.
+    await pass(service, 2);
+    expect(service.read(id).deposit).not.toBeNull();
+    const keys = mock.calls.filter(({ path }) => path.endsWith("/deposit")).map(({ key }) => key);
+    expect(new Set(keys).size).toBe(2);
+    mock.fund(agent, "999000000");
+    await pass(service, 10);
+    expect(service.read(id)).toMatchObject({ zec: "10", deposit: null });
+    price = 840;
+    await pass(service, 20);
+    expect(service.read(id)).toMatchObject({ life: "done", sales: [{ zec: "10" }] });
+  });
+});
+
+it("sends home what comes after a stop, although a test payment came first", async () => {
+  const service = build();
+  const { id } = await armed(service);
+  const [agent] = mock.agents.keys();
+  mock.fund(agent, "1000000");
+  await pass(service, 6);
+  await service.stop(id);
+  await pass(service, 6, 40);
+  expect(mock.payouts.map(({ amount }) => amount)).toEqual(["1000000"]);
+  expect(service.read(id)).toMatchObject({ life: "returning", code: "late_deposit" });
+  mock.fund(agent, "999000000");
+  await pass(service, 8, 40);
+  expect(mock.payouts.map(({ amount }) => amount)).toEqual(["1000000", "999000000"]);
+  expect(service.read(id)).toMatchObject({ life: "done", back: { zec: "10" } });
+});
+
+it("gives the ZEC back when no sale can be made of it", async () => {
+  const api = new AgentApi("mock-key", mock.url);
+  const desk = api.desk.bind(api);
+  api.desk = (agent, grant) => {
+    const real = desk(agent, grant);
+    real.swap = async () => {
+      throw new DeskError("route_unavailable", false);
+    };
+    return real;
+  };
+  const service = build(api);
+  const { id } = await armed(service);
+  mock.fund([...mock.agents.keys()][0], "1000000000");
+  await pass(service, 3);
+  price = 840;
+  await pass(service, 80, 60);
+  expect(service.read(id)).toMatchObject({
+    life: "review",
+    code: "route_unavailable",
+    back: { stage: "landed", zec: "10" },
+  });
+  expect(mock.payouts).toMatchObject([{ chain: "zec", recipient: HOME, amount: "1000000000" }]);
 });
 
 it("refuses a signature without the owner's acceptance", async () => {

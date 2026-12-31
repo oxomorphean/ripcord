@@ -82,6 +82,8 @@ export interface Sale {
 export interface GoingBack {
   why: "stopped" | "expired" | "finished";
   amount: string | null;
+  /** What has already landed at home. More than the signed limit goes in several payments. */
+  sent?: string;
   leg: Leg;
   stage: "send" | "sending" | "landed" | "review";
   tx: string | null;
@@ -118,12 +120,22 @@ export interface PlanRecord {
     depositId: string | null;
     depositAddress: string | null;
     minDeposit: string | null;
+    /** How many addresses were asked for. Each takes one payment, so the rest needs another. */
+    deposits: number;
+    /** An address is out that nobody has paid yet. */
+    expecting: boolean;
+    /** When NEAR called the latest deposit finished. */
+    depositedAt?: number;
     /** True once nothing can arrive at the deposit address any more. */
     depositClosed: boolean;
     /** What NEAR said the owner was about to sign, and when the owner accepted it. */
     summary: string | null;
     acceptedAt: number | null;
     code: string | null;
+    /** Atomic ZEC that came on top of what the plan may sell. It goes home at the end. */
+    extra?: string;
+    /** When to look again for the rest of a deposit that fell short. */
+    lookAt: number;
   } | null;
   book: PracticeBook | null;
   /** Wallet plans: an address that was on screen when the plan ended. Someone may have paid it. */

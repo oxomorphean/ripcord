@@ -10,7 +10,7 @@ const quiet = { NEXT_TELEMETRY_DISABLED: "1", RIPCORD_SECRET: "" };
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
-  workers: 4,
+  workers: "80%",
   retries: 0,
   timeout: 60_000,
   reporter: "list",

@@ -1,10 +1,10 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { DeskError } from "../desk";
 import type { Reading } from "../engine";
-import { addressProblem, checkPlan, type Plan } from "../plan";
+import { addressProblem, checkPlan, zecLimit, zecToAtomic, type Plan } from "../plan";
 import type { PlanRecord } from "../record";
 import { Refusal } from "../refusal";
-import { advance, sendBack } from "../runner";
+import { RUN_RULES, advance, sendBack } from "../runner";
 import { newRecord, sellNow, viewOf, watch, type Confirm } from "../sale";
 import type { PlanView } from "../view";
 import {
@@ -25,6 +25,10 @@ const DAY = 86_400_000;
 const MOST_OPEN = 500;
 /** How long one round waits for slow plans before the next price is looked at. */
 const PATIENCE_MS = 4_000;
+/** How often to look for the rest of a deposit that fell short. */
+const LOOK_MS = 15_000;
+/** How long after a deposit its ZEC has to show in the balance. */
+const SHOWN_MS = 120_000;
 interface Parts {
   store: Store;
   feed: { read(): Promise<Reading> };
@@ -120,7 +124,10 @@ export class Service {
       depositId: null,
       depositAddress: null,
       minDeposit: null,
+      deposits: 1,
+      expecting: true,
       depositClosed: false,
+      lookAt: 0,
       summary: intent.preview?.summary ?? null,
       acceptedAt: null,
       code: null,
@@ -177,13 +184,7 @@ export class Service {
         return;
       }
       if (status.status !== "SUCCESS" || !(await api.policyReady(agent.id))) return;
-      if (!agent.depositId) {
-        const deposit = await api.deposit(agent.id, agent.depositKey);
-        agent.depositId = deposit.correlation_id;
-        agent.depositAddress = deposit.details?.deposit_address ?? null;
-        agent.minDeposit = deposit.details?.min_amount ?? null;
-        save();
-      }
+      await this.askAddress(agent, save);
       if (agent.depositAddress) record.life = "funding";
       return;
     }
@@ -203,9 +204,51 @@ export class Service {
       if (status.status !== "SUCCESS" && status.status !== "REFUNDED") return;
       const held = await api.desk(agent.id, agent.grant).balance("ZEC");
       if (held <= 0n) return;
-      record.held = held.toString();
-      record.remaining = record.held;
+      this.credit(record, held);
       record.life = "watching";
+    }
+  }
+
+  /** The key is saved first and names the address, so asking twice gives the same one. */
+  private async askAddress(agent: NonNullable<PlanRecord["agent"]>, save: () => void) {
+    if (agent.depositId) return;
+    const deposit = await this.parts.api.deposit(agent.id, agent.depositKey);
+    agent.depositId = deposit.correlation_id;
+    agent.depositAddress = deposit.details?.deposit_address ?? null;
+    agent.minDeposit = deposit.details?.min_amount ?? null;
+    save();
+  }
+
+  /** What arrived counts for the plan, up to what the signed rules let one sale move. */
+  private credit(record: PlanRecord, held: bigint) {
+    const { agent, plan } = record;
+    const most = zecLimit(plan);
+    record.held = (held < most ? held : most).toString();
+    record.remaining = record.held;
+    if (!agent) return;
+    agent.extra = (held - BigInt(record.held)).toString();
+    const wanted = zecToAtomic(plan.amount ?? 0);
+    const missing = wanted - BigInt(record.held);
+    agent.expecting = missing > RUN_RULES.dust && missing * 200n > wanted;
+    if (!agent.expecting) return;
+    agent.deposits += 1;
+    agent.depositKey = `rip-deposit-${record.id}-${agent.deposits}`;
+    agent.depositId = null;
+    agent.depositAddress = null;
+  }
+
+  /** Many people send a little first, to see that it arrives. The rest has to count as well. */
+  private async topUp(record: PlanRecord, now: number, save: () => void): Promise<void> {
+    const { agent } = record;
+    if (!agent?.expecting || record.life !== "watching" || record.sales.length) return;
+    if (now < agent.lookAt) return;
+    agent.lookAt = now + LOOK_MS;
+    try {
+      const held = await this.parts.api.desk(agent.id, agent.grant).balance("ZEC");
+      if (held > BigInt(record.held)) this.credit(record, held);
+      if (agent.expecting) await this.askAddress(agent, save);
+    } catch {
+      // The plan goes on with what it has.
     }
   }
 
@@ -260,18 +303,18 @@ export class Service {
     }
     const { agent, back } = record;
     if ((record.life !== "watching" && record.life !== "returning") || !agent) return;
-    if (
-      back &&
-      agent.depositId &&
-      record.held === "0" &&
-      !agent.depositClosed &&
-      back.nextAt <= now
-    ) {
-      const deposit = await this.parts.api.status(agent.depositId);
-      if (deposit.status === "FAILED") agent.depositClosed = true;
+    if (back && agent.depositId && agent.expecting && !agent.depositClosed && back.nextAt <= now) {
+      const { status } = await this.parts.api.status(agent.depositId);
+      if (status === "FAILED") agent.depositClosed = true;
+      // Credited, or refunded to the same account. The balance gets a moment to show it.
+      if (status === "SUCCESS" || status === "REFUNDED") {
+        agent.depositedAt ??= now;
+        if (now - agent.depositedAt >= SHOWN_MS) agent.depositClosed = true;
+      }
     }
     if (price !== null) watch(record, price, now);
     save();
+    await this.topUp(record, now, save);
     const desk = this.parts.api.desk(agent.id, agent.grant);
     await advance(record, { desk, now, save, confirm: this.parts.confirm });
   }

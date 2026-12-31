@@ -82,7 +82,6 @@ export const planSchema = z
   });
 export type Plan = z.infer<typeof planSchema>;
 
-/** The price at which an exit fires, given the price at arming and the highest price since. */
 /**
  * How far under its quote a sale may still land, in percent. ZEC needs minutes to arrive, and a swap
  * that misses this is undone. Out at a worse price beats not out at all, so a stop gets more room. On
@@ -90,6 +89,13 @@ export type Plan = z.infer<typeof planSchema>;
  */
 export const ROOM = { fall: 10, rise: 3 } as const;
 
+/**
+ * The most ZEC the owner's signature lets a plan move at once: its amount and 1% more, since a deposit
+ * is seldom exact to the last digit.
+ */
+export const zecLimit = ({ amount }: Plan): bigint => (zecToAtomic(amount ?? 0) * 101n) / 100n;
+
+/** The price at which an exit fires, given the price at arming and the highest price since. */
 export function triggerPrice(exit: Exit, reference: number, peak = reference): number {
   if (exit.level.unit === "price") return exit.level.value;
   const base = exit.trailing ? Math.max(reference, peak) : reference;

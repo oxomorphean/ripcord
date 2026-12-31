@@ -78,7 +78,9 @@ function PayPanel({
 export function Deposit({ view, words }: { view: PlanView; words: Words }) {
   const [error, setError] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
-  const zec = String(view.plan.amount ?? "");
+  const all = view.plan.amount ?? 0;
+  const rest = Number((all - Number(view.zec)).toFixed(8));
+  const zec = String(rest);
   const address = view.deposit?.address ?? "";
   return (
     <PayPanel
@@ -87,7 +89,7 @@ export function Deposit({ view, words }: { view: PlanView; words: Words }) {
       words={words}
       title={
         <>
-          <b>{words.deposit}</b> {words.depositBody(zec)}
+          <b>{rest < all ? words.depositRest : words.deposit}</b> {words.depositBody(zec)}
         </>
       }
       buttons={
@@ -117,6 +119,7 @@ export function Deposit({ view, words }: { view: PlanView; words: Words }) {
           {error}
         </p>
       )}
+      {rest < all && <p className="hint">{words.partCame(view.zec, String(all))}</p>}
       <p className="hint">{words.risk}</p>
     </PayPanel>
   );

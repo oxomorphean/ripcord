@@ -133,7 +133,10 @@ const en = {
     done: "Finished",
     review: "Needs you",
   },
-  reviewBody: "One step could not be proven, so nothing more is sent until a person looks.",
+  reviewBody:
+    "One step could not be finished or proven. It is not tried again until a person looks.",
+  goesHome: (zec: string, to: string) => `${zec} ZEC is on its way back to ${to}.`,
+  wentHome: (zec: string, to: string) => `${zec} ZEC went back to ${to}.`,
   stop: "Stop",
   drop: "Drop the price",
   lift: "Lift the price",
@@ -235,6 +238,9 @@ const en = {
   risk: "The NEAR Agent API is an experimental beta. You can lose everything you put in it. A stop does not guarantee its price.",
   accept: "I understand",
   deposit: "Send your ZEC here",
+  depositRest: "Send the rest here",
+  partCame: (got: string, all: string) =>
+    `${got} of ${all} ZEC arrived and is watched. This is a new address, because each takes one payment.`,
   depositBody: (zec: string) => `${zec} ZEC, from a shielded balance`,
   pay: "Pay with NoirWallet",
   openWallet: "Open wallet",
@@ -396,7 +402,10 @@ const vi: Words = {
     done: "Đã xong",
     review: "Cần bạn xem",
   },
-  reviewBody: "Có một bước chưa chứng minh được, nên không gửi gì thêm cho tới khi có người xem.",
+  reviewBody:
+    "Có một bước chưa xong hoặc chưa chứng minh được. Không thử lại cho tới khi có người xem.",
+  goesHome: (zec, to) => `${zec} ZEC đang về lại ${to}.`,
+  wentHome: (zec, to) => `${zec} ZEC đã về lại ${to}.`,
   stop: "Dừng",
   drop: "Cho giá rơi",
   lift: "Cho giá lên",
@@ -496,6 +505,9 @@ const vi: Words = {
   risk: "NEAR Agent API còn là bản thử nghiệm. Bạn có thể mất hết số tiền gửi vào. Lệnh cắt lỗ không bảo đảm đúng giá.",
   accept: "Tôi hiểu",
   deposit: "Gửi ZEC vào đây",
+  depositRest: "Gửi phần còn lại vào đây",
+  partCame: (got, all) =>
+    `Đã tới ${got} trong ${all} ZEC và đang được canh. Đây là địa chỉ mới, vì mỗi địa chỉ chỉ nhận một lần.`,
   depositBody: (zec) => `${zec} ZEC, từ số dư ẩn danh`,
   pay: "Trả bằng NoirWallet",
   openWallet: "Mở ví",

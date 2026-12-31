@@ -200,12 +200,13 @@ export function viewOf(record: PlanRecord): PlanView {
           tx: record.back.tx,
         }
       : null,
-    deposit: record.agent?.depositAddress
-      ? {
-          address: record.agent.depositAddress,
-          least: record.agent.minDeposit ? zec(record.agent.minDeposit) : null,
-        }
-      : null,
+    deposit:
+      record.agent?.depositAddress && record.agent.expecting
+        ? {
+            address: record.agent.depositAddress,
+            least: record.agent.minDeposit ? zec(record.agent.minDeposit) : null,
+          }
+        : null,
     code:
       record.agent?.code ??
       record.sales.find((sale) => sale.stage === "review")?.code ??

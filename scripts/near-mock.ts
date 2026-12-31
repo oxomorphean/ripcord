@@ -354,11 +354,14 @@ export async function startNearMock(
         min_amount: "100000",
         expires_at: new Date(Date.now() + 3 * 86_400_000).toISOString(),
       });
-      if (options.autoFund)
-        setTimeout(
-          () => mock.fund(agent.id, agent.policy.limits.per_transaction?.[ZEC] ?? "0"),
-          6_000,
-        );
+      if (options.autoFund) {
+        const all = BigInt(agent.policy.limits.per_transaction?.[ZEC] ?? "0");
+        const held = agent.balances.get(ZEC) ?? 0n;
+        // Whoever arms exactly 3 ZEC plays an owner who sends a little first, to see it arrive.
+        const careful = all === 303_000_000n && held === 0n;
+        const sum = careful ? 1_000_000n : all - held;
+        setTimeout(() => mock.fund(agent.id, sum.toString()), 6_000);
+      }
       return record(entry, () => {});
     }
     grantOf(request, agent);

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
-import { DOLLARS, ZEC, zecToAtomic, type Dollar, type Plan } from "../plan";
+import { DOLLARS, ZEC, zecLimit, type Dollar, type Plan } from "../plan";
 import { DeskError, type Desk, type Operation, type PayRequest, type SwapRequest } from "../desk";
 import { getJson } from "./fetch";
 
@@ -86,14 +86,13 @@ export interface AgentPolicy {
  */
 export function policyFor(plan: Plan, returnTo: string): AgentPolicy {
   if (plan.amount === null || !plan.address) throw new Error("plan_incomplete");
-  const most = (zecToAtomic(plan.amount) * 101n) / 100n;
   return {
     frozen: false,
     actions: ["swap", "withdraw"],
     confidential: true,
     owner_approval: false,
     assets: [ZEC.assetId, DOLLARS[plan.into].assetId],
-    limits: { per_transaction: { [ZEC.assetId]: most.toString() } },
+    limits: { per_transaction: { [ZEC.assetId]: zecLimit(plan).toString() } },
     max_actions_per_hour: 20,
     destinations: {
       mode: "only",

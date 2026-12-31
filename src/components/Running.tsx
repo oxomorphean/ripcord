@@ -133,6 +133,14 @@ export function Running({
           <p className="hint">{words.unwatched(view.unwatched.from, view.unwatched.to)}</p>
         )}
         {late && <p className="hint">{words.late}</p>}
+        {!view.practice && view.returnTo && Number(view.back?.zec) > 0 && (
+          <p className="hint">
+            {(view.back?.stage === "landed" ? words.wentHome : words.goesHome)(
+              formatZec(Number(view.back?.zec)),
+              shorten(view.returnTo),
+            )}
+          </p>
+        )}
         {view.practice && view.sales.length > 0 && !market?.live && (
           <p className="hint">{words.practiceSale}</p>
         )}
@@ -195,7 +203,9 @@ export function Running({
           )}
         </div>
       </div>
-      {view.life === "funding" && view.deposit && <Deposit view={view} words={words} />}
+      {view.deposit && !over && view.life !== "returning" && view.sales.length === 0 && (
+        <Deposit key={view.zec} view={view} words={words} />
+      )}
       {view.sales.length > 0 && (
         <ol className="sales">
           {view.sales.map((sale) => (

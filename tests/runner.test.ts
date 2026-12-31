@@ -24,6 +24,25 @@ function record(text: string, price = 1000): PlanRecord {
   return { ...made, life: "watching", returnTo: HOME };
 }
 
+const account = (extra: bigint): PlanRecord["agent"] => ({
+  id: "a",
+  grant: "g",
+  createId: "c",
+  submitted: true,
+  depositKey: "d",
+  depositId: "op",
+  depositAddress: HOME,
+  minDeposit: null,
+  deposits: 1,
+  expecting: false,
+  depositClosed: false,
+  lookAt: 0,
+  summary: null,
+  acceptedAt: null,
+  code: null,
+  extra: extra.toString(),
+});
+
 /** Small deterministic random source, so a failing run can be repeated. */
 function random(seed: number) {
   let a = seed >>> 0;
@@ -285,10 +304,34 @@ describe("when things go wrong", () => {
   it("stops after a refusal that never changes", async () => {
     const first = record("10 ZEC, stop at 850");
     const desk = new FakeDesk(BigInt(first.held), () => "refused");
-    const end = await drive(first, desk, () => 845, 1200);
+    const end = await drive(first, desk, () => 845, 4000);
     expect(end.life).toBe("review");
     expect(end.sales[0].code).toBe("route_unavailable");
     expect(desk.zec).toBe(1_000_000_000n);
+  });
+
+  it("sends the unsold ZEC home although a payout is stuck", async () => {
+    const first = record("10 ZEC, sell half if it falls 10%");
+    const moods: Mood[] = ["ok", "review"];
+    const desk = new FakeDesk(BigInt(first.held), () => moods.shift() ?? "ok", 890);
+    const end = await drive(first, desk, () => 890, 900);
+    expect(end.life).toBe("review");
+    expect(end.sales[0].stage).toBe("review");
+    expect(desk.paid.filter((p) => p.asset === "ZEC")).toEqual([
+      { asset: "ZEC", amount: 500_000_000n, to: HOME },
+    ]);
+  });
+
+  it("sells the second level before it pays out the first", async () => {
+    const first = record("10 ZEC, sell half if it falls 10%, the rest at 14%");
+    const desk = new FakeDesk(BigInt(first.held), undefined, 845);
+    const order: string[] = [];
+    const [swap, pay] = [desk.swap.bind(desk), desk.pay.bind(desk)];
+    desk.swap = (r) => (order.push("swap"), swap(r));
+    desk.pay = (r) => (order.push("pay"), pay(r));
+    const end = await drive(first, desk, () => 845, 900);
+    expect(end.life).toBe("done");
+    expect(order).toEqual(["swap", "swap", "pay", "pay"]);
   });
 
   it("keeps every coin through 2,000 random runs of lost answers, failures and restarts", async () => {
@@ -314,7 +357,10 @@ describe("when things go wrong", () => {
       ][seed % 3];
       const first = record(text);
       const held = BigInt(first.held);
-      const desk = new FakeDesk(held, () => moods[Math.floor(dice() * moods.length)], 845);
+      // Half of them have an account of their own, some with more ZEC in it than the plan sells.
+      const extra = seed % 2 ? 0n : BigInt(Math.floor(dice() * 3)) * 700_000_000n;
+      if (seed % 2 === 0) first.agent = account(extra);
+      const desk = new FakeDesk(held + extra, () => moods[Math.floor(dice() * moods.length)], 845);
       const end = await drive(
         first,
         desk,
@@ -326,6 +372,11 @@ describe("when things go wrong", () => {
       expect(sold, `seed ${seed}`).toBeLessThanOrEqual(held);
       expect(desk.swaps, `seed ${seed}`).toBeLessThanOrEqual(end.sales.length);
       for (const p of desk.paid) expect([ADDRESS, HOME]).toContain(p.to);
+      const home = desk.paid
+        .filter((p) => p.asset === "ZEC")
+        .reduce((sum, p) => sum + p.amount, 0n);
+      expect(sold + home, `seed ${seed}`).toBeGreaterThanOrEqual(held + extra);
+      if (first.agent && end.back?.stage === "landed") expect(desk.zec, `seed ${seed}`).toBe(0n);
       if (end.life === "done") {
         done += 1;
         expect(desk.zec, `seed ${seed}`).toBe(0n);
