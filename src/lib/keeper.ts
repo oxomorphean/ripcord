@@ -45,12 +45,15 @@ export function localDesk(): LocalDesk {
       submit: (address, tx) => api.swap("submit", { address, tx }),
     },
     confirm: async (tx, { plan }) => {
-      const { block } = await api.swap<{ block: number | null }>("payout", {
+      const { block, amount } = await api.swap<{
+        block: number | null;
+        amount: string | null;
+      }>("payout", {
         tx,
         into: plan.into,
         to: plan.address,
       });
-      return block === null ? null : { block };
+      return block === null || amount === null ? null : { block, amount: BigInt(amount) };
     },
     clock: Date.now,
     id: () => crypto.randomUUID(),

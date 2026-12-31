@@ -179,7 +179,12 @@ async function drive(
     try {
       watch(live, prices(s), now);
       save();
-      await advance(live, { desk, now, save, confirm: async () => ({ block: 7 }) });
+      await advance(live, {
+        desk,
+        now,
+        save,
+        confirm: async () => ({ block: 7, amount: BigInt(live.sales[0].received!) }),
+      });
       save();
     } catch (error) {
       if ((error as Error).message !== "killed") throw error;

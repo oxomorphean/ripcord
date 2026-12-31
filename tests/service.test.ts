@@ -38,7 +38,10 @@ function build(api = new AgentApi("mock-key", mock.url), patienceMs?: number) {
     patienceMs,
     feed: { read: async () => ({ at: now, price, used: ["a", "b"], dropped: [] }) },
     api,
-    confirm: async () => ({ block: 77 }),
+    confirm: async (tx, { sales }) => ({
+      block: 77,
+      amount: BigInt(sales.find((sale) => sale.tx === tx)!.received!),
+    }),
     clock: () => now,
   });
 }

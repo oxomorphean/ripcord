@@ -20,11 +20,14 @@ let price: number | null;
 /** What the stand-in quotes, when that should differ from the market. */
 let quoted: number | null;
 let now: number;
+/** What the chain says came in, when that should differ from what NEAR reports. */
+let arrived: bigint | null;
 let shelf: Map<string, string>;
 
 beforeEach(async () => {
   price = 1000;
   quoted = null;
+  arrived = null;
   now = Date.now();
   shelf = new Map();
   mock = await startNearMock({ price: () => quoted ?? price ?? 0 });
@@ -59,7 +62,10 @@ function build(key?: string) {
       status: (address) => relay.status(address),
       submit: (address, tx) => relay.submit(address, tx),
     },
-    confirm: async () => ({ block: 77 }),
+    confirm: async (tx, { sales }) => ({
+      block: 77,
+      amount: arrived ?? BigInt(sales.find((sale) => sale.tx === tx)!.received!),
+    }),
     clock: () => now,
     id: () => "one",
   });
@@ -244,6 +250,20 @@ describe("a plan that leaves the ZEC in the wallet", () => {
     await pass(desk, 5, 10);
     expect(peek(desk)).toMatchObject({ life: "done", sales: [{ stage: "landed" }] });
     await expect(desk.again()).rejects.toThrow("nothing_to_sell");
+  });
+
+  it("shows the dollars that the chain shows, not the ones NEAR reported", async () => {
+    const desk = build();
+    await hold(desk);
+    await fall(desk);
+    const { offer } = (await desk.offer()).sales[0];
+    arrived = 8_123_450_000_000_000_000_000n;
+    mock.swaps.get(offer!.address)!.state = "KNOWN_DEPOSIT_TX";
+    await pass(desk, 5, 10);
+    expect(peek(desk)).toMatchObject({
+      life: "done",
+      sales: [{ stage: "landed", block: 77, dollars: "8123.45" }],
+    });
   });
 
   it("keeps NEAR's signed quote for the addresses that may have been paid of late", async () => {

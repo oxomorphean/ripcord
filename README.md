@@ -52,7 +52,7 @@ reads the payout   ─────▶ asks a BNB Chain node ──────�
   when you arm, so you do not find out during a crash that it fails.
 - If the swap fails, NEAR sends the ZEC back to your own transparent address. The page rings and offers
   to sell it again. The signed quote stays in the browser as proof, in case the ZEC does not come back.
-- "On BNB Chain" appears after the transfer was read back from the chain, not when NEAR reports it.
+- The amount that landed is read back from BNB Chain, with its block, and not taken from NEAR's report.
 
 ### Plans that sell on their own
 

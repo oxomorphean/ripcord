@@ -43,7 +43,7 @@ export function POST(request: Request) {
         return reply({});
       case "payout": {
         const found = await findPayout(data.tx, data.into, data.to);
-        return reply({ block: found?.block ?? null });
+        return reply({ block: found?.block ?? null, amount: found?.amount.toString() ?? null });
       }
     }
   });

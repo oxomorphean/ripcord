@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ADDRESS, HOME, noir, noirCalls, trustStandIn } from "./noir";
 
-async function tryToArm(page: Page, text = "2 ZEC, stop 400, into USDT") {
+async function tryToArm(page: Page, text = "2 ZEC, sell if it drops 60%, into USDT") {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await expect(page.getByLabel("Your plan")).toHaveValue(/into USDT$/);
@@ -47,7 +47,7 @@ test("says how a plan with steps is paid before it is armed", async ({ page }) =
   await page.getByRole("button", { name: "Arm", exact: true }).click();
   await expect(page.getByText("you pay each step to its own one-time address")).toBeVisible();
   await page.getByRole("button", { name: "Back" }).click();
-  await page.getByLabel("Your plan").fill("12 ZEC, stop 400, take profit 1900");
+  await page.getByLabel("Your plan").fill("12 ZEC, sell at -60% or at +90%");
   await page.getByRole("button", { name: "Arm", exact: true }).click();
   await expect(page.getByText("you pay 12 ZEC to a one-time address")).toBeVisible();
 });
@@ -316,7 +316,7 @@ test("a reload while the wallet is asking does not ask twice", async ({ page }) 
 test("the server never hears the level", async ({ page }) => {
   const sent: string[] = [];
   page.on("request", (request) => sent.push(`${request.url()} ${request.postData() ?? ""}`));
-  await hold(page, "2.37 ZEC, stop 412.5, into USDT");
+  await hold(page, "2.37 ZEC, sell if it drops 61.25%, into USDT");
   // Arming tells it nothing at all: no amount, no address.
   for (const secret of [ADDRESS, HOME, "2.37", "237000000"])
     expect(sent.filter((line) => line.includes(secret))).toEqual([]);
@@ -324,7 +324,7 @@ test("the server never hears the level", async ({ page }) => {
   await page.getByRole("button", { name: "Approve the sale" }).click();
   await expect(page.locator(".deposit code")).toHaveText(/^t1/);
   expect(sent.some((line) => line.includes('"ask":"firm"'))).toBe(true);
-  expect(sent.filter((line) => line.includes("412"))).toEqual([]);
+  expect(sent.filter((line) => line.includes("61.25"))).toEqual([]);
   await page.getByRole("button", { name: "Everyone else" }).click();
   await expect(page.getByText("The plan itself stays in this browser")).toBeVisible();
 });

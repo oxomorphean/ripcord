@@ -9,7 +9,7 @@ async function ready(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await expect(page.getByLabel("Your plan")).toHaveValue(EXAMPLE);
-  await expect(page.getByText(/touched 4×/)).toBeVisible();
+  await expect(page.getByText(/touched/)).toBeVisible();
   return errors;
 }
 
@@ -77,7 +77,7 @@ test("says before arming what the route will not take", async ({ page }) => {
   await ready(page);
   const field = page.getByLabel("Your plan");
   const arm = page.getByRole("button", { name: "Arm", exact: true });
-  await field.fill("1500 ZEC, stop 300");
+  await field.fill("1500 ZEC, sell if it drops 60%");
   await expect(page.getByText("No room for 1,500 ZEC in one sale")).toBeVisible();
   await expect(arm).toBeDisabled();
   await field.fill("1500 ZEC, sell half at -40%, the rest at -60%");

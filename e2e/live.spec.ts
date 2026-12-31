@@ -28,7 +28,7 @@ test("one signature arms a live plan, and stopping sends the ZEC home", async ({
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
   await passkeys(page);
   await noir(page);
-  await openArm(page, "2 ZEC, stop 400, into USDT");
+  await openArm(page, "2 ZEC, sell if it drops 60%, into USDT");
   await page.getByLabel("Dollars go to").fill(ADDRESS);
   await page.getByRole("button", { name: "Use NoirWallet" }).click();
   await expect(page.getByLabel("ZEC comes back to")).toHaveValue(HOME);
@@ -69,7 +69,7 @@ test("one signature arms a live plan, and stopping sends the ZEC home", async ({
 
 test("refuses addresses that would lose the money", async ({ page }) => {
   await passkeys(page);
-  await openArm(page, "2 ZEC, stop 400, into USDT");
+  await openArm(page, "2 ZEC, sell if it drops 60%, into USDT");
   const to = page.getByLabel("Dollars go to");
   const home = page.getByLabel("ZEC comes back to");
   const sign = page.getByRole("button", { name: "Continue" });
@@ -90,7 +90,7 @@ test("nothing is armed when the passkey prompt is refused", async ({ page }) => 
   await page.addInitScript(() => {
     navigator.credentials.create = () => Promise.reject(new DOMException("no", "NotAllowedError"));
   });
-  await openArm(page, "2 ZEC, stop 400, into USDT");
+  await openArm(page, "2 ZEC, sell if it drops 60%, into USDT");
   await page.getByLabel("Dollars go to").fill(ADDRESS);
   await page.getByLabel("ZEC comes back to").fill(HOME);
   await page.getByRole("button", { name: "Continue" }).click();

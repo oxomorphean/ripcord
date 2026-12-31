@@ -83,9 +83,9 @@ async function run(seed: number) {
       check: async () => {},
       cost: async () => 0.5,
       swaps: click,
-      confirm: async () => {
+      confirm: async (tx, { sales }) => {
         lost();
-        return { block: 9 };
+        return { block: 9, amount: BigInt(sales.find((sale) => sale.tx === tx)!.received!) };
       },
       clock: () => now,
       id: () => "one",

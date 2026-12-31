@@ -111,7 +111,10 @@ export function sellNow(record: PlanRecord, price: number, now: number): boolean
   return true;
 }
 
-export type Confirm = (tx: string, record: PlanRecord) => Promise<{ block: number } | null>;
+export type Confirm = (
+  tx: string,
+  record: PlanRecord,
+) => Promise<{ block: number; amount: bigint } | null>;
 
 /** A payout may take a moment to show on the chain, so a plan stays open a little to prove it. */
 export const proven = (sale: Sale, now: number, confirm?: Confirm) =>
@@ -124,8 +127,14 @@ export async function confirmPayouts(record: PlanRecord, now: number, confirm?: 
   for (const sale of record.sales) {
     if (sale.stage !== "landed" || sale.block !== null || !sale.tx || sale.nextAt > now) continue;
     const seen = await confirm(sale.tx, record).catch(() => null);
-    if (seen) sale.block = seen.block;
-    else sale.nextAt = now + 15_000;
+    if (!seen) {
+      sale.nextAt = now + 15_000;
+      continue;
+    }
+    sale.block = seen.block;
+    // What the chain shows beats what NEAR reported, unless one transaction paid several sales.
+    if (record.sales.filter((other) => other.tx === sale.tx).length === 1)
+      sale.received = seen.amount.toString();
   }
 }
 
