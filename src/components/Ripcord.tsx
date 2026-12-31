@@ -54,6 +54,8 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   const [text, setText] = useState("");
   const [typing, setTyping] = useState(true);
   const [market, setMarket] = useState<MarketView | null>(null);
+  /** How many times in a row the server had no answer. */
+  const [misses, setMisses] = useState(0);
   const [year, setYear] = useState<Candle[]>([]);
   const [recent, setRecent] = useState<Candle[]>([]);
   const [route, setRoute] = useState<RouteQuote | { refused: number } | null>(null);
@@ -71,6 +73,8 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   const candles = useMemo(() => merge(year, recent), [year, recent]);
   const lastClose = candles.at(-1)?.[3] ?? null;
   const price = market?.price ?? lastClose;
+  /** The last price known is only good for the picture. One lost answer is nothing yet. */
+  const blind = misses >= 3 || market?.price === null;
 
   /* The page introduces itself by typing its own example: each word that is understood puts its part
      of the picture in place. The first touch hands the field over. */
@@ -126,8 +130,12 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
       if (document.visibilityState !== "visible") return;
       void api
         .market()
-        .then((next) => !gone && setMarket(next))
-        .catch(() => {});
+        .then((next) => {
+          if (gone) return;
+          setMarket(next);
+          setMisses(0);
+        })
+        .catch(() => !gone && setMisses((known) => known + 1));
     };
     poll();
     const timer = setInterval(poll, PRICE_MS);
@@ -484,7 +492,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
           <Mark /> Ripcord
         </button>
         <div className="header-side">
-          {price !== null && (
+          {price !== null && !blind && (
             <span className="ticker">
               ZEC <b>{formatPrice(price)}</b>
             </span>
@@ -658,12 +666,14 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
               </div>
             </dl>
             <div className="go">
-              {(error || ((blocker || refused) && !typing)) && (
+              {(error || ((blocker || refused || blind) && !typing)) && (
                 <p className={error ? "error" : "hint"} role={error ? "alert" : undefined}>
                   {error ??
                     (blocker
                       ? words.problems[blocker]
-                      : words.refusedSize(formatZec(selling), selling < 1))}{" "}
+                      : refused
+                        ? words.refusedSize(formatZec(selling), selling < 1)
+                        : words.errors.no_price)}{" "}
                   {blocker === "no_amount" && hasNoir() && (
                     <button className="link" onClick={() => void askNoir()}>
                       {words.allInNoir}
@@ -684,14 +694,14 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
                 </button>
                 <button
                   className="quiet"
-                  disabled={busy || blockers.length > 0}
+                  disabled={busy || blockers.length > 0 || blind}
                   onClick={() => void practise()}
                 >
                   {words.practise}
                 </button>
                 <button
                   className="solid"
-                  disabled={blockers.length > 0 || refused || !market}
+                  disabled={blockers.length > 0 || refused || !market || blind}
                   onClick={() => {
                     takeOver();
                     setMode({ at: "arm" });

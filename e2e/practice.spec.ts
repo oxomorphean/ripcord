@@ -224,3 +224,27 @@ test("reads Vietnamese and fits a phone", async ({ browser, baseURL }) => {
   await expect(page.getByLabel("Your plan")).toHaveValue(EXAMPLE);
   await context.close();
 });
+
+for (const [name, answer] of [
+  ["the server does not answer", null],
+  ["no price can be trusted", { at: 0, price: null, sources: [], live: false, sealed: false }],
+] as const)
+  test(`says so instead of passing an old price off as today's when ${name}`, async ({ page }) => {
+    let down = true;
+    await page.route("**/api/market", (route) => {
+      if (!down) return route.continue();
+      return answer ? route.fulfill({ json: answer }) : route.abort();
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await expect(page.getByLabel("Your plan")).toHaveValue(EXAMPLE);
+    await expect(page.getByText("No trusted price right now")).toBeVisible({ timeout: 25_000 });
+    await expect(page.locator(".ticker")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Arm", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Arm in practice" })).toBeDisabled();
+    down = false;
+    await expect(page.getByRole("button", { name: "Arm", exact: true })).toBeEnabled({
+      timeout: 10_000,
+    });
+    await expect(page.getByText("No trusted price right now")).toHaveCount(0);
+  });
