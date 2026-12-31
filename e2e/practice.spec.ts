@@ -103,6 +103,12 @@ test("other people see neither the words nor the level", async ({ page }) => {
   await page.getByRole("button", { name: "Everyone else" }).click();
   // The same picture whatever the plan says: a scale that moved would give the level away.
   expect(await line.getAttribute("d")).toBe(drawn);
+  await expect(page.getByText("40 ZEC leaves the shielded pool for a one-time")).toBeVisible();
+  // Steps are sold one by one, and the chains show each of them.
+  await page.getByRole("button", { name: "You", exact: true }).click();
+  await page.getByLabel("Your plan").fill("12 ZEC, sell half at -10%, 25% at -20%");
+  await page.getByRole("button", { name: "Everyone else" }).click();
+  await expect(page.getByText("9 ZEC leaves the shielded pool in 2 payments")).toBeVisible();
 });
 
 test("other people cannot tell that a plan is armed", async ({ page }) => {

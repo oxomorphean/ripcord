@@ -1,5 +1,6 @@
 import type { Problem } from "./plan";
 import type { Day } from "./series";
+import type { Traces } from "./view";
 
 export type Locale = "en" | "vi";
 
@@ -59,10 +60,21 @@ const en = {
     duplicate_level: "Two exits at the same price",
   } as Record<Problem, string>,
   outsideBefore: "Nothing yet. Once you sell, the chains show this:",
+  outsideFunded: "Your ZEC payment shows when you make it, the rest once it sells:",
   outsideTitle: "What the chains show",
-  outsideRows: (zec: string, dollars: string, sealed: boolean) => [
-    ["Zcash", `${zec} ZEC leaves the shielded pool for a one-time address.`],
-    ["BNB Chain", `Some time later, an address receives ${dollars}.`],
+  outsideRows: ({ payments, payouts }: Traces, zec: string, dollars: string, sealed: boolean) => [
+    [
+      "Zcash",
+      payments > 1
+        ? `${zec} ZEC leaves the shielded pool in ${payments} payments, each to its own one-time address.`
+        : `${zec} ZEC leaves the shielded pool for a one-time address.`,
+    ],
+    [
+      "BNB Chain",
+      payouts > 1
+        ? `Some time after each, an address receives dollars, ${dollars} in all.`
+        : `Some time later, an address receives ${dollars}.`,
+    ],
     [
       "Nowhere",
       sealed
@@ -263,10 +275,21 @@ const vi: Words = {
     duplicate_level: "Hai mức trùng nhau",
   },
   outsideBefore: "Chưa thấy gì. Khi bạn bán, trên chuỗi sẽ hiện:",
+  outsideFunded: "Khoản ZEC hiện ra khi bạn nạp, phần còn lại khi bán:",
   outsideTitle: "Trên chuỗi thấy gì",
-  outsideRows: (zec, dollars, sealed) => [
-    ["Zcash", `${zec} ZEC rời ví ẩn danh, tới một địa chỉ dùng một lần.`],
-    ["BNB Chain", `Một lúc sau, một địa chỉ nhận ${dollars}.`],
+  outsideRows: ({ payments, payouts }, zec, dollars, sealed) => [
+    [
+      "Zcash",
+      payments > 1
+        ? `${zec} ZEC rời ví ẩn danh trong ${payments} lần trả, mỗi lần tới một địa chỉ riêng.`
+        : `${zec} ZEC rời ví ẩn danh, tới một địa chỉ dùng một lần.`,
+    ],
+    [
+      "BNB Chain",
+      payouts > 1
+        ? `Một lúc sau mỗi lần, một địa chỉ nhận đô la, tổng cộng ${dollars}.`
+        : `Một lúc sau, một địa chỉ nhận ${dollars}.`,
+    ],
     [
       "Không ở đâu",
       sealed

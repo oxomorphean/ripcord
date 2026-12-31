@@ -11,7 +11,15 @@ import { Refusal } from "@/lib/refusal";
 import { asDistances, rehearse } from "@/lib/rehearse";
 import { means, readSentence, rewrite, writeSentence } from "@/lib/sentence";
 import { DAYS, merge, toCandles, type Day, type Series } from "@/lib/series";
-import { PRICE_MS, pace, worth, type MarketView, type PlanView } from "@/lib/view";
+import {
+  PRICE_MS,
+  pace,
+  traces,
+  worth,
+  type MarketView,
+  type PlanView,
+  type Traces,
+} from "@/lib/view";
 import { formatMoney, formatPrice, formatZec, WORDS, type Locale, type Words } from "@/lib/words";
 import { Arm } from "./Arm";
 import { PlanChart, type ChartLevel, type Trace } from "./PlanChart";
@@ -397,6 +405,9 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
     : means(said, view.plan, view.reference)
       ? said
       : writeSentence(view.plan, locale);
+  // Only a partner key gets sales onto NEAR's private ledger. A server plan cannot exist without one.
+  const sealed = Boolean(market?.sealed || (market?.live && !view?.wallet));
+  const kept = view ? !view.deposit && view.life !== "signing" && !keeper?.link : !market?.live;
   const hidden = outside && mode.at !== "rehearsal";
 
   return (
@@ -508,19 +519,11 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
         ) : hidden ? (
           <Outside
             words={words}
-            sold={view?.sales.some((sale) => sale.stage !== "ask") ?? false}
-            sealed={
-              view
-                ? !view.wallet || Boolean(market?.sealed)
-                : Boolean(market?.live || market?.sealed)
-            }
-            kept={view ? !view.deposit && view.life !== "signing" && !keeper?.link : !market?.live}
-            zec={shown.amount ? formatZec(shown.amount) : "…"}
-            dollars={
-              levels[0]?.dollars
-                ? `${formatMoney(levels.filter((l) => l.side === levels[0].side).reduce((sum, l) => sum + (l.dollars ?? 0), 0))} ${shown.into}`
-                : shown.into
-            }
+            sold={!view?.practice && (view?.sales.some((x) => x.stage !== "ask") ?? false)}
+            sealed={sealed}
+            kept={kept}
+            into={shown.into}
+            seen={traces(shown, view, levels, cost, kept)}
           />
         ) : running ? (
           <Running
@@ -672,25 +675,27 @@ function Redacted({ length }: { length: number }) {
 
 function Outside({
   words,
-  zec,
-  dollars,
+  seen,
+  into,
   sealed,
   kept,
   sold,
 }: {
   words: Words;
-  zec: string;
-  dollars: string;
+  seen: Traces;
+  into: string;
   sealed: boolean;
   /** The plan is only in this browser, so not even the server can read it. */
   kept: boolean;
   sold: boolean;
 }) {
+  const zec = seen.zec ? formatZec(seen.zec) : "…";
+  const dollars = seen.dollars === null ? into : `${formatMoney(seen.dollars)} ${into}`;
   return (
     <div className="outside">
-      <h2>{sold ? words.outsideTitle : words.outsideBefore}</h2>
+      <h2>{sold ? words.outsideTitle : kept ? words.outsideBefore : words.outsideFunded}</h2>
       <dl>
-        {words.outsideRows(zec, dollars, sealed).map(([where, what], i) => (
+        {words.outsideRows(seen, zec, dollars, sealed).map(([where, what], i) => (
           <div key={where} data-nowhere={i === 2 || undefined}>
             <dt>{where}</dt>
             <dd>{what}</dd>

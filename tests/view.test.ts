@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readSentence } from "@/lib/sentence";
 import { newRecord, viewOf, watch } from "@/lib/sale";
-import { PRICE_MS, pace } from "@/lib/view";
+import { PRICE_MS, pace, traces } from "@/lib/view";
 
 const armed = (text: string) =>
   newRecord("one", readSentence(text, 1000).plan, 1000, "wallet", 1_000_000);
@@ -26,5 +26,52 @@ describe("how often a page looks at the price", () => {
     expect(pace(viewOf(record))).toBe(2_500);
     record.sales[0].stage = "landed";
     expect(pace(viewOf(record))).toBe(PRICE_MS);
+  });
+});
+
+describe("what the chains show", () => {
+  const levels = [
+    { index: 0, dollars: 5_400 },
+    { index: 1, dollars: 4_800 },
+  ];
+  const steps = "12 ZEC, sell half at -10%, the rest at -20%";
+
+  it("is one payment for every step, and nothing for a target on the other side", () => {
+    const { plan } = readSentence(steps, 1000);
+    expect(traces(plan, null, levels, 0.5, true)).toEqual({
+      zec: 12,
+      dollars: 10_200,
+      payments: 2,
+      payouts: 2,
+    });
+    const both = readSentence("12 ZEC, stop 880, take profit 1300", 1000).plan;
+    expect(traces(both, null, levels, 0.5, true)).toMatchObject({ zec: 12, payments: 1 });
+  });
+  it("counts only what was really paid", () => {
+    const record = armed(steps);
+    const seen = () => traces(record.plan, viewOf(record), levels, 0.5, true);
+    watch(record, 860, 1_010_000);
+    watch(record, 860, 1_031_000);
+    // Asked, not paid: still only what it would show.
+    expect(seen()).toMatchObject({ zec: 12, payments: 2 });
+    const [sale] = record.sales;
+    sale.stage = "landed";
+    sale.received = "5123000000000000000000";
+    expect(seen()).toEqual({ zec: 6, dollars: 5_123, payments: 1, payouts: 1 });
+  });
+  it("shows one payment up front when the ZEC is handed over at the start", () => {
+    const { plan } = readSentence(steps, 1000);
+    expect(traces(plan, null, levels, 0.5, false)).toMatchObject({
+      zec: 12,
+      payments: 1,
+      payouts: 2,
+    });
+  });
+  it("says nothing it does not know", () => {
+    const { plan } = readSentence("sell if it drops 10%", 1000);
+    expect(traces(plan, null, [{ index: 0, dollars: null }], 0.5, true)).toMatchObject({
+      zec: 0,
+      dollars: null,
+    });
   });
 });

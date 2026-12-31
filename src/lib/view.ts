@@ -72,6 +72,50 @@ export interface MarketView {
   sealed: boolean;
 }
 
+/** What anybody can read off the two chains. */
+export interface Traces {
+  zec: number;
+  dollars: number | null;
+  /** ZEC payments, and dollar payouts. */
+  payments: number;
+  payouts: number;
+}
+
+/** What the chains show of a plan so far, or before its first sale what they would show. */
+export function traces(
+  plan: Plan,
+  view: PlanView | null,
+  levels: readonly { index: number; dollars: number | null }[],
+  cost: number,
+  /** The ZEC stays in the wallet until each sale. Otherwise one payment funds all of them. */
+  kept: boolean,
+): Traces {
+  const paid = view?.practice
+    ? []
+    : (view?.sales.filter((sale) => sale.stage !== "ask" && !sale.unseen) ?? []);
+  const side = plan.exits[0]?.side;
+  const exits = plan.exits.map((exit, index) => ({ ...exit, index }));
+  const planned = exits.filter((exit) => exit.side === side);
+  const share = Math.min(
+    100,
+    planned.reduce((sum, exit) => sum + exit.share, 0),
+  );
+  const parts = paid.length || planned.length;
+  const worths = paid.length
+    ? paid.map((sale) => worth(sale, cost))
+    : planned.map(({ index }) => levels.find((level) => level.index === index)?.dollars ?? null);
+  const known = worths.filter((money) => money !== null);
+  const sold = paid.length
+    ? paid.reduce((sum, sale) => sum + Number(sale.zec), 0)
+    : ((plan.amount ?? 0) * share) / 100;
+  return {
+    zec: Number((kept ? sold : (plan.amount ?? 0)).toFixed(8)),
+    dollars: known.length ? known.reduce((sum, money) => sum + money, 0) : null,
+    payments: kept ? parts : 1,
+    payouts: parts,
+  };
+}
+
 /** How often any open page asks for the price, with a plan or without one. */
 export const PRICE_MS = 5_000;
 
