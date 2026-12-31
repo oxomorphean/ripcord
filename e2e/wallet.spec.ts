@@ -90,6 +90,25 @@ test("a payment can still be announced once its address has gone stale", async (
   await expect(page.locator(".state")).not.toContainText("until");
 });
 
+for (const [name, reply] of [
+  ["answers without an id", "Promise.resolve({ ok: true })"],
+  ["breaks after it was asked", "Promise.reject(new Error('Port closed'))"],
+])
+  test(`never says that nothing was sent when the wallet ${name}`, async ({ page }) => {
+    await noir(page);
+    await page.addInitScript(`{
+      const { zcash } = window.noirwallet;
+      const known = zcash.request;
+      zcash.request = (args) => (args.method === "zcash_sendTransaction" ? ${reply} : known(args));
+    }`);
+    await hold(page);
+    await page.getByRole("button", { name: "Sell now" }).click();
+    await expect(
+      page.getByText(/Looking for your payment|Look there before you pay again/),
+    ).toBeVisible();
+    await expect(page.getByText("NoirWallet sent nothing.")).toHaveCount(0);
+  });
+
 test("two windows with one plan open the wallet once", async ({ page, context }) => {
   // Two tabs of one window are never both visible. Two windows side by side are.
   await context.addInitScript(() => {

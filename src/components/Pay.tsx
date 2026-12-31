@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { zcashUri } from "@/lib/address";
-import { hasNoir, noirPay } from "@/lib/noir";
+import { Declined, hasNoir, noirPay } from "@/lib/noir";
 import { Refusal } from "@/lib/refusal";
 import type { PlanView, SaleView } from "@/lib/view";
 import { formatMoney, formatZec, type Words } from "@/lib/words";
@@ -90,9 +90,10 @@ export function Deposit({ view, words }: { view: PlanView; words: Words }) {
               setPaying(true);
               setError(null);
               // Stays off once paid: a second click would send the ZEC twice.
-              noirPay(address, zec).catch(() => {
+              noirPay(address, zec).catch((problem) => {
                 setPaying(false);
-                setError(words.errors.wallet_cancelled);
+                const nothing = problem instanceof Declined;
+                setError(nothing ? words.errors.wallet_cancelled : words.checkWallet);
               });
             }}
           >
@@ -143,10 +144,12 @@ export function Approve({
         setNow(Date.now());
         if (!withNoir || !offer) return;
         await pay.walletOpen(true, byItself);
-        let tx: string;
+        let tx: string | null;
         try {
           tx = await noirPay(offer.address, sale.zec);
-        } catch {
+        } catch (problem) {
+          // It may have sent the ZEC and failed after that. Only the owner can look.
+          if (!(problem instanceof Declined)) return setUnsure(true);
           await pay.walletOpen(false);
           throw new Refusal("wallet_cancelled");
         }

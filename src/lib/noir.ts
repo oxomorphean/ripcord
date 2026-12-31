@@ -33,15 +33,49 @@ export async function noirAddress(): Promise<string> {
   return accounts.transparent;
 }
 
-/** Opens NoirWallet's own approval window. The wallet builds the shielded proof and sends it. */
-export async function noirPay(to: string, amount: string): Promise<string> {
+/** The owner said no, so nothing was sent. Any other failure leaves that open. */
+export class Declined extends Error {}
+
+const NO = /reject|den(y|ied)|declin|cancel|insufficient/i;
+
+function saidNo(problem: unknown): boolean {
+  const { code, message } = (problem ?? {}) as { code?: unknown; message?: unknown };
+  return code === 4001 || (typeof message === "string" && NO.test(message));
+}
+
+const isTx = (value: unknown): value is string =>
+  typeof value === "string" && /^[0-9a-f]{64}$/i.test(value);
+
+/** Finds the transaction id in whatever the wallet answers. */
+function txIn(answer: unknown): string | null {
+  if (isTx(answer)) return answer;
+  if (typeof answer !== "object" || answer === null) return null;
+  return Object.values(answer).find(isTx) ?? null;
+}
+
+/**
+ * Opens NoirWallet's own approval window. The wallet builds the shielded proof and sends it. An
+ * answer without a transaction id still means that it was sent: calling it a failure would make the
+ * owner pay twice.
+ */
+export async function noirPay(to: string, amount: string): Promise<string | null> {
   const noir = provider();
-  if (!noir) throw new Error("no_wallet");
-  await noir.request({ method: "zcash_requestAccounts" });
-  const tx = await noir.request<string>({
-    method: "zcash_sendTransaction",
-    params: [{ to, amount, fundingSource: "shielded" }],
-  });
-  if (typeof tx !== "string" || !tx) throw new Error("no_transaction");
-  return tx;
+  if (!noir) throw new Declined("no_wallet");
+  try {
+    await noir.request({ method: "zcash_requestAccounts" });
+  } catch {
+    // Not connected, so it was never asked to pay.
+    throw new Declined("not_connected");
+  }
+  try {
+    return txIn(
+      await noir.request({
+        method: "zcash_sendTransaction",
+        params: [{ to, amount, fundingSource: "shielded" }],
+      }),
+    );
+  } catch (problem) {
+    if (saidNo(problem)) throw new Declined("said_no");
+    throw problem;
+  }
 }
