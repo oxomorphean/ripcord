@@ -102,6 +102,18 @@ describe("firing", () => {
       ]).fired,
     ).toEqual(["0@420s:850"]);
   });
+  it("remembers when nobody watched", () => {
+    const armed = arm(stop, 1000, 0);
+    const near = step(stop, armed, 990, 119_000).state;
+    expect(near.unwatched).toBeUndefined();
+    const { state } = step(stop, near, 980, 7_319_000);
+    expect(state.unwatched).toEqual({ from: 119_000, to: 7_319_000 });
+    // It stays for the owner to read, and is not about the time after everything was sold.
+    const low = step(stop, state, 840, 7_324_000).state;
+    const sold = step(stop, low, 840, 7_345_000).state;
+    expect(sold.fired[0]).not.toBeNull();
+    expect(step(stop, sold, 700, 9_999_000).state.unwatched).toEqual(state.unwatched);
+  });
   it("fires once only", () => {
     const { fired } = run(stop, [
       [10, 800],

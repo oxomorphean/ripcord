@@ -124,6 +124,9 @@ export function Running({
             {words.keepOpen} <Ringable words={words} /> <Awake words={words} {...awake} />
           </p>
         )}
+        {view.unwatched && !view.practice && !over && (
+          <p className="hint">{words.unwatched(view.unwatched.from, view.unwatched.to)}</p>
+        )}
         {late && <p className="hint">{words.late}</p>}
         {view.practice && view.sales.length > 0 && !market?.live && (
           <p className="hint">{words.practiceSale}</p>

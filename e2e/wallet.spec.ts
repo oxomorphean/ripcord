@@ -327,6 +327,16 @@ test("a reload while the wallet is asking does not ask twice", async ({ page }) 
   await expect(page.getByRole("button", { name: "Sell with NoirWallet" })).toBeEnabled();
 });
 
+test("says when nobody was watching", async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 11, 30, 23, 10) });
+  await hold(page);
+  await expect(page.getByText("Nobody watched")).toHaveCount(0);
+  await page.clock.fastForward(8 * 3_600_000);
+  await expect(page.getByText(/Nobody watched on 30 Dec, 23:1\d – 31 Dec, 07:1\d/)).toBeVisible({
+    timeout: 15_000,
+  });
+});
+
 test("the screen stays on until the last step of a plan is sold", async ({ page }) => {
   await page.clock.install();
   await page.addInitScript(() => {

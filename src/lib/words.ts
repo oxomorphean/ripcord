@@ -4,6 +4,20 @@ import type { Traces } from "./view";
 
 export type Locale = "en" | "vi";
 
+const dayOf = (at: number, locale: Locale) =>
+  new Date(at).toLocaleDateString(
+    "en-GB",
+    locale === "en" ? { day: "numeric", month: "short" } : { day: "numeric", month: "numeric" },
+  );
+/** From when to when, with the day named twice only if the night lies between. */
+function span(from: number, to: number, locale: Locale): string {
+  const [start, end] = [from, to].map((at) =>
+    new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
+  );
+  const [first, last] = [dayOf(from, locale), dayOf(to, locale)];
+  return `${first}, ${start} – ${first === last ? "" : `${last}, `}${end}`;
+}
+
 /** Interface text, kept to desk terms. */
 const en = {
   example: "Keep 12 ZEC, sell if it drops 15%, into USDT",
@@ -155,6 +169,8 @@ const en = {
     "A stop does not guarantee its price: Zcash needs several minutes to confirm, and the price moves meanwhile.",
   until: (at: number) =>
     `until ${new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`,
+  unwatched: (from: number, to: number) =>
+    `Nobody watched on ${span(from, to, "en")}: the watcher slept or had no price.`,
   keepOpen: "This page is the watcher. Keep it open and this device awake.",
   touchToRing: "Click anywhere once, so it may ring.",
   keepAwake: "Keep the screen on",
@@ -394,6 +410,8 @@ const vi: Words = {
   walletRisk:
     "Lệnh cắt lỗ không bảo đảm đúng giá: Zcash cần vài phút để xác nhận, trong lúc đó giá vẫn chạy.",
   until: (at) => `đến ${new Date(at).getDate()}/${new Date(at).getMonth() + 1}`,
+  unwatched: (from, to) =>
+    `Không ai canh lúc ${span(from, to, "vi")}: máy canh đã ngủ hoặc không có giá.`,
   keepOpen: "Chính trang này canh giá. Hãy để trang mở và máy đừng ngủ.",
   touchToRing: "Bấm một lần vào trang để trang được phép kêu.",
   keepAwake: "Giữ màn hình sáng",

@@ -85,6 +85,8 @@ export interface WatchState {
   fired: ({ at: number; price: number; level: number } | null)[];
   lastPrice: number;
   lastAt: number;
+  /** The last stretch with no price at all, when a level could have broken unseen. */
+  unwatched?: { from: number; to: number };
 }
 
 export interface WatchRules {
@@ -135,6 +137,7 @@ export function step(
     lastPrice: price,
     lastAt: at,
   };
+  if (gap && !finished(plan, state)) next.unwatched = { from: state.lastAt, to: at };
   const fired: Fired[] = [];
   plan.exits.forEach((exit, index) => {
     if (next.fired[index]) return;

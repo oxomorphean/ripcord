@@ -96,7 +96,8 @@ yours tells them who, so use a new one.
 - **Size matters.** On 31 December 2026 the route quoted about 8 minutes for 300 ZEC, about 38 minutes
   for 500 ZEC, and had no room for 1,000 ZEC in one sale. The page shows the time and refuses to arm
   what the route will not take, so large plans have to sell in steps.
-- For wallet plans the page is the watcher, so it has to stay open on a device that is awake.
+- For wallet plans the page is the watcher, so it has to stay open on a device that is awake. If the
+  device slept, the page says from when to when nobody watched.
 - NEAR pays ZEC to transparent addresses only, so ZEC that comes back needs shielding again.
 - The signature protects what passes through the server, not the page itself. A server that sends you
   another page can drop the check. If you do not want to trust one, run your own copy.

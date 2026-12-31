@@ -68,6 +68,8 @@ export interface PlanView {
   drill: boolean;
   /** Since when the price has been past a level that has not fired yet. */
   crossedAt: number | null;
+  /** The last stretch in which nobody watched: the device slept, or there was no price. */
+  unwatched: { from: number; to: number } | null;
 }
 /** Whether a wallet plan still needs its page: a level to watch, or a question to ask. */
 export const needsPage = (view: PlanView) =>

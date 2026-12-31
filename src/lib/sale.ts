@@ -217,6 +217,7 @@ export function viewOf(record: PlanRecord): PlanView {
       null,
     stray: record.stray ?? null,
     drill: Boolean(record.drill),
+    unwatched: state.unwatched ?? null,
     crossedAt: state.crossedSince.reduce<number | null>(
       (first, at, i) =>
         at === null || state.fired[i] ? first : first === null ? at : Math.min(first, at),
