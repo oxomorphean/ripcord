@@ -93,7 +93,7 @@ const DOLLARS_OF = new RegExp(
 );
 /** "if BTC drops 10%" and "every 5% down" ask for things this page cannot do. */
 const BEYOND = new RegExp(
-  String.raw`(?<!\b(?:on|to|into|via|tren|sang|qua) )\b(?:btc|bitcoin|eth|ethereum|bnb|sol|solana|xmr|monero)(?:['’]s)?\s+(?:price\s+|gia\s+)?` +
+  String.raw`(?<!\b(?:on|to|into|via|tren|sang|qua) )\b(?:btc|bitcoin|eth|ethereum|bnb|sol|solana|xmr|monero|market ?cap|volume|dominance|von hoa|khoi luong)(?:['’]s)?\s+(?:price\s+|gia\s+)?` +
     String.raw`(?:is\s+|goes?\s+)?(?:drops?|falls?|dips?|loses|crash(?:es)?|tanks?|plunges?|plummets?|slides?|sinks?|slips?|tumbles?|declines?|jumps?|soars?|surges?|spikes?|rallies|moves?|rises?|climbs?|gains?|doubles|triples|hits?|reach(?:es)?|breaks?|down|up|below|under|above|over|at|giam|rot|roi|tut|tang|len|xuong|cham|duoi|tren|ve)\b` +
     String.raw`(?:(?![,.;](?:\s|$)|\b(?:but|and|or|nhung|va|hoac)\b).)*` +
     String.raw`|\b(?:every|each) time (?:it|zec|the price)\b[^,.;]*|\bmoi (?:lan|khi) (?:no |zec |gia )?(?:giam|tang|rot|roi|len|xuong)\b[^,.;]*` +
@@ -115,6 +115,12 @@ const LOSS = new RegExp(
 );
 const TARGETS =
   /\b(?:tp|take[- ]?profits?|targets?|chot loi|chot)\s*(?:at|o|:)?\s*\$?\d+(?:[.,]\d+)?%?(?:\s*\/\s*\$?\d+(?:[.,]\d+)?%?)+/g;
+/** "15% below my entry" depends on a price that is nowhere in the sentence. */
+const FROM_COST = new RegExp(
+  String.raw`${NUMBER}\s*%\s*(?:below|under|above|over|from|off|of|down from|up from|so voi|duoi|tren|tu)\s+(?:my\s+|the\s+)?` +
+    String.raw`(?:entry|cost|average|avg|buy(?:ing)?|purchase|gia (?:mua|von|vao))\b`,
+  "g",
+);
 /** "12 ZEC at 1100, stop 900": without a word for selling, the first figure is what they cost. */
 const HELD_AT = new RegExp(
   String.raw`^(?:(?!\b(?:sell|swap|exit|ban|chot|cat|thoat)\b).)*?\b(?:zec|zcash)\s+(?:at|@|o|gia)\s+(\$?\s*${NUMBER}(?:\s*${MONEY})?(?:\s+each)?)` +
@@ -360,13 +366,40 @@ function clauses(source: Text): Word[] {
   return out;
 }
 
-/** `price` settles which side a bare "at 800" sits on. Without it, "at" reads as a stop. */
+/**
+ * `price` settles which side a bare "at 800" sits on. Without it, "at" reads as a stop. Phones slip in
+ * second spaces and pages paste other kinds of them, so the words are read with single plain ones,
+ * and with a plain minus.
+ */
 export function readSentence(
   typed: string,
   price: number | null = null,
   now = Date.now(),
 ): Reading {
-  const input = typed.normalize("NFC");
+  const input = typed.normalize("NFC").replace(/(?<=^|\s)[\u2212\u2013\u2014](?=\d)/g, "-");
+  const places: number[] = [];
+  let plain = "";
+  for (let i = 0; i < input.length; i += 1) {
+    const blank = /\s/.test(input[i]);
+    if (blank && (!plain || plain.endsWith(" "))) continue;
+    // "1 250" is one number.
+    const [before, after] = [plain, input.slice(i + 1, i + 12)];
+    if (blank && /(?<![\w.,/$%-])\d{1,2}$/.test(before) && /^\s*\d{3}(?!\d)/.test(after)) continue;
+    plain += blank ? " " : input[i];
+    places.push(i);
+  }
+  const { plan, spans } = readPlain(plain, price, now);
+  return {
+    plan,
+    spans: spans.map((span) => ({
+      ...span,
+      start: places[span.start],
+      end: places[span.end - 1] + 1,
+    })),
+  };
+}
+
+function readPlain(input: string, price: number | null, now: number): Reading {
   const source = new Text(input);
   const text = source.folded;
   const spans: Span[] = [];
@@ -457,7 +490,7 @@ export function readSentence(
     starts.push(end);
   }
   const bought = [...text.matchAll(BOUGHT)];
-  const others = [DOLLARS_OF, NOT_SELL, BEYOND, FEES, KEEP_REST, LIMIT, LOSS];
+  const others = [DOLLARS_OF, NOT_SELL, BEYOND, FEES, KEEP_REST, LIMIT, LOSS, FROM_COST];
   for (const match of [...bought, ...others.flatMap((x) => [...text.matchAll(x)])]) {
     const said = input.slice(match.index, match.index + 4).toLowerCase();
     // "đừng" (do not) and "dùng" (use) are the same word without their accents.
@@ -924,7 +957,7 @@ export function rewrite(typed: string, span: Span, value: number): string {
       (span.tail ?? "") +
       input.slice(span.end)
     );
-  const digits = /\d+(?:[.,]\d+)*/.exec(old);
+  const digits = /\d+(?:[.,]\d+|\s+\d{3}(?!\d))*/.exec(old);
   if (!digits) return input;
   const isPercent = /%|percent|phần trăm|phan tram/i.test(old);
   const next = trim(value, span.kind === "amount" ? 4 : isPercent ? 1 : value >= 100 ? 0 : 2);

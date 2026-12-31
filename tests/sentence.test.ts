@@ -109,6 +109,17 @@ describe("reading a sentence", () => {
     ["10 ZEC, sell if lower than 900", 10, ["-900$@100"]],
     ["10 ZEC, sell if higher than 1300", 10, ["+1300$@100"]],
     ["10 ZEC, sell if ZEC/USDT < 900", 10, ["-900$@100"]],
+    // Phones write a longer dash for a minus.
+    ["10 ZEC, sell half at \u221210%, the rest at \u201320%", 10, ["-10%@50", "-20%@50"]],
+    ["1 250 ZEC, stop 900", 1250, ["-900$@100"]],
+    ["12 000 ZEC, stop 1 000", 12000, ["-1000$@100"]],
+    ["10 ZEC, tp1 1200, tp2 1300, sl1 900", 10, ["+1200$@50", "+1300$@50", "-900$@100"]],
+    // Only its owner knows what the ZEC cost, and this page watches nothing but the price.
+    ["10 ZEC, stop loss 15% below entry", 10, []],
+    ["10 ZEC, stop at 15% below my buy price", 10, []],
+    ["10 ZEC, giảm 15% so với giá mua thì bán", 10, []],
+    ["10 ZEC, sell if market cap drops 10%", 10, []],
+    ["10 ZEC, stop at 15% below market", 10, ["-15%@100"]],
     // Ten percent of the value lost is not a price at ten percent of it.
     ["10 ZEC, sell if it loses 10% of its value", 10, ["-10%@100"]],
     ["10 ZEC, mất 10% giá trị thì bán", 10, ["-10%@100"]],
@@ -570,6 +581,53 @@ describe("sentences that could cost money when misread", () => {
       const { plan, spans } = readSentence(text, 1000);
       expect(planSchema.safeParse(plan).success, text).toBe(true);
       for (const span of spans) expect(span.end <= text.length && span.start < span.end).toBe(true);
+    }
+  });
+});
+
+describe("the same words in another shape", () => {
+  const SAID = [
+    "Giữ 12 ZEC, tăng gấp đôi thì bán một nửa, phần còn lại bám đỉnh 15%",
+    "12 ZEC, giữ lại 2 ZEC, bán phần còn lại nếu giảm 10%",
+    "12 ZEC, sell half if it falls 10% from its high, into USDC, for 2 weeks",
+    "Canh 12 ZEC đến hết tháng 1, giảm 12% thì bán",
+    "12 ZEC, take profit 1/3 at 1200, the rest if price is less than 900",
+    "12 ZEC, chốt lời 20%/30%/40%",
+    "1 250 ZEC, stop 1 000, target 1 300",
+    "I hold 12 ZEC bought at 700, don't sell below 800, stop at 900, limit 890",
+  ];
+  const now = new Date(2027, 0, 1, 12).getTime();
+  it.each(SAID)("means the same: %s", (said) => {
+    const { plan, spans } = readSentence(said, PRICE, now);
+    expect(plan.exits.length).toBeGreaterThan(0);
+    for (const other of [
+      said.replaceAll(" ", "  "),
+      said.replaceAll(" ", "\u00a0"),
+      `  ${said} `,
+      said.toUpperCase(),
+      said.normalize("NFD"),
+      `${said}.`,
+    ])
+      expect(readSentence(other, PRICE, now).plan, other).toEqual(plan);
+    // The colours still sit on the same words.
+    const wide = said.replaceAll(" ", "  ");
+    const cut = (text: string, { start, end }: { start: number; end: number }) =>
+      text.slice(start, end).replaceAll("  ", " ");
+    expect(readSentence(wide, PRICE, now).spans.map((span) => cut(wide, span))).toEqual(
+      spans.map((span) => cut(said, span)),
+    );
+  });
+  it("changes one level and nothing else when the line is dragged", () => {
+    for (const said of SAID) {
+      const { plan, spans } = readSentence(said, PRICE, now);
+      for (const span of spans.filter(({ kind }) => kind === "level")) {
+        const { side, level } = plan.exits[span.exit!];
+        const value = level.unit === "percent" ? 37 : side === "fall" ? 777 : 1555;
+        const exits = structuredClone(plan.exits);
+        exits[span.exit!].level.value = value;
+        const next = rewrite(said, span, value);
+        expect(readSentence(next, PRICE, now).plan, next).toEqual({ ...plan, exits });
+      }
     }
   });
 });
