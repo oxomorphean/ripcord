@@ -90,6 +90,25 @@ const BEYOND = new RegExp(
     String.raw`|\b(?:every|each|moi)\s+${NUMBER}\s*%(?:\s*(?:down|up|drop|giam|tang))?`,
   "g",
 );
+/** "bought at 800" is no stop at 800, and "buy back at 700" is not something this page does. */
+const BOUGHT = new RegExp(
+  String.raw`\b(?:bought|purchased|buy|entry|entered|cost basis|paid|mua|gia von)\b` +
+    String.raw`(?:(?![,.;](?:\s|$)|\b(?:sell|stop|if|when|drops?|falls?|sl|tp|take|target|khi|neu|ban|giam|tang|cat|chot|loi|lai (?!${NUMBER})|lo)\b).)*?` +
+    String.raw`\$?(?<![\w.,/])${NUMBER}(?![\d.,]*\d|\s*(?:zec|zcash|%))\s*${MONEY}?`,
+  "g",
+);
+/** "with 2% slippage", "fee under 1%". */
+const FEES = new RegExp(
+  String.raw`${NUMBER}\s*%\s*(?:max(?:imum)?\s+)?(?:slippage|fees?|truot gia|phi)\b` +
+    String.raw`|\b(?:slippage|fees?|truot gia|phi)\s*(?:(?:of|under|below|at most|max|toi da|duoi)\s+|[:=<]\s*)*${NUMBER}\s*%`,
+  "g",
+);
+/** "sell half and keep the rest" sells half. */
+const KEEP_REST =
+  /\b(?:keep|hold|leave|giu)(?: lai)? (?:the )?(?:rest|remaining|remainder|other half|phan con lai|nua con lai|con lai|nua kia)\b/g;
+/** What may stand between "sell" and how much. */
+const ABOUT =
+  /^\s*(?:only|just|at least|at most|up to|no more than|about|around|chi|khoang|toi da|it nhat)?\s*$/;
 /** Words that can say by how much the price moves. "Stop 100" cannot. */
 const MOVES =
   /^(?:drops?|falls?|fell|dips?|loses?|lose|down|rises?|climbs?|gains?|up|giam|rot|roi|tut|mat|tang|len)$/;
@@ -123,7 +142,7 @@ interface Lexicon {
 
 const FALL: Lexicon = {
   pattern:
-    /\b(?:drops?|falls?|fell|dips?|loses?|lose|down|below|under|crash(?:es)?|stop(?:[- ]?loss)?|floor|sl\d?|trail(?:s|ing)?|giam|rot|roi|xuong|tut|duoi|mat|sap|cat lo|lo|thung|san|con(?=\s+\$?\d))\b/,
+    /\b(?:drops?|falls?|fell|dips?|loses?|lose|down|below|under|crash(?:es)?|stop(?:[- ]?loss)?|floor|sl\d?|trail(?:s|ing)?|giam|rot|roi|xuong|tut|duoi|mat|sap|cat lo|lo|thung|san|con(?=\s+\$?\d))\b|(?<=\b(?:zec|zcash|price|gia)\s*)(?:<=?|≤)(?=\s*\$?\d[\d.,]*(?![\d.,]*\s*%))/,
   accents: {
     giam: ["giảm"],
     rot: ["rớt", "rọt"],
@@ -142,7 +161,7 @@ const FALL: Lexicon = {
 };
 const RISE: Lexicon = {
   pattern:
-    /\b(?:rises?|climbs?|gains?|up|above|over|(?:take[- ]?)?profit(?=\s*(?:at|of|:)?\s*\$?\d)|take[- ]?profit|target|tp\d?|pumps?|tang|len|tren|vuot|chot loi|chot|lai|loi)\b/,
+    /\b(?:rises?|climbs?|gains?|up|above|over|(?:take[- ]?)?profit(?=\s*(?:at|of|:)?\s*\$?\d)|take[- ]?profit|target|tp\d?|pumps?|tang|len|tren|vuot|chot loi|chot|lai|loi)\b|(?<=\b(?:zec|zcash|price|gia)\s*)(?:>=?|≥)(?=\s*\$?\d[\d.,]*(?![\d.,]*\s*%))/,
   accents: {
     tang: ["tăng"],
     len: ["lên"],
@@ -381,7 +400,9 @@ export function readSentence(typed: string, price: number | null = null): Readin
     claim(match.index, end);
     starts.push(end);
   }
-  for (const match of [DOLLARS_OF, NOT_SELL, BEYOND].flatMap((x) => [...text.matchAll(x)])) {
+  const bought = [...text.matchAll(BOUGHT)];
+  const others = [DOLLARS_OF, NOT_SELL, BEYOND, FEES, KEEP_REST];
+  for (const match of [...bought, ...others.flatMap((x) => [...text.matchAll(x)])]) {
     const said = input.slice(match.index, match.index + 4).toLowerCase();
     // "đừng" (do not) and "dùng" (use) are the same word without their accents.
     if (match[0].startsWith("dung") && said !== "đừng" && said !== "dung") continue;
@@ -462,12 +483,22 @@ export function readSentence(typed: string, price: number | null = null): Readin
     const target = starts.some((from) => from < start && start - from <= 12);
     // Half-typed figures are bare too: "drops 1" on its way to "drops 15%" is not a one-dollar stop.
     const likely = price === null || (value > price / 20 && value < price * 20);
-    if (!((priced || ((near || target || marked) && likely)) && value <= 1_000_000)) continue;
-    const percent = figures.at(-1);
-    const between = percent && text.slice(percent.end, start);
-    if (percent?.level.unit === "percent" && /^\s*(?:below|under|duoi)\s*$/.test(between!)) {
-      // "5% below 1000" is one level, not two.
-      const level = cents(value * (1 - percent.level.value / 100));
+    // "5% below 1000" and "drops 10% from 1000" are one level, not two.
+    const percent = figures.at(-1)?.level.unit === "percent" ? figures.at(-1)! : null;
+    const between = percent
+      ? /^\s*(?:(below|under|duoi)|(above|over|tren)|(?:from|off|tu|so voi))\s*$/.exec(
+          text.slice(percent.end, start),
+        )
+      : null;
+    const move = [...falls, ...rises]
+      .filter((w) => percent && w.end <= percent.start && percent.start - w.end <= 14)
+      .sort((a, b) => b.end - a.end)[0];
+    const based = between && (between[1] || between[2] || move);
+    if (!((priced || ((near || target || marked || based) && likely)) && value <= 1_000_000))
+      continue;
+    if (percent && based) {
+      const up = between[2] || (!between[1] && rises.includes(move));
+      const level = cents(value * (1 + ((up ? 1 : -1) * percent.level.value) / 100));
       figures[figures.length - 1] = { ...percent, end, level: { unit: "price", value: level } };
       figures.at(-1)!.as = "";
       continue;
@@ -582,6 +613,15 @@ export function readSentence(typed: string, price: number | null = null): Readin
       }
     }
     if (figure.level.value === 100 && figure.level.unit === "percent") continue;
+    // "bought at 800, take profit 20%": of 800 or of today's price? Better to ask.
+    const moved = [...falls, ...rises].some(
+      (w) =>
+        MOVES.test(w.text) &&
+        /^\s*(?:by|about|khoang|another|them|more than|hon)?\s*$/.test(
+          w.end <= figure.start ? text.slice(w.end, figure.start) : "-",
+        ),
+    );
+    if (bought.length && figure.level.unit === "percent" && !moved) continue;
 
     const tail = figure.level.unit === "percent" ? RESULT.exec(text.slice(figure.end)) : null;
     const tailAt = figure.end + (tail ? tail[0].length - tail[1].length : 0);
@@ -625,7 +665,7 @@ export function readSentence(typed: string, price: number | null = null): Readin
     const verbs = alone
       .slice(1)
       .filter((part) =>
-        sells.some((w) => w.end <= part.start && !text.slice(w.end, part.start).trim()),
+        sells.some((w) => w.end <= part.start && ABOUT.test(text.slice(w.end, part.start))),
       );
     const loose = alone.filter((part) => !verbs.includes(part));
     pieces.push(...amounts.filter(placed), ...verbs);
@@ -635,10 +675,13 @@ export function readSentence(typed: string, price: number | null = null): Readin
     // "4 ZEC at 900 and 6 ZEC at 800" is 10 ZEC. Anything less clear is asked for again.
     else if (!loose.length && oneSide) whole = { ...pieces[0], value: sum };
   }
-  // "sell 3 at 900 and 7 at 800"
+  // "sell 3 at 900 and 7 at 800", "at 900 sell 3".
   if (whole)
     for (const match of text.matchAll(
-      new RegExp(`(?<![\\w.,$/%-])(${NUMBER})(?=\\s+(?:at|if|when|once|o|khi|neu|tai)\\b)`, "g"),
+      new RegExp(
+        `(?<![\\w.,$/%-])(${NUMBER})(?=\\s+(?:at|if|when|once|o|khi|neu|tai)\\b|(\\s*(?:$|[,.;](?:\\s|$)|\\s(?:and|then|va|roi)\\b)))`,
+        "g",
+      ),
     )) {
       const part = {
         value: readAmount(match[1]),
@@ -647,10 +690,12 @@ export function readSentence(typed: string, price: number | null = null): Readin
       };
       const clause = parts[clauseOf(part.start)];
       const lead = clause && text.slice(clause.start, part.start).trim();
-      const said =
-        !lead ||
-        sells.some((w) => w.start >= clause.start && !text.slice(w.end, part.start).trim());
-      if (clause && said && free(part as never) && placed(part) && part.value <= whole.value)
+      const sold = sells.some(
+        (w) => clause && w.start >= clause.start && ABOUT.test(text.slice(w.end, part.start)),
+      );
+      const ends = match[2] !== undefined;
+      const said = sold || (!lead && !ends);
+      if (clause && said && free(part) && (ends || placed(part)) && part.value <= whole.value)
         if (!drafts.some((d) => overlaps(d, part))) pieces.push(part);
     }
   const amount = whole && Math.round(whole.value * 1e8) / 1e8;

@@ -247,6 +247,11 @@ describe("sentences that could cost money when misread", () => {
     ["I have 20 ZEC, keep 5 ZEC, stop 900", 20, [["fall", 900, 75]]],
     ["10 ZEC, stop at 900 but only sell 3 ZEC", 10, [["fall", 900, 30]]],
     ["10ZEC@900", 10, [["fall", 900, 100]]],
+    ["sell 2.5 zec if zec > 1300", 2.5, [["rise", 1300, 100]]],
+    ["2.5 ZEC, sell when price<=$900", 2.5, [["fall", 900, 100]]],
+    ["2.5 ZEC, sell if it drops >10%", 2.5, [["fall", 10, 100]]],
+    ["2.5 ZEC, sell if ZEC >10% down", 2.5, [["fall", 10, 100]]],
+    ["2.5 ZEC -> 900", 2.5, [["fall", 900, 100]]],
     ["10 ZEC, 900 stop", 10, [["fall", 900, 100]]],
     [
       "10 ZEC, giá 900 thì bán một nửa, 800 bán nốt",
@@ -258,6 +263,27 @@ describe("sentences that could cost money when misread", () => {
     ],
     // Ten percent less, and not ninety.
     ["10 ZEC, stop at 90% of the current price", 10, [["fall", 10, 100]]],
+    ["10 ZEC, sell if it drops 10% from 1100", 10, [["fall", 990, 100]]],
+    ["10 ZEC, giá tăng 10% từ 1200 thì bán", 10, [["rise", 1320, 100]]],
+    // What was paid once is no level, and a gain on it is not a gain on today's price.
+    ["I bought 10 ZEC at $800, stop at $750", 10, [["fall", 750, 100]]],
+    ["10 ZEC bought at 800, sell 50% at 900", 10, [["fall", 900, 50]]],
+    ["10 ZEC bought at 800, sell if it drops 10%", 10, [["fall", 10, 100]]],
+    ["10 ZEC bought at 800, sell at 20% profit", 10, []],
+    ["10 ZEC mua giá 800, lời 20% thì bán", 10, []],
+    ["10 ZEC, sell at 900 and buy again at 700", 10, [["fall", 900, 100]]],
+    ["10 ZEC, stop 900 with 2% slippage, max fee 1%", 10, [["fall", 900, 100]]],
+    ["10 ZEC, if it drops 10% sell half and keep the rest", 10, [["fall", 10, 50]]],
+    ["10 ZEC, stop 900, sell only 5", 10, [["fall", 900, 50]]],
+    ["10 ZEC, sell at least 5 if it drops 10%", 10, [["fall", 10, 50]]],
+    [
+      "10 ZEC, nếu xuống 900 bán 3, xuống 800 bán 7",
+      10,
+      [
+        ["fall", 900, 30],
+        ["fall", 800, 70],
+      ],
+    ],
     // Another coin, or a rule that repeats, is not something this page can watch.
     ["10 ZEC, sell if BTC drops 10%", 10, []],
     ["10 ZEC, sell 10% every 5% down", 10, []],
@@ -412,6 +438,8 @@ describe("sentences that could cost money when misread", () => {
           ["fall", low, 50],
           ["fall", lower, 50],
         ],
+        [`${amount} ZEC bought at ${lower}, stop ${low}, max fee 1%`, ["fall", low, 100]],
+        [`${amount} ZEC, if it drops ${part}% sell half and keep the rest`, ["fall", part, 50]],
         [`${amount} ZEC cắt lỗ ${low} chốt lời ${high}`, ["fall", low, 100], ["rise", high, 100]],
         [`bán ${piece} trong ${amount} ZEC khi giảm còn ${low}`, ["fall", low, share]],
         [`${amount} ZEC, đừng bán dưới ${low}, tăng ${part}% thì bán`, ["rise", part, 100]],
