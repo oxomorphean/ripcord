@@ -23,7 +23,8 @@ export interface ChartLevel {
   /** Dollars this exit would bring in, or did, or null without an amount. */
   dollars: number | null;
   /** `manual`: the owner sold here, so no level was crossed and none is drawn. */
-  fired?: { at: number; price: number; name: string; manual: boolean };
+  /** `back`: the ZEC was returned unsold, so no money stands here. */
+  fired?: { at: number; price: number; name: string; manual: boolean; back: boolean };
 }
 
 /** What happened since the plan was armed. */
@@ -175,6 +176,7 @@ export function PlanChart({
 
           <g className="plan-layer">
             {levels.map((level) => {
+              if (level.fired?.back) return null;
               const at = y(level.price);
               const far = level.side === "fall" ? height : -height;
               const from = level.fired?.manual ? when(level.fired.at) : 0;
@@ -223,13 +225,15 @@ export function PlanChart({
                   )}
                   {level.fired && (
                     <>
-                      <line
-                        className="held-line"
-                        x1={soldX}
-                        x2={width}
-                        y1={y(level.fired.price) - at}
-                        y2={y(level.fired.price) - at}
-                      />
+                      {!level.fired.back && (
+                        <line
+                          className="held-line"
+                          x1={soldX}
+                          x2={width}
+                          y1={y(level.fired.price) - at}
+                          y2={y(level.fired.price) - at}
+                        />
+                      )}
                       <circle
                         className="sold-dot"
                         cx={soldX}

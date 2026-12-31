@@ -298,7 +298,9 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
           trailing: exit.trailing,
           distance: (level / (view ? (exit.trailing ? view.peak : view.reference) : at) - 1) * 100,
           dollars: sale
-            ? worth(sale, cost)
+            ? sale.code === "refunded"
+              ? null
+              : worth(sale, cost)
             : held
               ? held * (exit.share / 100) * level * kept
               : null,
@@ -306,11 +308,14 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
             at: sale.firedAt,
             price: sale.price,
             manual: sale.manual,
+            back: sale.code === "refunded",
             name: sale.dollars
               ? words.steps.sold
-              : sale.manual
-                ? words.byHand
-                : words.steps.crossed,
+              : sale.code === "refunded"
+                ? words.errors.refunded
+                : sale.manual
+                  ? words.byHand
+                  : words.steps.crossed,
           },
         };
       })
@@ -533,7 +538,10 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
         ) : hidden ? (
           <Outside
             words={words}
-            sold={!view?.practice && (view?.sales.some((x) => x.stage !== "ask") ?? false)}
+            sold={
+              !view?.practice &&
+              (view?.sales.some((x) => x.stage !== "ask" || x.returned > 0) ?? false)
+            }
             sealed={sealed}
             kept={kept}
             into={shown.into}

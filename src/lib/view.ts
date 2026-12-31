@@ -22,6 +22,8 @@ export interface SaleView {
   unseen: string | null;
   /** Wallet plans: a wallet window was opened for this sale and has not answered. */
   walletOpen: boolean;
+  /** Wallet plans: how many payments for this sale NEAR sent back. */
+  returned: number;
   /** Wallet plans: the one-time address that is good to pay right now. */
   offer: { address: string; dollars: string; least: string; until: number; seconds: number } | null;
 }
@@ -75,6 +77,8 @@ export interface MarketView {
 /** What anybody can read off the two chains. */
 export interface Traces {
   zec: number;
+  /** ZEC that NEAR sent back. */
+  back: number;
   dollars: number | null;
   /** ZEC payments, and dollar payouts. */
   payments: number;
@@ -90,9 +94,11 @@ export function traces(
   /** The ZEC stays in the wallet until each sale. Otherwise one payment funds all of them. */
   kept: boolean,
 ): Traces {
-  const paid = view?.practice
-    ? []
-    : (view?.sales.filter((sale) => sale.stage !== "ask" && !sale.unseen) ?? []);
+  const sales = view && !view.practice ? view.sales : [];
+  const paid = sales.filter((x) => x.stage !== "ask" && !x.unseen && x.code !== "refunded");
+  const returns = sales.reduce((sum, sale) => sum + sale.returned, 0);
+  const back = sales.reduce((sum, sale) => sum + sale.returned * Number(sale.zec), 0);
+  const real = paid.length + returns > 0;
   const side = plan.exits[0]?.side;
   const exits = plan.exits.map((exit, index) => ({ ...exit, index }));
   const planned = exits.filter((exit) => exit.side === side);
@@ -100,18 +106,19 @@ export function traces(
     100,
     planned.reduce((sum, exit) => sum + exit.share, 0),
   );
-  const parts = paid.length || planned.length;
-  const worths = paid.length
+  const parts = real ? paid.length : planned.length;
+  const worths = real
     ? paid.map((sale) => worth(sale, cost))
     : planned.map(({ index }) => levels.find((level) => level.index === index)?.dollars ?? null);
   const known = worths.filter((money) => money !== null);
-  const sold = paid.length
-    ? paid.reduce((sum, sale) => sum + Number(sale.zec), 0)
+  const sold = real
+    ? paid.reduce((sum, sale) => sum + Number(sale.zec), back)
     : ((plan.amount ?? 0) * share) / 100;
   return {
     zec: Number((kept ? sold : (plan.amount ?? 0)).toFixed(8)),
+    back: Number(back.toFixed(8)),
     dollars: known.length ? known.reduce((sum, money) => sum + money, 0) : null,
-    payments: kept ? parts : 1,
+    payments: kept ? parts + returns : 1,
     payouts: parts,
   };
 }

@@ -177,6 +177,7 @@ export function viewOf(record: PlanRecord): PlanView {
           ? sale.paid.address
           : null,
       walletOpen: sale.walletOpen ?? false,
+      returned: sale.returned ?? 0,
       offer:
         sale.stage === "ask" && sale.offers.length
           ? offerView(sale.offers.at(-1)!, plan.into)

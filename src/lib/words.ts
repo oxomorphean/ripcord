@@ -66,18 +66,26 @@ const en = {
   outsideBefore: "Nothing yet. Once you sell, the chains show this:",
   outsideFunded: "Your ZEC payment shows when you make it, the rest once it sells:",
   outsideTitle: "What the chains show",
-  outsideRows: ({ payments, payouts }: Traces, zec: string, dollars: string, sealed: boolean) => [
+  outsideRows: (
+    { payments, payouts, back }: Traces,
+    zec: string,
+    dollars: string,
+    sealed: boolean,
+  ) => [
     [
       "Zcash",
-      payments > 1
+      (payments > 1
         ? `${zec} ZEC leaves the shielded pool in ${payments} payments, each to its own one-time address.`
-        : `${zec} ZEC leaves the shielded pool for a one-time address.`,
+        : `${zec} ZEC leaves the shielded pool for a one-time address.`) +
+        (back ? ` ${formatZec(back)} ZEC came back, to a transparent address.` : ""),
     ],
     [
       "BNB Chain",
       payouts > 1
         ? `Some time after each, an address receives dollars, ${dollars} in all.`
-        : `Some time later, an address receives ${dollars}.`,
+        : payouts
+          ? `Some time later, an address receives ${dollars}.`
+          : "Nothing so far.",
     ],
     [
       "Nowhere",
@@ -290,18 +298,21 @@ const vi: Words = {
   outsideBefore: "Chưa thấy gì. Khi bạn bán, trên chuỗi sẽ hiện:",
   outsideFunded: "Khoản ZEC hiện ra khi bạn nạp, phần còn lại khi bán:",
   outsideTitle: "Trên chuỗi thấy gì",
-  outsideRows: ({ payments, payouts }, zec, dollars, sealed) => [
+  outsideRows: ({ payments, payouts, back }, zec, dollars, sealed) => [
     [
       "Zcash",
-      payments > 1
+      (payments > 1
         ? `${zec} ZEC rời ví ẩn danh trong ${payments} lần trả, mỗi lần tới một địa chỉ riêng.`
-        : `${zec} ZEC rời ví ẩn danh, tới một địa chỉ dùng một lần.`,
+        : `${zec} ZEC rời ví ẩn danh, tới một địa chỉ dùng một lần.`) +
+        (back ? ` ${formatZec(back)} ZEC quay lại, về một địa chỉ công khai.` : ""),
     ],
     [
       "BNB Chain",
       payouts > 1
         ? `Một lúc sau mỗi lần, một địa chỉ nhận đô la, tổng cộng ${dollars}.`
-        : `Một lúc sau, một địa chỉ nhận ${dollars}.`,
+        : payouts
+          ? `Một lúc sau, một địa chỉ nhận ${dollars}.`
+          : "Chưa có gì.",
     ],
     [
       "Không ở đâu",

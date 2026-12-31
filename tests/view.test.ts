@@ -40,6 +40,7 @@ describe("what the chains show", () => {
     const { plan } = readSentence(steps, 1000);
     expect(traces(plan, null, levels, 0.5, true)).toEqual({
       zec: 12,
+      back: 0,
       dollars: 10_200,
       payments: 2,
       payouts: 2,
@@ -57,7 +58,21 @@ describe("what the chains show", () => {
     const [sale] = record.sales;
     sale.stage = "landed";
     sale.received = "5123000000000000000000";
-    expect(seen()).toEqual({ zec: 6, dollars: 5_123, payments: 1, payouts: 1 });
+    expect(seen()).toEqual({ zec: 6, back: 0, dollars: 5_123, payments: 1, payouts: 1 });
+  });
+  it("shows ZEC that came back, and no dollars for it", () => {
+    const record = armed("12 ZEC, stop 900");
+    const seen = () => traces(record.plan, viewOf(record), levels, 0.5, true);
+    watch(record, 860, 1_010_000);
+    watch(record, 860, 1_031_000);
+    const [sale] = record.sales;
+    Object.assign(sale, { stage: "review", code: "refunded", returned: 1 });
+    expect(seen()).toEqual({ zec: 12, back: 12, dollars: null, payments: 1, payouts: 0 });
+    // Selling it again does not take the first payment off the chain.
+    Object.assign(sale, { stage: "ask", code: null });
+    expect(seen()).toMatchObject({ zec: 12, back: 12, payments: 1, payouts: 0 });
+    Object.assign(sale, { stage: "landed", received: "9000000000000000000000" });
+    expect(seen()).toEqual({ zec: 24, back: 12, dollars: 9_000, payments: 2, payouts: 1 });
   });
   it("shows one payment up front when the ZEC is handed over at the start", () => {
     const { plan } = readSentence(steps, 1000);

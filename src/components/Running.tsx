@@ -62,6 +62,7 @@ export function Running({
   const ending = view.life === "watching" && Math.max(now, view.priceAt) >= view.expiresAt;
   // Selling again would wake the levels that a stopped plan still had.
   const shut = Math.max(now, view.priceAt) >= view.expiresAt && Number(view.left) > 0;
+  const again = !shut && view.wallet && view.sales.some((sale) => sale.code === "refunded");
   // One at a time, so that two broken levels never open two payments at once.
   const asked = view.sales.find((sale) => sale.stage === "ask");
   return (
@@ -143,7 +144,7 @@ export function Running({
         )}
         <div className="actions">
           {over ? (
-            <button className="solid" onClick={onNew}>
+            <button className={again ? "quiet" : "solid"} onClick={onNew}>
               {words.newPlan}
             </button>
           ) : (
@@ -219,6 +220,7 @@ function Sale({
   now: number;
 }) {
   const sold = sale.dollars !== null;
+  const back = sale.code === "refunded";
   const landed = sale.stage === "landed";
   const said = sale.code ? (words.errors[sale.code] ?? sale.code) : "";
   const minutes = sale.way ? Math.floor((now - sale.way.at) / 60_000) : 0;
@@ -253,10 +255,11 @@ function Sale({
     },
   ];
   return (
-    <div className="sale" data-stage={sale.stage}>
+    <div className="sale" data-stage={sale.stage} data-back={back || undefined}>
       <strong className="sale-money">
-        {sold ? "" : "≈ "}
-        {formatMoney(worth(sale, cost))} <small>{view.plan.into}</small>
+        {sold || back ? "" : "≈ "}
+        {back ? formatZec(Number(sale.zec)) : formatMoney(worth(sale, cost))}{" "}
+        <small>{back ? "ZEC" : view.plan.into}</small>
       </strong>
       <ol>
         {steps.map((step) => (

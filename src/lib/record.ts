@@ -58,6 +58,8 @@ export interface Sale {
   offers: Offer[];
   /** A wallet window was opened for this sale and has not answered yet. */
   walletOpen?: boolean;
+  /** How many payments NEAR sent back. The chains show each of them for good. */
+  returned?: number;
   paid: {
     address: string;
     at: number;

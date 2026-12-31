@@ -806,6 +806,11 @@ footer {
   background: linear-gradient(90deg, rgb(255 194 26 / 0.3), rgb(255 194 26 / 0.08));
 }
 
+/* No money stands here: the ZEC came back. */
+.sale[data-back] {
+  background: rgb(20 19 15 / 0.045);
+}
+
 .sales .sale {
   transition:
     opacity 0.5s var(--ease),

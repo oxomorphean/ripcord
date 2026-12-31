@@ -125,6 +125,13 @@ test("sells again, through a new address, what NEAR sent back", async ({ page })
     timeout: 30_000,
   });
   await expect(page).toHaveTitle(/ZEC came back/);
+  // No money may stand anywhere, for the owner or for anybody else.
+  await expect(page.locator(".sale-money")).toHaveText("2 ZEC");
+  await expect(page.locator(".held-line, .level-money, .wash")).toHaveCount(0);
+  await page.getByRole("button", { name: "Everyone else" }).click();
+  await expect(page.locator(".outside")).toContainText("2 ZEC came back");
+  await expect(page.locator(".outside")).toContainText("Nothing so far.");
+  await page.getByRole("button", { name: "You", exact: true }).click();
   await page.getByRole("button", { name: "Sell again" }).click();
   await expect(page.locator(".sale")).toHaveAttribute("data-stage", "landed", { timeout: 45_000 });
   await expect(page.getByText("sent the ZEC to your return address")).toHaveCount(0);

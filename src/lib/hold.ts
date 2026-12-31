@@ -79,6 +79,7 @@ async function follow(sale: Sale, { now, swaps }: HoldContext): Promise<void> {
     if (seen.state === "refunded" || seen.state === "failed") {
       sale.stage = "review";
       sale.code = seen.state === "refunded" ? "refunded" : "swap_failed";
+      if (seen.state === "refunded") sale.returned = (sale.returned ?? 0) + 1;
     } else if (seen.state === "done" && seen.amountOut) {
       sale.received = seen.amountOut;
       // The payout hash can trail the status by a moment.
