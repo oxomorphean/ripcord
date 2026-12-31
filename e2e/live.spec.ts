@@ -116,3 +116,18 @@ test("nothing is armed when the passkey prompt is refused", async ({ page }) => 
   await expect(page.locator(".arm .error")).toHaveText("Nothing was signed.");
   expect(await page.evaluate(() => localStorage.getItem("ripcord.plan"))).toBeNull();
 });
+
+test("sells on its own once asked, and pays the dollars out", async ({ page }) => {
+  await passkeys(page);
+  await openArm(page, "4 ZEC, sell if it drops 60%, into USDT");
+  await page.getByLabel("Dollars go to").fill(ADDRESS);
+  await page.getByLabel("ZEC comes back to").fill(HOME);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Sign with passkey" }).click();
+  await expect(page.locator(".state")).toContainText("Watching", { timeout: 30_000 });
+  await page.getByRole("button", { name: "Sell now" }).click();
+  // Nobody approves anything from here on.
+  await expect(page.locator('.sale[data-stage="landed"]')).toBeVisible({ timeout: 40_000 });
+  await expect(page.locator(".sale")).toContainText("USDT");
+});

@@ -25,6 +25,8 @@ const DAY = 86_400_000;
 const MOST_OPEN = 500;
 /** How long one round waits for slow plans before the next price is looked at. */
 const PATIENCE_MS = 4_000;
+/** After a restart nobody watches until the old lease runs out, so it is as short as a slow round. */
+const LEASE_MS = 30_000;
 /** How often to look for the rest of a deposit that fell short. */
 const LOOK_MS = 15_000;
 /** How long after a deposit its ZEC has to show in the balance. */
@@ -258,7 +260,7 @@ export class Service {
 
   async tick(): Promise<void> {
     const { store, feed, clock } = this.parts;
-    if (!store.hold(this.owner, 60_000, clock())) return;
+    if (!store.hold(this.owner, LEASE_MS, clock())) return;
     const queue = store.openIds().filter((id) => !this.busy.has(id));
     if (queue.length) {
       const { price } = await feed.read();
