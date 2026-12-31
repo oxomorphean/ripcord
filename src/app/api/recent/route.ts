@@ -1,5 +1,5 @@
 import { recentHours } from "@/lib/server/history";
-import { answer, reply } from "@/lib/server/http";
+import { answer, shared } from "@/lib/server/http";
 import { Refusal } from "@/lib/refusal";
 import type { Series } from "@/lib/series";
 
@@ -11,7 +11,7 @@ let asking: Promise<Series> | null = null;
 
 export function GET() {
   return answer(async () => {
-    if (kept && Date.now() - kept.at < FRESH_MS) return reply(kept.series);
+    if (kept && Date.now() - kept.at < FRESH_MS) return shared(kept.series, 60);
     asking ??= recentHours().finally(() => (asking = null));
     try {
       kept = { at: Date.now(), series: await asking };
@@ -19,6 +19,6 @@ export function GET() {
       // Older hours are still true. They only end a little earlier.
       if (!kept) throw new Refusal("no_history", 503);
     }
-    return reply(kept.series);
+    return shared(kept.series, 60);
   });
 }

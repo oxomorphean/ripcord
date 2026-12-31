@@ -9,6 +9,15 @@ export function reply(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: HEADERS });
 }
 
+/**
+ * An answer that is the same for everybody. A host with a cache in front of it, like Vercel, may hand
+ * it out for this many seconds, and then hears less often who is watching. Browsers keep nothing.
+ */
+export function shared(body: unknown, seconds: number): Response {
+  const headers = { "Cache-Control": `public, max-age=0, must-revalidate, s-maxage=${seconds}` };
+  return Response.json(body, { headers });
+}
+
 /** Turns every failure into a short code. Nothing internal ever reaches the browser or the log. */
 export async function answer(work: () => Promise<Response>): Promise<Response> {
   try {
