@@ -123,6 +123,9 @@ export function PlanChart({
   const live = trace ? trace.points.map(([at, p]): [number, number] => [when(at), y(p)]) : [];
   const [headX, headY] = live.at(-1) ?? [nowX, y(price)];
 
+  // At the right end the price would stand on the money next to it.
+  const last = running && headX > traceEnd - 24;
+
   // Right after arming, the price is still written where "armed" would stand.
   const crowded = headX < nowX + 80 && headY - 27 < top - 3;
 
@@ -259,7 +262,7 @@ export function PlanChart({
                     <tspan className="level-distance">
                       {level.fired ? level.fired.name : percent(level.distance)}
                     </tspan>
-                    {!(narrow && level.fired?.manual) && (
+                    {!(narrow && level.fired) && (
                       <tspan dx="8">{formatPrice(level.fired?.price ?? level.price)}</tspan>
                     )}
                     {level.trailing && !narrow && !running && (
@@ -316,9 +319,9 @@ export function PlanChart({
           <circle className="now-dot" cx={headX} cy={headY} r={5} />
           <text
             className="now-price"
-            x={headX + (running ? 0 : -12)}
+            x={headX + (last ? 8 : running ? 0 : -12)}
             y={headY - 14}
-            textAnchor={running ? "middle" : "end"}
+            textAnchor={running && !last ? "middle" : "end"}
           >
             {formatPrice(price)}
           </text>

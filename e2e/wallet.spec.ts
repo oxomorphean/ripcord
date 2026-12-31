@@ -729,3 +729,33 @@ test("still shows itself where the browser keeps nothing", async ({ page }) => {
   await page.getByRole("button", { name: "Arm in practice" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "keeps nothing" })).toBeVisible();
 });
+
+test("on a phone nothing covers a figure, and the question comes before the advice", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.clock.install();
+  const market = { at: 0, price: 1000, sources: ["a", "b"], live: false, sealed: false };
+  await page.route("**/api/market", (route) => route.fulfill({ json: market }));
+  await hold(page, "12 ZEC, sell half at -10%, the rest at -20%");
+  market.price = 890;
+  await expect(page.locator(".state")).toContainText("Past the level", { timeout: 15_000 });
+  await page.clock.fastForward(25_000);
+  const approve = page.getByRole("button", { name: "Approve the sale" });
+  await expect(approve).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("This page is the watcher")).toHaveCount(0);
+  // Later the price stands at the right end, next to the money.
+  await page.clock.fastForward(200_000);
+  await expect
+    .poll(() => page.locator(".now-dot").evaluate((dot) => Number(dot.getAttribute("cx"))), {
+      timeout: 15_000,
+    })
+    .toBeGreaterThan(200);
+  const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
+  const [price, money] = [await box(".now-price"), await box(".level-money")];
+  expect(price.x + price.width).toBeLessThanOrEqual(money.x);
+  for (const text of await page.locator(".level-text").all()) {
+    const { x, width } = (await text.boundingBox())!;
+    expect(x + width).toBeLessThanOrEqual(390);
+  }
+});

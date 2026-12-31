@@ -119,12 +119,12 @@ export function Running({
             market?.price && <span>{words.sources(market.sources.length)}</span>
           )}
         </p>
-        {needsPage(view) && !out && Number(view.left) > 0 && (
+        {needsPage(view) && !out && !asked && Number(view.left) > 0 && (
           <p className="hint">
             {words.keepOpen} <Ringable words={words} /> <Awake words={words} {...awake} />
           </p>
         )}
-        {needsPage(view) && !out && Number(view.left) > 0 && (
+        {needsPage(view) && !out && !asked && Number(view.left) > 0 && (
           <p className="hint doze">
             <Dozing words={words} />
           </p>
