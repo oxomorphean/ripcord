@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { ADDRESS, HOME } from "./noir";
 
 const pair = { to: ADDRESS, home: HOME };
-const ask = { ask: "estimate", amount: "5000000", into: "USDT", pair };
+const ask = { ask: "firm", amount: "5000000", into: "USDT", pair };
 
 test("the server says why it refused", async ({ request }) => {
   const refuse = async (body: object, code: string, status = 400) => {

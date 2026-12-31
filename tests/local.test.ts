@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startNearMock, type NearMock } from "../scripts/near-mock";
 import { checkZcash } from "@/lib/address";
 import { LocalDesk } from "@/lib/local";
+import { zecToAtomic } from "@/lib/plan";
 import { readSentence } from "@/lib/sentence";
 import { OneClick } from "@/lib/server/oneclick";
 import { SwapRelay } from "@/lib/server/swaps";
@@ -42,6 +43,7 @@ function build(key?: string) {
     },
     price: async () => price,
     cost: async () => 0.8,
+    check: (zec, into) => new OneClick(key, mock.url).estimate(zecToAtomic(zec), into),
     swaps: new SwapRelay(new OneClick(key, mock.url)),
     confirm: async () => ({ block: 77 }),
     clock: () => now,
@@ -200,7 +202,7 @@ describe("a plan that leaves the ZEC in the wallet", () => {
 });
 
 describe("what the server hears", () => {
-  it("nothing about a level, before or after it breaks", async () => {
+  it("nothing until the owner sells, and nothing about a level even then", async () => {
     const heard: unknown[] = [];
     const desk = build();
     const relay = new SwapRelay(new OneClick(undefined, mock.url));
@@ -218,6 +220,7 @@ describe("what the server hears", () => {
     await pass(desk, 5);
     price = 840;
     await pass(desk, 6);
+    expect(heard).toEqual([]);
     await desk.offer();
     await pass(desk, 3, 10);
     const said = JSON.stringify(heard, (_, value) =>
@@ -311,5 +314,17 @@ describe("practice", () => {
     await expect(desk.practise(plan("10 ZEC, stop at 850"))).rejects.toMatchObject({
       code: "no_price",
     });
+  });
+});
+
+describe("what the route costs", () => {
+  it("is counted against the market, not against NEAR's own slower price", async () => {
+    const oneclick = new OneClick(undefined, mock.url);
+    quoted = 990;
+    const near = await oneclick.estimate(zecToAtomic(10), "USDT");
+    const market = await oneclick.estimate(zecToAtomic(10), "USDT", 1000);
+    expect(near.dollars).toBe(market.dollars);
+    expect(market.cost).toBeCloseTo((1 - market.dollars / 10_000) * 100, 6);
+    expect(market.cost).toBeGreaterThan(near.cost);
   });
 });

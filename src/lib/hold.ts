@@ -38,7 +38,6 @@ export interface SwapStatus {
 }
 /** What a wallet plan needs from the outside world. */
 export interface Swaps {
-  estimate(amount: bigint, into: Dollar, pair: Pair): Promise<unknown>;
   firm(amount: bigint, into: Dollar, pair: Pair): Promise<FirmOffer>;
   status(address: string): Promise<SwapStatus>;
   submit(address: string, tx: string): Promise<void>;

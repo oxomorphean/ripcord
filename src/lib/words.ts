@@ -73,7 +73,7 @@ const en = {
         : "The swap itself is public on NEAR once it happens"
     }. Someone comparing amounts and times can guess that the two payments belong together. ${
       kept
-        ? "The plan itself stays in this browser. This server never gets it."
+        ? "The plan itself stays in this browser. This server is not told that it exists."
         : "Whoever runs this server can read the plan."
     }`,
   running: {
@@ -263,7 +263,7 @@ const vi: Words = {
         : "Lần đổi tiền sẽ công khai trên NEAR khi nó xảy ra"
     }. Ai so số lượng và thời điểm vẫn có thể đoán hai khoản này là một. ${
       kept
-        ? "Bản thân lệnh nằm lại trong trình duyệt này, máy chủ không hề nhận."
+        ? "Bản thân lệnh nằm lại trong trình duyệt này, máy chủ không được báo là có lệnh."
         : "Người chạy máy chủ này đọc được lệnh."
     }`,
   running: {

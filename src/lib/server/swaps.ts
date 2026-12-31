@@ -6,18 +6,15 @@ import type { OneClick } from "./oneclick";
 
 /**
  * Passes swap requests from a page on to 1Click and keeps nothing. A request holds an amount and two
- * addresses. It comes once at arming, to check that the route takes them, and again when the owner
- * sells. It never holds a price level.
+ * addresses, and comes when the owner sells, not before. It never holds a price level.
  */
 export class SwapRelay implements Swaps {
   constructor(private readonly oneclick: OneClick) {}
 
-  async estimate(amount: bigint, into: Dollar, pair: Pair): Promise<void> {
-    await this.ask(pair, () => this.oneclick.estimate(amount, into, pair));
-  }
-
   async firm(amount: bigint, into: Dollar, pair: Pair): Promise<FirmOffer> {
-    return this.ask(pair, () => this.oneclick.firm(amount, into, pair));
+    const problem = await addressProblem(pair.to, pair.home);
+    if (problem) throw new Refusal(problem);
+    return routed(() => this.oneclick.firm(amount, into, pair));
   }
 
   async status(address: string): Promise<SwapStatus> {
@@ -27,15 +24,14 @@ export class SwapRelay implements Swaps {
   async submit(address: string, tx: string): Promise<void> {
     await this.oneclick.submit(address, tx);
   }
+}
 
-  private async ask<T>(pair: Pair, work: () => Promise<T>): Promise<T> {
-    const problem = await addressProblem(pair.to, pair.home);
-    if (problem) throw new Refusal(problem);
-    try {
-      return await work();
-    } catch (error) {
-      if (error instanceof DeskError && !error.retryable) throw new Refusal("route_refused");
-      throw new Refusal("no_quote", 503);
-    }
+/** Tells an amount or address NEAR will not take apart from a quote that is only missing now. */
+export async function routed<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof DeskError && !error.retryable) throw new Refusal("route_refused");
+    throw new Refusal("no_quote", 503);
   }
 }

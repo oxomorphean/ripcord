@@ -13,7 +13,6 @@ const amount = z
   .transform(BigInt);
 const address = z.string().max(60);
 const asks = z.discriminatedUnion("ask", [
-  z.object({ ask: z.literal("estimate"), amount, into, pair }),
   z.object({ ask: z.literal("firm"), amount, into, pair }),
   z.object({ ask: z.literal("status"), address }),
   z.object({ ask: z.literal("submit"), address, tx: z.string().regex(/^[0-9a-fA-F]{64}$/) }),
@@ -34,9 +33,6 @@ export function POST(request: Request) {
     if ("address" in data && (await checkZcash(data.address)) !== "transparent")
       throw new Refusal("bad_request");
     switch (data.ask) {
-      case "estimate":
-        await swaps.estimate(data.amount, data.into, data.pair);
-        return reply({});
       case "firm":
         return reply(await swaps.firm(data.amount, data.into, data.pair));
       case "status":

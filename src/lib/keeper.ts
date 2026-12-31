@@ -26,9 +26,8 @@ export function localDesk(): LocalDesk {
     price: async () => (await api.market()).price,
     cost: async (amount, into) =>
       (await api.quote(Number(amount) / 1e8, into).catch(() => ({ cost: 0.8 }))).cost,
+    check: (zec, into) => api.quote(zec, into),
     swaps: {
-      estimate: (amount, into, pair) =>
-        api.swap("estimate", { amount: amount.toString(), into, pair }),
       firm: (amount, into, pair) =>
         api.swap<FirmOffer>("firm", { amount: amount.toString(), into, pair }),
       status: (address) => api.swap<SwapStatus>("status", { address }),

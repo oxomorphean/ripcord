@@ -2,6 +2,7 @@ import { zecToAtomic } from "@/lib/plan";
 import { answer, limit, reply } from "@/lib/server/http";
 import { app } from "@/lib/server/app";
 import type { PublicQuote } from "@/lib/server/oneclick";
+import { routed } from "@/lib/server/swaps";
 import { Refusal } from "@/lib/refusal";
 
 export const dynamic = "force-dynamic";
@@ -21,13 +22,10 @@ export function GET(request: Request) {
     const known = kept.get(key);
     if (known && Date.now() - known.at < 60_000) return reply(known.quote);
     limit(request, "quote", 30);
-    try {
-      const quote = await app().oneclick.estimate(zecToAtomic(rounded), into);
-      if (kept.size > 200) kept.clear();
-      kept.set(key, { at: Date.now(), quote });
-      return reply(quote);
-    } catch {
-      throw new Refusal("no_quote", 503);
-    }
+    const { price } = await app().feed.read();
+    const quote = await routed(() => app().oneclick.estimate(zecToAtomic(rounded), into, price));
+    if (kept.size > 200) kept.clear();
+    kept.set(key, { at: Date.now(), quote });
+    return reply(quote);
   });
 }

@@ -101,7 +101,10 @@ test("a reload while the wallet is asking does not ask twice", async ({ page }) 
 test("the server never hears the level", async ({ page }) => {
   const sent: string[] = [];
   page.on("request", (request) => sent.push(`${request.url()} ${request.postData() ?? ""}`));
-  await hold(page, "2 ZEC, stop 412.5, into USDT");
+  await hold(page, "2.37 ZEC, stop 412.5, into USDT");
+  // Arming tells it nothing at all: no amount, no address.
+  for (const secret of [ADDRESS, HOME, "2.37", "237000000"])
+    expect(sent.filter((line) => line.includes(secret))).toEqual([]);
   await page.getByRole("button", { name: "Sell now" }).click();
   await page.getByRole("button", { name: "Approve the sale" }).click();
   await expect(page.locator(".deposit code")).toHaveText(/^t1/);

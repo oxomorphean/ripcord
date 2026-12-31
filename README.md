@@ -7,7 +7,8 @@ ZEC becomes USDT or USDC on BNB Chain.
 
 A stop price on an exchange is a secret you share with the exchange, and holding ZEC there gives up
 the reason to hold ZEC. Ripcord keeps the ZEC in your own wallet and the stop price in your own
-browser. Our server never receives it.
+browser. Until you sell, our server and NEAR are not told your price, your amount, your addresses or
+that you have a plan.
 
 ## Try it
 
@@ -31,7 +32,7 @@ Open http://127.0.0.1:3601. It needs Node 24 or newer and no keys.
 ```
 your browser              Ripcord server        NEAR Intents 1Click      BNB Chain
 holds the plan
-checks the price   ─────▶ price of 4 sources
+asks the price     ─────▶ price of 4 sources
 level breaks, 20 s
 asks for a swap    ─────▶ passes it on   ─────▶ one-time Zcash address
 you approve in NoirWallet: shielded ZEC ──────▶ swaps
@@ -61,7 +62,11 @@ encrypted.
 | Ripcord's server, wallet plans                 | when you sell         | **no**         | yes                           | yes          |
 | Ripcord's server, plans that sell on their own | yes                   | yes            | yes                           | yes          |
 
-What it does not hide: the ZEC payment and the dollar payout are both public. Someone who compares
+Before a wallet plan sells, the page asks the server only what every visitor asks: the ZEC price, and
+what a round size costs to swap. [A browser test](e2e/wallet.spec.ts) reads every request to make sure.
+The server can still see that a page stays open and keeps asking for the price.
+
+What Ripcord does not hide: the ZEC payment and the dollar payout are both public. Someone who compares
 amounts and times can guess that they belong together.
 
 ## Limits worth knowing

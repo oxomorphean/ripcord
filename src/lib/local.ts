@@ -1,7 +1,7 @@
 import type { Desk } from "./desk";
 import { levelNow } from "./engine";
 import { advanceHold, markPaid, noteWallet, stopHold, takeOffer, type Swaps } from "./hold";
-import { addressProblem, checkPlan, zecToAtomic, type Dollar } from "./plan";
+import { addressProblem, checkPlan, type Dollar } from "./plan";
 import { PracticeDesk } from "./practice";
 import type { PlanRecord } from "./record";
 import { Refusal } from "./refusal";
@@ -12,7 +12,8 @@ import type { PlanView } from "./view";
 /**
  * Plans that live in the owner's browser: practice, and real plans whose ZEC stays in the wallet.
  * The stop price is written to this browser's storage and nowhere else. The server is asked for the
- * market price, which is the same question for everyone, and for a swap once there is one to make.
+ * market price and for the cost of a round size, which any visitor asks, and for a swap once there is
+ * one to make. Until then it is not told an amount, an address or that there is a plan.
  */
 
 const KEY = "ripcord.local";
@@ -23,6 +24,8 @@ export interface LocalParts {
   lock<T>(work: () => Promise<T>): Promise<T>;
   price(): Promise<number | null>;
   cost(amount: bigint, into: Dollar): Promise<number>;
+  /** Asks whether the route is open for about this much, without saying who asks or why. */
+  check(zec: number, into: Dollar): Promise<unknown>;
   swaps: Swaps;
   confirm: Confirm;
   clock(): number;
@@ -57,9 +60,8 @@ export class LocalDesk {
     if (kind === "wallet") {
       const problem = await addressProblem(plan.address, returnTo ?? "");
       if (problem) throw new Refusal(problem);
-      const pair = { to: plan.address ?? "", home: returnTo ?? "" };
-      // Better to hear now than during a crash that this route will not take the plan.
-      await this.parts.swaps.estimate(zecToAtomic(plan.amount ?? 0), plan.into, pair);
+      // Better to hear now than during a crash that this route is closed.
+      await this.parts.check(plan.amount ?? 0, plan.into);
     }
     const record = newRecord(this.parts.id(), plan, price, kind, this.parts.clock());
     record.returnTo = returnTo ?? null;

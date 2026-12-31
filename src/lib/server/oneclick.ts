@@ -106,11 +106,14 @@ export class OneClick {
     ).quote;
   }
 
-  /** A price check. It reserves nothing and moves nothing. */
-  async estimate(amount: bigint, into: Dollar, pair: Pair = SAMPLE): Promise<PublicQuote> {
-    const quote = await this.ask(true, amount, into, pair);
+  /** A price check against the market price. It reserves nothing and moves nothing. */
+  async estimate(amount: bigint, into: Dollar, price: number | null = null): Promise<PublicQuote> {
+    const quote = await this.ask(true, amount, into, SAMPLE);
     const dollars = Number(fromAtomic(quote.amountOut, DOLLARS[into].decimals));
-    const worth = quote.amountInUsd ?? 0;
+    // NEAR's own dollar value can lag the market by a minute, which made the route look free.
+    const worth = price
+      ? Number(fromAtomic(amount.toString(), ZEC.decimals)) * price
+      : (quote.amountInUsd ?? 0);
     return {
       amountOut: quote.amountOut,
       dollars,
