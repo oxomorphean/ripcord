@@ -168,8 +168,13 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
 
   const life = view?.life;
   const every = view ? pace(view) : 0;
+  const lastAsk = useRef(0);
   const follow = useCallback((next: PlanView) => {
     setView(next);
+    // A question cannot wait behind what everyone else sees.
+    const ask = next.sales.findLast((sale) => sale.stage === "ask")?.firedAt ?? 0;
+    if (ask > lastAsk.current) setOutside(false);
+    lastAsk.current = Math.max(ask, lastAsk.current);
     setPoints((known) =>
       next.priceAt > (known.at(-1)?.[0] ?? next.createdAt)
         ? [...known.slice(-2_000), [next.priceAt, next.price]]

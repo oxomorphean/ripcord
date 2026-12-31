@@ -327,6 +327,43 @@ test("a reload while the wallet is asking does not ask twice", async ({ page }) 
   await expect(page.getByRole("button", { name: "Sell with NoirWallet" })).toBeEnabled();
 });
 
+test("asks at once, also while the page shows what others see", async ({ page }) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const heard = { times: 0 };
+    const known = AudioContext.prototype.close;
+    AudioContext.prototype.close = function () {
+      heard.times += 1;
+      return known.call(this);
+    };
+    Object.assign(window, { heard });
+  });
+  const heard = () =>
+    page.evaluate(() => (window as unknown as { heard: { times: number } }).heard.times);
+  const market = { at: 0, price: 1000, sources: ["a", "b"], live: false, sealed: false };
+  await page.route("**/api/market", (route) => route.fulfill({ json: market }));
+  await hold(page, "12 ZEC, sell if it drops 10%, into USDT");
+  // Once when it is armed, so that its owner knows the sound.
+  await page.clock.runFor(2_000);
+  expect(await heard()).toBe(1);
+  await page.getByRole("button", { name: "Everyone else" }).click();
+  await expect(page.locator(".outside")).toBeVisible();
+  market.price = 880;
+  await expect(async () => {
+    await page.clock.fastForward(21_000);
+    await expect(page.getByRole("button", { name: "Approve the sale" })).toBeVisible({
+      timeout: 5_500,
+    });
+  }).toPass({ timeout: 40_000 });
+  await page.clock.runFor(2_000);
+  expect(await heard()).toBeGreaterThan(1);
+  // Looking away again is up to its owner.
+  await page.getByRole("button", { name: "Everyone else" }).click();
+  await page.clock.fastForward(6_000);
+  await page.waitForTimeout(5_500);
+  await expect(page.locator(".outside")).toBeVisible();
+});
+
 test("says when nobody was watching", async ({ page }) => {
   await page.clock.install({ time: new Date(2026, 11, 30, 23, 10) });
   await hold(page);

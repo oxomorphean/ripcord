@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { shorten } from "@/lib/address";
+import { chime } from "@/lib/chime";
 import { api, type Prepared } from "@/lib/client";
 import { localDesk, localKeeper, serverKeeper, type Keeper } from "@/lib/keeper";
 import { hasNoir, noirAddress } from "@/lib/noir";
@@ -58,7 +59,10 @@ export function Arm({
       // Safari clears the storage of sites left alone for a week. A plan has to outlast that.
       void navigator.storage?.persist?.();
       try {
-        onArmed(localKeeper(), await localDesk().hold({ ...plan, address: to }, home));
+        const view = await localDesk().hold({ ...plan, address: to }, home);
+        // The same sound that will call them, so they know it and hear whether it is loud enough.
+        chime();
+        onArmed(localKeeper(), view);
       } catch (problem) {
         fail(problem instanceof Refusal ? problem.code : "other");
       } finally {
