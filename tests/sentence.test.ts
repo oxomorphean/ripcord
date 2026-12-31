@@ -189,6 +189,114 @@ describe("sentences that could cost money when misread", () => {
   ])("%s", (text, amount) => {
     expect(readSentence(text, 1000).plan.amount).toBe(amount);
   });
+  it.each([
+    ["don't sell under 900, 5 ZEC", []],
+    ["5 ZEC, do not sell under 900", []],
+    ["5 ZEC, never sell below $900.50", []],
+    ["đừng bán dưới 900, 5 ZEC", []],
+    ["dung ban duoi 900, 5 ZEC", []],
+    ["5 ZEC sell at 1500 but don’t sell under 900", [1500]],
+    ["5 ZEC không bán dưới 900, chốt lời 1500", [1500]],
+    // These do name the moment to sell.
+    ["5 ZEC, don't sell until it drops 10%", [10]],
+    ["5 ZEC don't sell unless it falls to 900", [900]],
+    ["5 ZEC, đừng bán trừ khi giảm 10%", [10]],
+    ["12 ZEC đang có, dùng bán khi giảm 10%", [10]],
+    ["don't let my 5 ZEC fall below 900", [900]],
+    // Only where a move ends is a level.
+    ["keep 5 ZEC and sell when price goes from 1000 to 900", [900]],
+    ["5 ZEC sell if it falls from $1,060 to $900.50", [900.5]],
+    ["5 ZEC bán khi giá giảm từ 1000 xuống 900", [900]],
+  ])("reads what the owner meant: %s", (text, levels) => {
+    const { plan } = readSentence(text, 1060);
+    expect(plan.amount).toBe(text.startsWith("12") ? 12 : 5);
+    expect(plan.exits.map((exit) => exit.level.value)).toEqual(levels);
+  });
+  it.each<[string, number | null, [string, number, number][]]>([
+    ["sell 5 of my 10 ZEC at 900", 10, [["fall", 900, 50]]],
+    ["bán 5 trong 10 ZEC khi giảm 10%", 10, [["fall", 10, 50]]],
+    ["Keep 12 ZEC, sell 6 ZEC at -10%", 12, [["fall", 10, 50]]],
+    [
+      "10 ZEC, sell 4 ZEC at 900 and 6 ZEC at 800",
+      10,
+      [
+        ["fall", 900, 40],
+        ["fall", 800, 60],
+      ],
+    ],
+    [
+      "sell 4 ZEC at 900 and 6 ZEC at 800",
+      10,
+      [
+        ["fall", 900, 40],
+        ["fall", 800, 60],
+      ],
+    ],
+    [
+      "10 ZEC, sell 3 at 900 and 7 at 800",
+      10,
+      [
+        ["fall", 900, 30],
+        ["fall", 800, 70],
+      ],
+    ],
+    ["keep 4 of my 10 ZEC, sell the rest at 900", 10, [["fall", 900, 60]]],
+    ["10 ZEC, keep 40%, sell the rest at 900", 10, [["fall", 900, 60]]],
+    // Two wholes, or none: better to ask than to guess.
+    ["I have 20 ZEC, keep 5 ZEC, stop 900", null, [["fall", 900, 100]]],
+    ["sell 5 ZEC at 10% profit", 5, [["rise", 10, 100]]],
+    ["sell 5 ZEC at a 10% loss", 5, [["fall", 10, 100]]],
+    [
+      "5 ZEC, stop 10% profit 20%",
+      5,
+      [
+        ["fall", 10, 100],
+        ["rise", 20, 100],
+      ],
+    ],
+    ["5 ZEC, 10% lời thì bán", 5, [["rise", 10, 100]]],
+    // A hundred less than now, and not a price of a hundred.
+    ["10 ZEC, sell if it drops $100", 10, [["fall", 960, 100]]],
+    ["10 ZEC, sell if it drops by 100 dollars", 10, [["fall", 960, 100]]],
+    ["10 ZEC bán khi giảm 100 đô", 10, [["fall", 960, 100]]],
+    ["10 ZEC, sell if it rises $150", 10, [["rise", 1210, 100]]],
+    ["10 ZEC, sell if it drops to 900", 10, [["fall", 900, 100]]],
+    ["10 ZEC, sell if it drops 900", 10, [["fall", 900, 100]]],
+    ["10 ZEC bán khi giảm còn 900", 10, [["fall", 900, 100]]],
+    ["10 ZEC, stop 5% below 1000", 10, [["fall", 950, 100]]],
+    [
+      "10 ZEC: SL 900, TP1 1200, TP2 1400",
+      10,
+      [
+        ["fall", 900, 100],
+        ["rise", 1200, 50],
+        ["rise", 1400, 50],
+      ],
+    ],
+  ])("reads how much and where: %s", (text, amount, exits) => {
+    const { plan } = readSentence(text, 1060);
+    expect(plan.amount).toBe(amount);
+    expect(plan.exits.map((x) => [x.side, x.level.value, x.share])).toEqual(exits);
+  });
+  it.each([
+    "10 ZEC, sell if it drops by $100",
+    "10 ZEC bán khi giảm 100 đô",
+    "10 ZEC, stop 5% below 1000",
+  ])("can be dragged to any price: %s", (text) => {
+    const span = readSentence(text, 1060).spans.find((x) => x.kind === "level")!;
+    for (const value of [1000, 905, 400, 95.5]) {
+      const next = readSentence(rewrite(text, span, value), 1060).plan;
+      expect(next.exits).toMatchObject([{ side: "fall", level: { unit: "price", value } }]);
+      expect(next.amount).toBe(10);
+    }
+  });
+  it("does not take an amount in dollars for a price", () => {
+    for (const text of ["Sell 100 USD of ZEC if it drops 10%", "bán 100 đô ZEC khi giảm 10%"]) {
+      const { plan } = readSentence(text, 1000);
+      expect(plan.amount).toBeNull();
+      expect(plan.exits.map((exit) => exit.level)).toEqual([{ unit: "percent", value: 10 }]);
+    }
+  });
   it("does not take a date for a price", () => {
     expect(readSentence("2 ZEC, stop 900 until 16/1", 1000).plan.exits).toHaveLength(1);
     expect(readSentence("2 ZEC, stop 900/950", 1000).plan.exits).toEqual([]);
@@ -211,7 +319,7 @@ describe("sentences that could cost money when misread", () => {
   });
   it("survives 5,000 jumbled sentences", () => {
     const words =
-      "12 1,250.5 0.5 1/2 ZEC stop at -10% 25% $880 880 half the rest trail take profit into USDC USDT sell if drops rises for 30 days giữ giảm tăng bán một nửa phần còn lại đổi sang trong 7 ngày chạm cắt lỗ chốt lời , . and % 1k 2k 0 -5 🙂 1e9".split(
+      "12 1,250.5 0.5 1/2 ZEC stop at -10% 25% $880 880 half the rest trail take profit into USDC USDT sell if drops rises for 30 days giữ giảm tăng bán một nửa phần còn lại đổi sang trong 7 ngày chạm cắt lỗ chốt lời , . and % 1k 2k 0 -5 🙂 1e9 of my keep profit by from to below not sell until 5 100".split(
         " ",
       );
     let seed = 11;
