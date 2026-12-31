@@ -1,6 +1,6 @@
 :root {
   --ink: #14130f;
-  --soft: #6f6d66;
+  --soft: #636159;
   --line: #e7e5de;
   --orange: #f26100;
   /* The same orange for small words, dark enough to read. */
@@ -50,6 +50,19 @@ button:disabled {
   outline: 2px solid var(--orange);
   outline-offset: 3px;
   border-radius: 6px;
+}
+
+/* Small words that can be pressed are easier to hit than they look. */
+header button,
+.link {
+  position: relative;
+}
+
+header button::after,
+.link::after {
+  content: "";
+  position: absolute;
+  inset: -9px -5px;
 }
 
 /* For screen readers only. */
@@ -407,7 +420,7 @@ header {
 
 .chart .tick {
   font-size: 12px;
-  fill: #77746b;
+  fill: var(--soft);
 }
 
 .sold-dot {
