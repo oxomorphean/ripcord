@@ -66,7 +66,9 @@ encrypted.
 
 Before a wallet plan sells, the page asks the server only what every visitor asks: the ZEC price, and
 what a round size costs to swap. [A browser test](e2e/wallet.spec.ts) reads every request to make sure.
-The server can still see that a page stays open and keeps asking for the price.
+The page asks for the price every 5 seconds, near a level or far from it, because asking faster would
+give the level away. The server can still see that a page stays open, and roughly how much ZEC was
+typed.
 
 What Ripcord does not hide: the ZEC payment and the dollar payout are both public. Someone who compares
 amounts and times can guess that they belong together.
@@ -81,8 +83,7 @@ amounts and times can guess that they belong together.
 - **Size matters.** On 31 December 2026 the route quoted about 8 minutes for 300 ZEC, about 38 minutes
   for 500 ZEC, and had no room for 1,000 ZEC in one sale. The page shows the time and refuses to arm
   what the route will not take, so large plans have to sell in steps.
-- For wallet plans the page is the watcher, so it has to stay open on a device that is awake. It looks at
-  the price every 8 seconds, and every 2.5 seconds once a level is near.
+- For wallet plans the page is the watcher, so it has to stay open on a device that is awake.
 - NEAR pays ZEC to transparent addresses only, so ZEC that comes back needs shielding again.
 - No sale with real ZEC has been made with this code yet. The payment steps are tested against a
   stand-in that checks every request against NEAR's published schemas.

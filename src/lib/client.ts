@@ -1,6 +1,6 @@
 import type { Plan } from "./plan";
 import { Refusal } from "./refusal";
-import type { MarketView, PlanView } from "./view";
+import { PRICE_MS, type MarketView, type PlanView } from "./view";
 
 /** Calls from the page to its own server. Every failure becomes a short code. */
 async function call<T>(
@@ -62,8 +62,11 @@ export function roundSize(zec: number): number {
   return Number((step * base).toPrecision(1));
 }
 
-/** The header and the plan both want the price. One question answers both. */
-const SAME_PRICE_MS = 1_500;
+/**
+ * The header and the plan both want the price. One question answers both, so a page with a plan asks
+ * exactly as often as a page without one.
+ */
+const SAME_PRICE_MS = PRICE_MS - 1_000;
 let asked: { at: number; answer: Promise<MarketView> } | null = null;
 function market(): Promise<MarketView> {
   if (!asked || Date.now() - asked.at > SAME_PRICE_MS || Date.now() < asked.at) {

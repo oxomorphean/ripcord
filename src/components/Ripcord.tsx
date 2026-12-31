@@ -11,7 +11,7 @@ import { Refusal } from "@/lib/refusal";
 import { asDistances, rehearse } from "@/lib/rehearse";
 import { means, readSentence, rewrite, writeSentence } from "@/lib/sentence";
 import { DAYS, merge, toCandles, type Day, type Series } from "@/lib/series";
-import { pace, worth, type MarketView, type PlanView } from "@/lib/view";
+import { PRICE_MS, pace, worth, type MarketView, type PlanView } from "@/lib/view";
 import { formatMoney, formatPrice, formatZec, WORDS, type Locale, type Words } from "@/lib/words";
 import { Arm } from "./Arm";
 import { PlanChart, type ChartLevel, type Trace } from "./PlanChart";
@@ -109,19 +109,18 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
 
   useEffect(() => {
     let gone = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
-      if (document.visibilityState === "visible")
-        await api
-          .market()
-          .then((next) => !gone && setMarket(next))
-          .catch(() => {});
-      if (!gone) timer = setTimeout(poll, 5_000);
+    const poll = () => {
+      if (document.visibilityState !== "visible") return;
+      void api
+        .market()
+        .then((next) => !gone && setMarket(next))
+        .catch(() => {});
     };
-    void poll();
+    poll();
+    const timer = setInterval(poll, PRICE_MS);
     return () => {
       gone = true;
-      clearTimeout(timer);
+      clearInterval(timer);
     };
   }, []);
 

@@ -72,19 +72,18 @@ export interface MarketView {
   sealed: boolean;
 }
 
-/** Closer than this to a level, a page looks at the price as often as it can. */
-const NEAR = 0.025;
+/** How often any open page asks for the price, with a plan or without one. */
+export const PRICE_MS = 5_000;
 
 /**
- * How long a page may wait before it looks at the plan again. A page may stay open for weeks, so it
- * asks rarely while nothing can happen and often once a level is near or a sale is under way.
+ * How long a page waits before it looks at the plan again. While it watches, that is always the same:
+ * asking faster near a level, or once it breaks, would tell the server where the level is. A sale
+ * counts from the moment the server was asked for an address.
  */
 export function pace(view: PlanView): number {
   if (view.drill) return 1_000;
-  const fired = new Set(view.sales.map((sale) => sale.exit));
-  const near = view.levels.some(
-    (level, i) => !fired.has(i) && Math.abs(level / view.price - 1) < NEAR,
+  const selling = view.sales.some((sale) =>
+    sale.stage === "ask" ? sale.offer : sale.stage !== "landed" && sale.stage !== "review",
   );
-  const busy = view.sales.some((sale) => sale.stage !== "landed" && sale.stage !== "review");
-  return near || busy || view.crossedAt !== null || view.life !== "watching" ? 2_500 : 8_000;
+  return selling || view.life !== "watching" ? 2_500 : PRICE_MS;
 }
