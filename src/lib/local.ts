@@ -94,8 +94,8 @@ export class LocalDesk {
     return this.change((record) => takeOffer(record, price, this.context()));
   }
 
-  async walletOpen(open: boolean): Promise<PlanView> {
-    return this.change((record) => noteWallet(record, open));
+  async walletOpen(open: boolean, byItself = false): Promise<PlanView> {
+    return this.change((record) => noteWallet(record, open, byItself));
   }
 
   async paid(address: string, tx: string | null): Promise<PlanView> {

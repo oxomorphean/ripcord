@@ -11,8 +11,8 @@ import { QrCode } from "./QrCode";
 /** The steps of a sale from the wallet. Each is written down before the next one starts. */
 export interface PayDesk {
   offer(): Promise<PlanView>;
-  /** A wallet window opens or was turned down. */
-  walletOpen(open: boolean): Promise<PlanView>;
+  /** A wallet window opens or was turned down. By itself it opens only once per sale. */
+  walletOpen(open: boolean, byItself?: boolean): Promise<PlanView>;
   /** The address is the one that was on screen, also when a newer one exists by now. */
   paid(address: string, tx: string | null): Promise<PlanView>;
   /** "I have sent it" was a mistake. */
@@ -134,7 +134,7 @@ export function Approve({
   const [unsure, setUnsure] = useState(sale.walletOpen);
 
   const run = useCallback(
-    async (withNoir: boolean) => {
+    async (withNoir: boolean, byItself = false) => {
       setBusy(true);
       setError(null);
       setUnsure(false);
@@ -142,7 +142,7 @@ export function Approve({
         const offer = (await pay.offer()).sales.find((x) => x.stage === "ask")?.offer;
         setNow(Date.now());
         if (!withNoir || !offer) return;
-        await pay.walletOpen(true);
+        await pay.walletOpen(true, byItself);
         let tx: string;
         try {
           tx = await noirPay(offer.address, sale.zec);
@@ -153,6 +153,7 @@ export function Approve({
         await pay.paid(offer.address, tx);
       } catch (problem) {
         const code = problem instanceof Refusal ? problem.code : "other";
+        if (code === "wallet_open") return setUnsure(true);
         setError(words.errors[code] ?? words.errors.other);
       } finally {
         setBusy(false);
@@ -166,7 +167,7 @@ export function Approve({
     if (opened.current || sale.walletOpen || sale.code || !hasNoir()) return;
     if (document.visibilityState !== "visible") return;
     opened.current = true;
-    const timer = setTimeout(() => void run(true), 0);
+    const timer = setTimeout(() => void run(true, true), 0);
     return () => clearTimeout(timer);
   }, [run, sale.walletOpen, sale.code]);
   useEffect(() => {

@@ -202,7 +202,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
       offer: () => shown(localDesk().offer()),
       paid: (address, tx) => shown(localDesk().paid(address, tx)),
       unpaid: (address) => shown(localDesk().unpaid(address)),
-      walletOpen: (open) => shown(localDesk().walletOpen(open)),
+      walletOpen: (open, byItself) => shown(localDesk().walletOpen(open, byItself)),
     };
   }, [follow]);
 

@@ -153,9 +153,14 @@ export async function takeOffer(
   sale.code = null;
 }
 
-/** Notes that a wallet window is open, so a page that reloads does not open a second one. */
-export function noteWallet(record: PlanRecord, open: boolean) {
-  asked(record).walletOpen = open;
+/**
+ * Notes that a wallet window is open, so that a page that reloads does not open a second one. Two
+ * windows may show the same plan: only the first may open the wallet by itself.
+ */
+export function noteWallet(record: PlanRecord, open: boolean, byItself: boolean) {
+  const sale = asked(record);
+  if (open && byItself && sale.walletOpen) throw new Refusal("wallet_open", 409);
+  sale.walletOpen = open;
 }
 
 /** The owner paid one of the addresses this sale was given. */

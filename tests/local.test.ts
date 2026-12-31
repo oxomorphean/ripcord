@@ -133,6 +133,21 @@ describe("a plan that leaves the ZEC in the wallet", () => {
     expect(peek(desk).sales[0]).toMatchObject({ stage: "ask", code: "payment_lost" });
   });
 
+  it("opens the wallet by itself only once, and again when the owner asks", async () => {
+    const [one, two] = [build(), build()];
+    await hold(one);
+    await fall(one);
+    await one.offer();
+    const opened = await Promise.allSettled([
+      one.walletOpen(true, true),
+      two.walletOpen(true, true),
+    ]);
+    expect(opened.map(({ status }) => status)).toEqual(["fulfilled", "rejected"]);
+    await expect(two.walletOpen(true)).resolves.toMatchObject({ life: "watching" });
+    await one.walletOpen(false);
+    await expect(two.walletOpen(true, true)).resolves.toMatchObject({ life: "watching" });
+  });
+
   it("finds the payment when the owner says it under a newer address", async () => {
     const desk = build();
     await hold(desk);

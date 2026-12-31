@@ -90,6 +90,51 @@ test("a payment can still be announced once its address has gone stale", async (
   await expect(page.locator(".state")).not.toContainText("until");
 });
 
+test("two windows with one plan open the wallet once", async ({ page, context }) => {
+  // Two tabs of one window are never both visible. Two windows side by side are.
+  await context.addInitScript(() => {
+    Object.defineProperty(document, "visibilityState", { value: "visible" });
+  });
+  await noir(page);
+  await hold(page);
+  const other = await context.newPage();
+  await noir(other);
+  await other.emulateMedia({ reducedMotion: "reduce" });
+  await other.goto("/");
+  await expect(other.locator(".state")).toContainText("Watching");
+  const both = [page, other];
+  // A wallet that shows its window and waits.
+  for (const one of both)
+    await one.evaluate(() => {
+      const { zcash } = (
+        window as unknown as { noirwallet: { zcash: { request: (a: object) => unknown } } }
+      ).noirwallet;
+      const known = zcash.request;
+      zcash.request = (args) => {
+        const answer = known(args);
+        const sends = (args as { method: string }).method === "zcash_sendTransaction";
+        return sends ? new Promise(() => {}) : answer;
+      };
+    });
+  // A slow quote, so that both windows learn of the sale before either has opened the wallet.
+  await context.route("**/api/swap", async (route) => {
+    await new Promise((done) => setTimeout(done, 6_000));
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Sell now" }).click();
+  const pays = async () => {
+    const calls = (await Promise.all(both.map(noirCalls))).flat();
+    return calls.filter((call) => call.method === "zcash_sendTransaction").length;
+  };
+  await expect.poll(pays, { timeout: 20_000 }).toBeGreaterThan(0);
+  // Long enough for the other window to notice the sale too.
+  await other.waitForTimeout(6_500);
+  expect(await pays()).toBe(1);
+  const hint = "Look there before you pay again";
+  const shown = await Promise.all(both.map((one) => one.getByText(hint).count()));
+  expect(shown.reduce((sum, n) => sum + n)).toBe(1);
+});
+
 test("saying no in the wallet sends nothing and can be tried again", async ({ page }) => {
   await noir(page);
   await page.addInitScript(() => {
