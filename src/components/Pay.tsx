@@ -5,7 +5,7 @@ import { zcashUri } from "@/lib/address";
 import { Declined, hasNoir, noirPay } from "@/lib/noir";
 import { Refusal } from "@/lib/refusal";
 import type { PlanView, SaleView } from "@/lib/view";
-import { formatMoney, formatZec, type Words } from "@/lib/words";
+import { formatMoney, type Words } from "@/lib/words";
 import { QrCode } from "./QrCode";
 
 /** The steps of a sale from the wallet. Each is written down before the next one starts. */
@@ -80,7 +80,7 @@ export function Deposit({ view, words }: { view: PlanView; words: Words }) {
       words={words}
       title={
         <>
-          <b>{words.deposit}</b> {words.depositBody(formatZec(Number(zec)))}
+          <b>{words.deposit}</b> {words.depositBody(zec)}
         </>
       }
       buttons={
@@ -215,7 +215,8 @@ export function Approve({
         words={words}
         title={
           <>
-            <b>{words.send(formatZec(Number(sale.zec)))}</b>
+            {/* Never rounded: whoever types it by hand and sends less gets a refund, not a sale. */}
+            <b>{words.send(sale.zec)}</b>
             <span className="pay-facts">
               <span>{words.atLeast(formatMoney(Number(offer.least)), view.plan.into)}</span>
               <span>{words.minutes(Math.max(1, Math.round(offer.seconds / 60)))}</span>

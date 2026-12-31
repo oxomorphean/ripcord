@@ -73,6 +73,17 @@ test("any other wallet can pay the same address", async ({ page }) => {
   await expect(address).toHaveText(known!);
 });
 
+test("says the exact amount to send, however odd", async ({ page }) => {
+  await hold(page, "1.23454321 ZEC, sell if it drops 60%, into USDT");
+  await page.getByRole("button", { name: "Sell now" }).click();
+  await page.getByRole("button", { name: "Approve the sale" }).click();
+  await expect(page.getByText("Send 1.23454321 ZEC")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open wallet" })).toHaveAttribute(
+    "href",
+    /amount=1\.23454321$/,
+  );
+});
+
 test("a payment can still be announced once its address has gone stale", async ({ page }) => {
   await page.clock.install();
   await hold(page);
