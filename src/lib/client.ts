@@ -43,6 +43,9 @@ export interface OwnerKey {
 export interface Prepared {
   view: PlanView;
   token: string;
+  /** NEAR's own description of what is about to be signed. */
+  summary: string | null;
+  terms: { name: string; url: string }[];
   intent: { intent: { standard: string; payload: unknown } };
 }
 export interface RouteQuote {
@@ -62,7 +65,11 @@ export const api = {
   prepare: (plan: Plan, returnTo: string, owner: OwnerKey) =>
     call<Prepared>("/api/plans", { method: "POST", body: { plan, returnTo, owner } }),
   sign: ({ id, token }: Ticket, signed_data: unknown) =>
-    call<PlanView>(`/api/plans/${id}/sign`, { method: "POST", token, body: { signed_data } }),
+    call<PlanView>(`/api/plans/${id}/sign`, {
+      method: "POST",
+      token,
+      body: { signed_data, accepted: true },
+    }),
   read: ({ id, token }: Ticket) => call<PlanView>(`/api/plans/${id}`, { token }),
   drill: ({ id, token }: Ticket) =>
     call<PlanView>(`/api/plans/${id}/drill`, { method: "POST", token }),

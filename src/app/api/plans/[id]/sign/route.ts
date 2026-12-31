@@ -5,6 +5,6 @@ export function POST(request: Request, { params }: { params: Promise<{ id: strin
     const { id } = await params;
     const current = open(request, id);
     const body = await readBody(request, 60_000);
-    return reply(await current.sign(id, body.signed_data));
+    return reply(await current.sign(id, body.signed_data, body.accepted === true));
   });
 }

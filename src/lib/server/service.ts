@@ -128,7 +128,7 @@ export class Service {
     plan: unknown;
     returnTo: string;
     owner: PasskeyOwner;
-  }): Promise<{ view: PlanView; token: string; intent: Intent }> {
+  }): Promise<{ view: PlanView; token: string; intent: Intent; summary: string | null }> {
     const { api } = this.parts;
     if (!api) throw new Refusal("no_partner_key", 503);
     const price = await this.price();
@@ -152,8 +152,9 @@ export class Service {
         owner: input.owner,
         returnTo: input.returnTo,
         commitment,
-        // Long enough after the plan ends to send unsold ZEC home.
-        grantExpiresAt: record.expiresAt + 3 * DAY,
+        // Long enough after the plan ends to send unsold ZEC home, and longer than the four days in
+        // which a payment can still arrive at the deposit address.
+        grantExpiresAt: Math.max(record.expiresAt + 3 * DAY, record.createdAt + 8 * DAY),
       }),
       `rip-create-${record.id}`,
     );
@@ -168,19 +169,25 @@ export class Service {
       depositId: null,
       depositAddress: null,
       minDeposit: null,
+      depositClosed: false,
+      summary: intent.preview?.summary ?? null,
+      acceptedAt: null,
       code: null,
     };
     record.held = "0";
     record.remaining = "0";
     const token = this.parts.store.create(record);
-    return { view: this.view(record), token, intent };
+    return { view: this.view(record), token, intent, summary: record.agent.summary };
   }
 
-  async sign(id: string, signedData: unknown): Promise<PlanView> {
+  /** Hands the owner's signature on. The owner has to have accepted what NEAR said it does. */
+  async sign(id: string, signedData: unknown, accepted: boolean): Promise<PlanView> {
+    if (!accepted) throw new Refusal("not_accepted");
     return this.locked(id, async (record, save) => {
       const { api } = this.parts;
       if (!api || !record.agent || record.life !== "signing") throw new Refusal("not_signing", 409);
       if (!record.agent.submitted) {
+        record.agent.acceptedAt ??= this.parts.clock();
         await api.submit("agent_create", record.agent.createId, signedData);
         record.agent.submitted = true;
         save();
@@ -204,19 +211,7 @@ export class Service {
     const view = await this.locked(id, async (record) => {
       if (!record.practice || record.life !== "watching") throw new Refusal("not_practice", 409);
       if (record.drill) return;
-      const open = record.plan.exits.filter((_, i) => !record.watch.fired[i]);
-      const falls = open.filter((exit) => exit.side === "fall");
-      const side = falls.length ? falls : open;
-      const levels = side.map((exit) => levelNow(exit, record.watch));
-      const to = falls.length ? Math.min(...levels) * 0.992 : Math.max(...levels) * 1.008;
-      const now = this.parts.clock();
-      record.drill = {
-        at: now,
-        from: record.watch.lastPrice,
-        to,
-        ms: 7_000 + 5_000 * side.length,
-        after: false,
-      };
+      record.drill = nextDrill(record, record.watch.lastPrice, this.parts.clock());
     });
     if (!this.drills.has(id)) {
       this.drills.add(id);
@@ -267,6 +262,12 @@ export class Service {
     }
     if (record.life === "funding" && agent.depositId) {
       const status = await api.status(agent.depositId);
+      if (status.failure_code === "deposit_expired") {
+        agent.depositClosed = true;
+        agent.code = "deposit_expired";
+        record.life = "done";
+        return;
+      }
       if (status.status === "FAILED") {
         agent.code = status.failure_code ?? "deposit_failed";
         record.life = "review";
@@ -323,15 +324,23 @@ export class Service {
       return;
     }
     if (record.life === "signing" || record.life === "funding") {
-      if (record.life === "funding" && now > record.expiresAt) {
-        record.life = "done";
-        return;
-      }
-      return this.onboard(record, save);
+      if (record.life === "funding" && now > record.expiresAt) sendBack(record, "expired", now);
+      else return this.onboard(record, save);
     }
     if (record.life !== "watching" && record.life !== "returning") return;
     const desk = this.desk(record);
     if (!desk) return;
+    const { agent, back } = record;
+    if (
+      back &&
+      agent?.depositId &&
+      record.held === "0" &&
+      !agent.depositClosed &&
+      back.nextAt <= now
+    ) {
+      const deposit = await this.parts.api?.status(agent.depositId);
+      if (deposit?.status === "FAILED") agent.depositClosed = true;
+    }
     if (price !== null) watch(record, price, now);
     save();
     await advance(record, {
@@ -344,14 +353,10 @@ export class Service {
     });
     const { drill } = record;
     if (drill && record.life !== "watching") record.drill = null;
-    else if (drill && !drill.after && record.sales.length && now > drill.at + drill.ms) {
-      // Once everything is priced the move goes on, which is what the plan was for.
+    else if (drill && !drill.after && now >= drill.at + drill.ms) {
+      const next = nextDrill(record, drill.to, now);
       const priced = record.sales.every((sale) => sale.stage !== "sell");
-      if (
-        priced &&
-        record.plan.exits.every((exit, i) => exit.side !== "fall" || record.watch.fired[i])
-      )
-        record.drill = { at: now, from: drill.to, to: drill.to * 0.8, ms: 26_000, after: true };
+      if (priced && next.to !== drill.to) record.drill = next;
     }
   }
 
@@ -443,7 +448,27 @@ export class Service {
   }
 }
 
-/** An eased move that ends past the last level and stays there. */
+/**
+ * The next made-up move: just past the nearest level still open, and once none is left, on in the
+ * same direction, which is the move the plan was for.
+ */
+function nextDrill(
+  record: PlanRecord,
+  from: number,
+  now: number,
+): NonNullable<PlanRecord["drill"]> {
+  const { plan, watch: state } = record;
+  const falling = plan.exits.some((exit) => exit.side === "fall");
+  const open = plan.exits
+    .filter((exit, i) => !state.fired[i] && exit.side === (falling ? "fall" : "rise"))
+    .map((exit) => levelNow(exit, state));
+  const move = { at: now, from };
+  if (!open.length) return { ...move, to: from * (falling ? 0.8 : 1.08), ms: 24_000, after: true };
+  const to = falling ? Math.max(...open) * 0.992 : Math.min(...open) * 1.008;
+  return { ...move, to, ms: 8_000, after: false };
+}
+
+/** An eased move that ends past the level and stays there. */
 function drilled(drill: NonNullable<PlanRecord["drill"]>, now: number): number {
   const part = Math.min(1, Math.max(0, (now - drill.at) / drill.ms));
   return drill.from + (drill.to - drill.from) * part * part * (3 - 2 * part);

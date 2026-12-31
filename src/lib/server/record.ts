@@ -76,6 +76,11 @@ export interface PlanRecord {
     depositId: string | null;
     depositAddress: string | null;
     minDeposit: string | null;
+    /** True once nothing can arrive at the deposit address any more. */
+    depositClosed: boolean;
+    /** What NEAR said the owner was about to sign, and when the owner accepted it. */
+    summary: string | null;
+    acceptedAt: number | null;
     code: string | null;
   } | null;
   book: PracticeBook | null;

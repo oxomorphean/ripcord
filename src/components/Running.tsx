@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { shorten, zcashUri } from "@/lib/address";
+import { zcashUri } from "@/lib/address";
 import { WATCH_RULES } from "@/lib/engine";
 import { hasNoir, noirPay } from "@/lib/noir";
 import type { MarketView, PlanView, SaleView } from "@/lib/view";
+import { QrCode } from "./QrCode";
 import { formatMoney, formatPrice, formatZec, type Words } from "@/lib/words";
 
 const time = (at: number) =>
@@ -20,6 +21,7 @@ const open = (sale: SaleView) => sale.stage !== "landed" && sale.stage !== "revi
 /** What an armed plan is doing now, and the proof of what it did. */
 export function Running({
   view,
+  link,
   market,
   words,
   error,
@@ -28,6 +30,8 @@ export function Running({
   onNew,
 }: {
   view: PlanView;
+  /** Opens this plan in another browser. Whoever holds it can stop the plan, and nothing more. */
+  link: string;
   market: MarketView | null;
   words: Words;
   error: string | null;
@@ -35,7 +39,9 @@ export function Running({
   onDrill: () => void;
   onNew: () => void;
 }) {
-  const over = view.life === "done" || view.life === "review";
+  const late = view.life === "returning" && view.code === "late_deposit";
+  const over = view.life === "done" || view.life === "review" || late;
+  const [kept, setKept] = useState(false);
   return (
     <div className="running">
       <div className="running-state">
@@ -55,6 +61,20 @@ export function Running({
             </span>
           )}
         </p>
+        {late && <p className="hint">{words.late}</p>}
+        {!view.practice && !over && (
+          <button
+            className="link"
+            onClick={() =>
+              navigator.clipboard.writeText(link).then(
+                () => setKept(true),
+                () => setKept(false),
+              )
+            }
+          >
+            {kept ? words.copied : words.keep}
+          </button>
+        )}
         {view.life === "review" && (
           <p className="error">
             {words.reviewBody} {view.code && <code>{view.code}</code>}
@@ -157,41 +177,45 @@ function Deposit({ view, words }: { view: PlanView; words: Words }) {
   const address = view.deposit?.address ?? "";
   return (
     <div className="deposit">
-      <p>
-        <b>{words.deposit}</b> {words.depositBody(formatZec(view.plan.amount ?? 0))}
-      </p>
-      <code title={address}>{shorten(address, 14, 10)}</code>
-      <div className="actions">
-        <button
-          className="quiet"
-          onClick={() =>
-            navigator.clipboard.writeText(address).then(
-              () => setCopied(true),
-              () => setCopied(false),
-            )
-          }
-        >
-          {copied ? words.copied : words.copy}
-        </button>
-        <a className="quiet" href={zcashUri(address, amount)}>
-          {words.openWallet}
-        </a>
-        {hasNoir() && (
+      <QrCode text={zcashUri(address, amount)} label={words.scan} />
+      <div className="deposit-body">
+        <p>
+          <b>{words.deposit}</b> {words.depositBody(formatZec(view.plan.amount ?? 0))}
+        </p>
+        <code>{address}</code>
+        <div className="actions">
           <button
-            className="solid"
+            className="quiet"
             onClick={() =>
-              noirPay(address, amount).catch(() => setError(words.errors.wallet_cancelled))
+              navigator.clipboard.writeText(address).then(
+                () => setCopied(true),
+                () => setCopied(false),
+              )
             }
           >
-            {words.pay}
+            {copied ? words.copied : words.copy}
           </button>
+          <a className="quiet" href={zcashUri(address, amount)}>
+            {words.openWallet}
+          </a>
+          {hasNoir() && (
+            <button
+              className="solid"
+              onClick={() =>
+                noirPay(address, amount).catch(() => setError(words.errors.wallet_cancelled))
+              }
+            >
+              {words.pay}
+            </button>
+          )}
+        </div>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
         )}
+        <p className="hint">{words.risk}</p>
       </div>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
     </div>
   );
 }

@@ -41,7 +41,7 @@ export class PracticeDesk implements Desk {
       this.book.operations[request.key] = {
         kind: "swap",
         out: out.toString(),
-        readyAt: this.clock() + 6_000,
+        readyAt: this.clock() + 3_000,
       };
       this.save(this.book);
     }
@@ -58,7 +58,7 @@ export class PracticeDesk implements Desk {
       this.book.operations[request.key] = {
         kind: "pay",
         out: request.amount.toString(),
-        readyAt: this.clock() + 12_000,
+        readyAt: this.clock() + 5_000,
       };
       this.save(this.book);
     }

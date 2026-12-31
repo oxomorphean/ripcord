@@ -19,13 +19,22 @@ export function POST(request: Request) {
     if (!owner.success || !returnTo.success) throw new Refusal("bad_request");
     // The site's own address goes into the passkey owner, never one the browser claims.
     const origin = process.env.RIPCORD_ORIGIN ?? new URL(request.url).origin;
-    return reply(
-      await service().prepare({
-        plan: body.plan,
-        returnTo: returnTo.data.trim(),
-        owner: { ...owner.data, rp_id: new URL(origin).hostname, origin },
-      }),
-      201,
-    );
+    const prepared = await service().prepare({
+      plan: body.plan,
+      returnTo: returnTo.data.trim(),
+      owner: { ...owner.data, rp_id: new URL(origin).hostname, origin },
+    });
+    return reply({ ...prepared, terms: terms() }, 201);
+  });
+}
+
+/** The documents NEAR wants an owner to see, as "Name=https://…" pairs set by whoever runs this. */
+function terms(): { name: string; url: string }[] {
+  return (process.env.RIPCORD_TERMS ?? "").split(";").flatMap((entry) => {
+    const [name, url] = [
+      entry.slice(0, entry.indexOf("=")).trim(),
+      entry.slice(entry.indexOf("=") + 1).trim(),
+    ];
+    return name && url.startsWith("https://") ? [{ name, url }] : [];
   });
 }

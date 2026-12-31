@@ -269,6 +269,9 @@ async function advanceBack(
     if (!back.leg.key) {
       const held = await read(() => desk.balance("ZEC"));
       if (held === null) return later(5_000, "waiting_for_desk");
+      // Stopped before the ZEC came in: it may still be on its way, and has to go home too.
+      const mayArrive = record.held === "0" && record.agent && !record.agent.depositClosed;
+      if (held === 0n && mayArrive) return later(30_000, "late_deposit");
       if (held === 0n) {
         back.stage = "landed";
         back.amount = "0";

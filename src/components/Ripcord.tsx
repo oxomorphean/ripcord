@@ -119,6 +119,12 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   // A plan armed from this browser is found again after a reload.
   useEffect(() => {
     let gone = false;
+    // A private link carries the plan after the #, which browsers never send to a server.
+    const [, id, token] = /^#plan=([\w-]{10,40})\.([\w-]{20,100})$/.exec(location.hash) ?? [];
+    if (id) {
+      localStorage.setItem(TICKET, JSON.stringify({ id, token }));
+      history.replaceState(null, "", location.pathname);
+    }
     const saved = localStorage.getItem(TICKET);
     if (!saved) return;
     try {
@@ -172,6 +178,17 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
       clearInterval(timer);
     };
   }, [ticket, life, quick, follow]);
+
+  // The tab itself says what happened, for when it sits in the background.
+  const landed = view?.sales.findLast((sale) => sale.dollars !== null);
+  const title = landed
+    ? `${words.soldTitle} ${formatMoney(Number(landed.dollars))} ${view!.plan.into}`
+    : view && life === "watching"
+      ? `ZEC ${formatPrice(view.price)}`
+      : null;
+  useEffect(() => {
+    document.title = title ? `${title} · Ripcord` : "Ripcord";
+  }, [title]);
 
   const { plan, spans } = useMemo(() => readSentence(text, price), [text, price]);
   const amount = plan.amount;
@@ -415,6 +432,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
         ) : running ? (
           <Running
             view={view}
+            link={ticket ? `${location.origin}/#plan=${ticket.id}.${ticket.token}` : ""}
             market={market}
             words={words}
             error={error}

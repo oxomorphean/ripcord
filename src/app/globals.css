@@ -845,17 +845,58 @@ footer {
 
 .deposit {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-  padding: 16px 20px;
+  gap: 24px;
+  padding: 16px 20px 16px 16px;
   border: 1px solid var(--line);
   border-radius: 14px;
   font-size: 15px;
 }
 
+.deposit-body {
+  display: grid;
+  align-content: center;
+  gap: 12px;
+  min-width: 0;
+}
+
 .deposit code {
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.deposit .hint {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.qr {
+  width: 176px;
+  height: 176px;
+  flex: none;
+}
+
+.arm blockquote {
+  max-height: 180px;
+  overflow: auto;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f8f7f3;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.arm figcaption {
+  font-size: 13px;
+  color: var(--soft);
+  margin-bottom: 6px;
+}
+
+.terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
   font-size: 14px;
 }
 
@@ -894,6 +935,13 @@ footer {
   }
   .go .actions > * {
     flex: 1;
+  }
+  /* On the phone that holds the wallet there is nothing to scan with. */
+  .qr {
+    display: none;
+  }
+  .deposit {
+    padding: 16px;
   }
   .outside dl,
   .arm {

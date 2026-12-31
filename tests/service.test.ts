@@ -56,9 +56,50 @@ async function armed(service: Service, text = "10 ZEC, stop at 850") {
     returnTo: HOME,
     owner: passkey.owner,
   });
-  await service.sign(view.id, passkey.sign(intent.intent));
+  await service.sign(view.id, passkey.sign(intent.intent), true);
   return { id: view.id, token };
 }
+
+describe("ZEC that arrives late", () => {
+  it("is sent home when the plan was stopped before it came", async () => {
+    const service = build();
+    const { id } = await armed(service);
+    expect((await service.stop(id)).life).toBe("returning");
+    await pass(service, 3, 40);
+    expect(service.read(id)).toMatchObject({ life: "returning", code: "late_deposit" });
+
+    mock.fund([...mock.agents.keys()][0], "1000000000");
+    await pass(service, 4, 40);
+    expect(service.read(id).life).toBe("done");
+    expect(mock.payouts).toHaveLength(1);
+    expect(mock.payouts[0]).toMatchObject({ recipient: HOME, amount: "1000000000" });
+  });
+
+  it("stops waiting once the address is closed", async () => {
+    const service = build();
+    const [stopped, left] = [await armed(service), await armed(service)];
+    await service.stop(stopped.id);
+    mock.expireDeposits();
+    await pass(service, 3, 40);
+    expect(service.read(stopped.id).life).toBe("done");
+    expect(service.read(left.id)).toMatchObject({ life: "done", code: "deposit_expired" });
+  });
+});
+
+it("refuses a signature without the owner's acceptance", async () => {
+  const service = build();
+  const passkey = softPasskey();
+  const { view, intent, summary } = await service.prepare({
+    plan: plan("10 ZEC, stop at 850"),
+    returnTo: HOME,
+    owner: passkey.owner,
+  });
+  expect(summary).toContain("Create an agent");
+  await expect(service.sign(view.id, passkey.sign(intent.intent), false)).rejects.toThrow(
+    "not_accepted",
+  );
+  expect(mock.agents.size === 0 || service.read(view.id).life === "signing").toBe(true);
+});
 
 describe("a practice price drop", () => {
   const noAddress = (text: string) => readSentence(text, 1000).plan;
@@ -69,12 +110,13 @@ describe("a practice price drop", () => {
       noAddress("12 ZEC, sell half at -10%, the rest at -20%"),
     );
     await service.drill(view.id);
-    await pass(service, 40, 2);
+    await pass(service, 60, 2);
     const after = service.read(view.id);
     expect(after.sales.map((sale) => sale.stage)).toEqual(["landed", "landed"]);
     expect(after.life).toBe("done");
     expect(after.drill).toBe(false);
     // Sold near its own level, not at the bottom of the made-up move.
+    expect(Number(after.sales[0].dollars)).toBeGreaterThan(6 * 880);
     expect(Number(after.sales[1].dollars)).toBeGreaterThan(6 * 780);
   });
 
@@ -187,7 +229,7 @@ describe("arming with real money", () => {
     });
     const forged = thief.sign(intent.intent);
     forged.credential.id = real.owner.credential_id;
-    await expect(service.sign(view.id, forged)).rejects.toMatchObject({
+    await expect(service.sign(view.id, forged, true)).rejects.toMatchObject({
       code: "wallet_request_signature_invalid",
     });
     expect(service.read(view.id).life).toBe("signing");

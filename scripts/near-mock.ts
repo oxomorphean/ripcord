@@ -72,6 +72,8 @@ export interface NearMock {
   /** Makes the next matching call fail in a documented way. */
   trouble: { path: string; mode: "drop_after" | "drop_before" | "rate_limited" }[];
   fund(agentId: string, amount: string): void;
+  /** Ends every unpaid deposit address, as NEAR does after four days. */
+  expireDeposits(): void;
   close(): Promise<void>;
 }
 
@@ -98,6 +100,11 @@ export async function startNearMock(
   const operations = new Map<string, Operation>();
   const byKey = new Map<string, string>();
   const mock: Omit<NearMock, "url" | "close"> = {
+    expireDeposits() {
+      for (const { status: known } of operations.values())
+        if (known.type === "deposit" && known.status === "PENDING_DEPOSIT")
+          Object.assign(known, { status: "FAILED", failure_code: "deposit_expired" });
+    },
     agents,
     calls: [],
     payouts: [],
@@ -220,7 +227,11 @@ export async function startNearMock(
               timeout: 300_000,
             },
           },
-          preview: { summary: "Create agent" },
+          preview: {
+            summary:
+              "Create an agent that can swap and withdraw to 2 listed addresses, and give one grant to act. " +
+              "(Stand-in text: this server is not NEAR and holds no money.)",
+          },
         },
       ];
     }
