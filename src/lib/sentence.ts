@@ -1,0 +1,538 @@
+import { DEFAULT_DAYS, MAX_DAYS, type Exit, type Level, type Plan } from "./plan";
+
+/**
+ * Reads a plan out of a sentence, in English or Vietnamese, on the reader's own device.
+ *
+ * There is deliberately no AI service here: sending the sentence to one would hand a third party
+ * the exact price the app promises to keep private.
+ */
+
+export type SpanKind = "amount" | "level" | "share" | "into" | "days" | "address" | "trailing";
+export interface Span {
+  kind: SpanKind;
+  start: number;
+  end: number;
+  /** Which exit the words belong to, for level, share and trailing. */
+  exit?: number;
+}
+export interface Reading {
+  plan: Plan;
+  spans: Span[];
+}
+
+/** Letters keep their length when accents are dropped, so every index still points at the original. */
+export function fold(text: string): string {
+  let out = "";
+  for (const char of text) {
+    if (char === "đ" || char === "Đ") {
+      out += "d";
+      continue;
+    }
+    const plain = char
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+    out +=
+      plain.length === char.length
+        ? plain
+        : char.toLowerCase().slice(0, char.length).padEnd(char.length, " ");
+  }
+  return out;
+}
+
+const NUMBER = String.raw`\d+(?:[.,]\d+)*`;
+
+/** "1,250.5", "1.250,5", "0,5" and "1.250" all mean what their writer meant. */
+export function readNumber(raw: string): number {
+  const lastDot = raw.lastIndexOf(".");
+  const lastComma = raw.lastIndexOf(",");
+  if (lastDot >= 0 && lastComma >= 0) {
+    const decimal = lastDot > lastComma ? "." : ",";
+    const group = decimal === "." ? /,/g : /\./g;
+    return Number(raw.replace(group, "").replace(decimal, "."));
+  }
+  const mark = lastDot >= 0 ? "." : lastComma >= 0 ? "," : "";
+  if (!mark) return Number(raw);
+  const parts = raw.split(mark);
+  const grouped =
+    parts.length > 2 || (parts[1].length === 3 && parts[0] !== "0" && parts[0].length <= 3);
+  return Number(grouped ? parts.join("") : parts.join("."));
+}
+
+/**
+ * Without its accents "rồi" (then) is spelled like "rơi" (falls), and "đặt" (place) like "đạt"
+ * (reaches). An accented word therefore has to carry the right accents to count. An unaccented one
+ * counts only when the whole sentence is Vietnamese typed without accents.
+ */
+interface Lexicon {
+  pattern: RegExp;
+  accents: Record<string, string[]>;
+  /** Needs its accents even in a sentence typed without any, because English uses the bare word. */
+  strict?: string[];
+}
+
+const FALL: Lexicon = {
+  pattern:
+    /\b(?:drops?|falls?|fell|dips?|loses?|lose|down|below|under|crash(?:es)?|stop(?:[- ]?loss)?|floor|sl|trail(?:s|ing)?|giam|rot|roi|xuong|tut|duoi|mat|sap|cat lo|lo|thung|san|con(?=\s+\$?\d))\b/,
+  accents: {
+    giam: ["giảm"],
+    rot: ["rớt", "rọt"],
+    roi: ["rơi"],
+    xuong: ["xuống"],
+    tut: ["tụt"],
+    duoi: ["dưới"],
+    mat: ["mất"],
+    sap: ["sập"],
+    "cat lo": ["cắt lỗ"],
+    lo: ["lỗ"],
+    thung: ["thủng"],
+    san: ["sàn"],
+    con: ["còn"],
+  },
+};
+const RISE: Lexicon = {
+  pattern:
+    /\b(?:rises?|climbs?|gains?|up|above|over|take[- ]?profit|target|tp|pumps?|tang|len|tren|vuot|chot loi|chot|lai|loi)\b/,
+  accents: {
+    tang: ["tăng"],
+    len: ["lên"],
+    tren: ["trên"],
+    vuot: ["vượt"],
+    "chot loi": ["chốt lời"],
+    chot: ["chốt"],
+    lai: ["lãi"],
+    loi: ["lời"],
+  },
+  strict: ["lai"],
+};
+/** Words that point at a price without saying from which side; the current price decides. */
+const TOUCH: Lexicon = {
+  pattern:
+    /\b(?:reach(?:es)?|hits?|touch(?:es)?|at|price|gets? to|cham|dat|ve|toi|den|tai|gia|o)\b/,
+  accents: {
+    cham: ["chạm"],
+    dat: ["đạt"],
+    ve: ["về"],
+    toi: ["tới"],
+    den: ["đến"],
+    tai: ["tại"],
+    gia: ["giá"],
+    o: ["ở"],
+  },
+};
+const TRAIL: Lexicon = {
+  pattern:
+    /\b(?:trail(?:s|ing)?|from (?:the |its )?(?:top|peak|high(?:est)?)|below (?:the |its )?(?:top|peak|high)|follow(?:s|ing)?(?: (?:it|the price))?(?: up)?|tu dinh|so voi dinh|bam (?:theo )?(?:gia|dinh)|theo (?:gia|dinh)|duoi theo)\b/,
+  accents: {
+    "tu dinh": ["từ đỉnh"],
+    "so voi dinh": ["so với đỉnh"],
+    "theo gia": ["theo giá"],
+    "theo dinh": ["theo đỉnh"],
+    "bam theo gia": ["bám theo giá"],
+    "bam theo dinh": ["bám theo đỉnh"],
+    "bam gia": ["bám giá"],
+    "bam dinh": ["bám đỉnh"],
+    "duoi theo": ["đuổi theo"],
+  },
+};
+const HALF: Lexicon = {
+  pattern: /\b(?:half|mot nua|1\/2|nua)\b/,
+  accents: { nua: ["nửa"], "mot nua": ["một nửa"] },
+};
+const THIRD: Lexicon = {
+  pattern: /\b(?:a third|one third|1\/3|mot phan ba)\b/,
+  accents: { "mot phan ba": ["một phần ba"] },
+};
+const QUARTER: Lexicon = {
+  pattern: /\b(?:a quarter|one quarter|1\/4|mot phan tu)\b/,
+  accents: { "mot phan tu": ["một phần tư"] },
+};
+const REST: Lexicon = {
+  pattern:
+    /\b(?:the rest|rest|remaining|the other half|other half|phan con lai|nua con lai|con lai|nua kia|not)\b/,
+  accents: {
+    "phan con lai": ["phần còn lại"],
+    "nua con lai": ["nửa còn lại"],
+    "con lai": ["còn lại"],
+    "nua kia": ["nửa kia"],
+    not: ["nốt"],
+  },
+  strict: ["not"],
+};
+const SELL: Lexicon = {
+  pattern:
+    /\b(?:sell|swap|exit|move|convert|turn|cash out|keep|ban|doi|thoat|chuyen|rut|xa|chot|giu)\b/,
+  accents: {
+    ban: ["bán"],
+    doi: ["đổi"],
+    thoat: ["thoát"],
+    chuyen: ["chuyển"],
+    rut: ["rút"],
+    xa: ["xả"],
+    chot: ["chốt"],
+    giu: ["giữ"],
+  },
+};
+const KEEP: Lexicon = {
+  pattern: /\b(?:keep|hold|giu|giu lai)\b/,
+  accents: { giu: ["giữ"], "giu lai": ["giữ lại"] },
+};
+const CUT: Lexicon = {
+  pattern:
+    /(?:[;.!?](?=\s|$)|,(?=\s)|\n|\b(?:and|then|but|or|va|roi|nhung|hoac|con(?!\s+(?:lai\b|\$?\d)))\b)/,
+  accents: { va: ["và"], roi: ["rồi"], nhung: ["nhưng"], hoac: ["hoặc"], con: ["còn"] },
+};
+
+const BARE_VIETNAMESE =
+  /\b(?:giam|giu|neu|khi|thi|sang|duoi|tang|dinh|trong|ngay|toan bo|het|cat lo|chot)\b/;
+
+interface Word {
+  start: number;
+  end: number;
+  text: string;
+}
+
+class Text {
+  readonly folded: string;
+  private readonly raw: string;
+  private readonly bareVietnamese: boolean;
+
+  constructor(raw: string) {
+    this.raw = raw.toLowerCase().length === raw.length ? raw.toLowerCase() : raw;
+    this.folded = fold(raw);
+    this.bareVietnamese = this.folded === this.raw && BARE_VIETNAMESE.test(this.folded);
+  }
+
+  find(lexicon: Lexicon): Word[] {
+    const found: Word[] = [];
+    for (const match of this.folded.matchAll(new RegExp(lexicon.pattern.source, "g"))) {
+      const start = match.index;
+      const end = start + match[0].length;
+      const accented = lexicon.accents[match[0]];
+      if (accented) {
+        const raw = this.raw.slice(start, end);
+        const bare = raw === match[0];
+        if (
+          bare
+            ? !this.bareVietnamese || lexicon.strict?.includes(match[0])
+            : !accented.includes(raw)
+        )
+          continue;
+      }
+      found.push({ start, end, text: match[0] });
+    }
+    return found;
+  }
+}
+
+function overlaps(a: { start: number; end: number }, b: { start: number; end: number }): boolean {
+  return a.start < b.end && b.start < a.end;
+}
+
+/** Splits where one instruction ends and the next begins. */
+function clauses(source: Text): Word[] {
+  const text = source.folded;
+  const out: Word[] = [];
+  let from = 0;
+  for (const cut of source.find(CUT)) {
+    if (cut.start > from)
+      out.push({ start: from, end: cut.start, text: text.slice(from, cut.start) });
+    from = cut.end;
+  }
+  if (from < text.length) out.push({ start: from, end: text.length, text: text.slice(from) });
+  return out;
+}
+
+/** `price` settles which side a bare "at 800" sits on. Without it, "at" reads as a stop. */
+export function readSentence(typed: string, price: number | null = null): Reading {
+  const input = typed.normalize("NFC");
+  const source = new Text(input);
+  const text = source.folded;
+  const spans: Span[] = [];
+  const taken: { start: number; end: number }[] = [];
+  const claim = (start: number, end: number) => taken.push({ start, end });
+  const free = (word: { start: number; end: number }) =>
+    !taken.some((used) => overlaps(used, word));
+
+  // An address first: its digits must never be read as an amount or a price.
+  let address: string | null = null;
+  const addressMatch = /0x[0-9a-f]{40}(?![0-9a-f])/.exec(text);
+  if (addressMatch) {
+    const end = addressMatch.index + 42;
+    address = input.slice(addressMatch.index, end);
+    spans.push({ kind: "address", start: addressMatch.index, end });
+    claim(addressMatch.index, end);
+  }
+
+  // "12 ZEC".
+  let amount: number | null = null;
+  const amountMatch = new RegExp(`(?<![\\w.,$])(${NUMBER})\\s*(?:zec|zcash)\\b`).exec(text);
+  if (amountMatch) {
+    const value = readNumber(amountMatch[1]);
+    if (value > 0 && value <= 1_000_000) {
+      amount = Math.round(value * 1e8) / 1e8;
+      const end = amountMatch.index + amountMatch[0].length;
+      spans.push({ kind: "amount", start: amountMatch.index, end });
+      claim(amountMatch.index, end);
+    }
+  }
+
+  // "for 30 days", "trong 2 tuan".
+  let days = DEFAULT_DAYS;
+  const daysMatch = new RegExp(
+    `(?<![\\w.,$])(${NUMBER})\\s*(days?|weeks?|months?|ngay|tuan|thang)\\b`,
+  ).exec(text);
+  if (daysMatch) {
+    const unit = daysMatch[2];
+    const scale = /^(?:week|tuan)/.test(unit) ? 7 : /^(?:month|thang)/.test(unit) ? 30 : 1;
+    const value = Math.round(readNumber(daysMatch[1]) * scale);
+    if (value >= 1) {
+      days = Math.min(MAX_DAYS, value);
+      const end = daysMatch.index + daysMatch[0].length;
+      spans.push({ kind: "days", start: daysMatch.index, end });
+      claim(daysMatch.index, end);
+    }
+  }
+
+  let into: Plan["into"] = "USDT";
+  // "800 usdt" is a price; only a token with no figure in front of it is what the reader receives.
+  const priceless = text.replace(
+    new RegExp(`${NUMBER}\\s*(?:usdt|usdc|usd|dollars?|do la|dola|do)\\b`, "g"),
+    (match) => " ".repeat(match.length),
+  );
+  for (const match of priceless.matchAll(/\b(?:usdc|usdt|tether|dollars?|usd|do la|dola|do)\b/g)) {
+    const raw = input.slice(match.index, match.index + match[0].length).toLowerCase();
+    // "đô" is dollars; "đó", "độ" and the English "do" are not.
+    if (/^do/.test(match[0]) && !/^(?:dollars?|đô(?: la)?|đôla|do la|dola)$/.test(raw)) continue;
+    if (match[0] === "usdc") into = "USDC";
+    spans.push({ kind: "into", start: match.index, end: match.index + match[0].length });
+    break;
+  }
+
+  const trails = source.find(TRAIL);
+  const falls = source.find(FALL);
+  const rises = source.find(RISE).filter((word) => !trails.some((trail) => overlaps(trail, word)));
+  const touches = source.find(TOUCH);
+  const sells = source.find(SELL);
+  const keeps = source.find(KEEP);
+
+  // Levels: every percent or dollar figure, each owned by the nearest direction word before it.
+  const figures: { word: Word; level: Level; start: number; end: number }[] = [];
+  for (const match of text.matchAll(
+    new RegExp(
+      `(?<![\\w.,$])([-+]?)(\\$?)\\s*(${NUMBER})\\s*(%|percent\\b|phan tram\\b|usdt\\b|usdc\\b|usd\\b|dollars?\\b|do la\\b|dola\\b|do\\b|k\\b|\\$)?|(\\$)\\s*(${NUMBER})(k\\b)?`,
+      "g",
+    ),
+  )) {
+    const start = match.index;
+    const end = start + match[0].trimEnd().length;
+    const word = { start, end, text: match[0] };
+    if (!free(word)) continue;
+    const raw = match[3] ?? match[6];
+    const unit = match[4] ?? "";
+    const value = readNumber(raw) * (unit === "k" || match[7] ? 1000 : 1);
+    if (!(value > 0)) continue;
+    if (/^(?:%|percent|phan tram)$/.test(unit)) {
+      if (value <= 95 || value === 100)
+        figures.push({ word, level: { unit: "percent", value }, start, end });
+      continue;
+    }
+    // A bare number counts as a price only next to a direction word, so "2 wallets" stays text.
+    const priced = Boolean(match[2] || match[5] || unit);
+    const near = [...falls, ...rises, ...touches].some(
+      (w) => w.end <= start && start - w.end <= 14,
+    );
+    if ((priced || near) && value <= 1_000_000)
+      figures.push({ word, level: { unit: "price", value }, start, end });
+  }
+
+  const parts = clauses(source);
+  const clauseOf = (at: number) => parts.findIndex((part) => at >= part.start && at < part.end);
+
+  type Draft = Exit & {
+    start: number;
+    end: number;
+    shareSpan?: { start: number; end: number };
+    shareSet: boolean;
+  };
+  const drafts: Draft[] = [];
+  const shares: {
+    value: number | "rest";
+    start: number;
+    end: number;
+    clause: number;
+    used: boolean;
+  }[] = [];
+  const addShare = (words: Word[], said: number | "rest") => {
+    for (const word of words) {
+      if (!free(word) || shares.some((s) => overlaps(s, word))) continue;
+      // "keep half" sells the other half.
+      const held = keeps.some((k) => k.end <= word.start && word.start - k.end <= 3);
+      const value = held && said !== "rest" ? 100 - said : said;
+      shares.push({
+        value,
+        start: word.start,
+        end: word.end,
+        clause: clauseOf(word.start),
+        used: false,
+      });
+    }
+  };
+  addShare(source.find(REST), "rest");
+  addShare(source.find(HALF), 50);
+  addShare(source.find(THIRD), 33.33);
+  addShare(source.find(QUARTER), 25);
+
+  for (const figure of figures) {
+    const clause = clauseOf(figure.start);
+    const sign = figure.word.text.trim()[0];
+    const before = (words: Word[]) =>
+      Math.max(-1, ...words.filter((w) => w.end <= figure.start).map((w) => w.end));
+    const after = (words: Word[]) => {
+      const next = words.filter((w) => w.start >= figure.end && clauseOf(w.start) === clause);
+      return next.length ? Math.min(...next.map((w) => w.start)) : Infinity;
+    };
+    const fallAt = before(falls);
+    const riseAt = before(rises);
+    const lead = Math.max(fallAt, riseAt);
+    const inClause = lead >= 0 && clauseOf(lead - 1) === clause;
+
+    // "sell 40%" is a share, not a level, when the figure follows a selling verb with no direction.
+    if (figure.level.unit === "percent") {
+      const lastSell = Math.max(
+        -1,
+        ...sells
+          .filter((w) => w.end <= figure.start && clauseOf(w.start) === clause)
+          .map((w) => w.end),
+      );
+      const closeSell =
+        lastSell >= 0 && figure.start - lastSell <= 6 && lastSell > (inClause ? lead : -1);
+      // "60% at -25%": the first figure is how much, the second is where.
+      const next = figures.find((f) => f.start >= figure.end && clauseOf(f.start) === clause);
+      const paired =
+        !inClause &&
+        next !== undefined &&
+        /\b(?:at|if|when|once|o|khi|neu|tai)\b/.test(text.slice(figure.end, next.start));
+      if ((closeSell || paired) && sign !== "-" && sign !== "+") {
+        const kept = keeps.some((w) => w.end === lastSell);
+        shares.push({
+          value: kept ? 100 - figure.level.value : figure.level.value,
+          start: figure.start,
+          end: figure.end,
+          clause,
+          used: false,
+        });
+        continue;
+      }
+    }
+    if (figure.level.value === 100 && figure.level.unit === "percent") continue;
+
+    let side: Exit["side"] | null = null;
+    if (sign === "-") side = "fall";
+    else if (sign === "+") side = "rise";
+    else if (inClause) side = fallAt > riseAt ? "fall" : "rise";
+    else {
+      const fallNext = after(falls);
+      const riseNext = after(rises);
+      if (fallNext !== Infinity || riseNext !== Infinity)
+        side = fallNext < riseNext ? "fall" : "rise";
+      else if (figure.level.unit === "price" && price !== null)
+        side = figure.level.value < price ? "fall" : "rise";
+      else if (lead >= 0) side = fallAt > riseAt ? "fall" : "rise";
+      else side = "fall";
+    }
+    if (!side) continue;
+    drafts.push({
+      side,
+      level: figure.level,
+      share: 100,
+      trailing: false,
+      start: figure.start,
+      end: figure.end,
+      shareSet: false,
+    });
+  }
+
+  // A share belongs to the exit in its own clause, or to the nearest one after it.
+  for (const share of shares) {
+    const same = drafts.filter((d) => !d.shareSet && clauseOf(d.start) === share.clause);
+    const ahead = drafts.filter((d) => !d.shareSet && d.start > share.start);
+    const behind = drafts.filter((d) => !d.shareSet && d.end <= share.start).reverse();
+    const target = same[0] ?? ahead[0] ?? behind[0];
+    if (!target) continue;
+    share.used = true;
+    target.shareSet = true;
+    target.shareSpan = { start: share.start, end: share.end };
+    if (share.value === "rest") target.share = -1;
+    else target.share = share.value;
+  }
+  for (const side of ["fall", "rise"] as const) {
+    const own = drafts.filter((d) => d.side === side);
+    const spoken = own
+      .filter((d) => d.shareSet && d.share > 0)
+      .reduce((sum, d) => sum + d.share, 0);
+    const open = own.filter((d) => d.share < 0 || !d.shareSet);
+    // Several levels with no shares split evenly; whatever was not said for takes what is left.
+    if (own.length > 1 || open.some((d) => d.share < 0))
+      for (const draft of open)
+        draft.share = Math.max(0, Math.round(((100 - spoken) / open.length) * 100) / 100);
+    if (own.length === 1 && own[0].share < 0) own[0].share = 100;
+  }
+
+  const kept = drafts.filter((d) => d.share > 0).slice(0, 4);
+  for (const trail of trails) {
+    const near = kept
+      .filter((d) => d.side === "fall" && d.level.unit === "percent")
+      .sort((a, b) => Math.abs(a.start - trail.start) - Math.abs(b.start - trail.start))[0];
+    if (near && !near.trailing) {
+      near.trailing = true;
+      spans.push({
+        kind: "trailing",
+        start: trail.start,
+        end: trail.end,
+        exit: kept.indexOf(near),
+      });
+    }
+  }
+  for (const side of ["fall", "rise"] as const) {
+    const own = kept.filter((d) => d.side === side);
+    let left = 100;
+    for (const draft of own) {
+      draft.share = Math.min(draft.share, Math.max(0, left));
+      left = Math.round((left - draft.share) * 100) / 100;
+    }
+  }
+
+  const exits: Exit[] = [];
+  for (const draft of kept) {
+    if (draft.share <= 0) continue;
+    const index = exits.length;
+    exits.push({
+      side: draft.side,
+      level: draft.level,
+      share: draft.share,
+      trailing: draft.trailing,
+    });
+    spans.push({ kind: "level", start: draft.start, end: draft.end, exit: index });
+    if (draft.shareSpan) spans.push({ kind: "share", ...draft.shareSpan, exit: index });
+  }
+
+  spans.sort((a, b) => a.start - b.start);
+  return { plan: { amount, exits, into, days, address }, spans };
+}
+
+const trim = (value: number, digits: number) => String(Number(value.toFixed(digits)));
+
+/** Writes a number back into the words it came from, keeping everything else as typed. */
+export function rewrite(typed: string, span: Span, value: number): string {
+  const input = typed.normalize("NFC");
+  const old = input.slice(span.start, span.end);
+  const digits = /\d+(?:[.,]\d+)*/.exec(old);
+  if (!digits) return input;
+  const isPercent = /%|percent|phần trăm|phan tram/i.test(old);
+  const next = trim(value, span.kind === "amount" ? 4 : isPercent ? 1 : value >= 100 ? 0 : 2);
+  let replaced = old.slice(0, digits.index) + next + old.slice(digits.index + digits[0].length);
+  // "$1.2k" must not turn into "$900k".
+  if (span.kind === "level" && !isPercent) replaced = replaced.replace(/(\d)\s*k\b/i, "$1");
+  return input.slice(0, span.start) + replaced + input.slice(span.end);
+}
