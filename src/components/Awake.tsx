@@ -17,6 +17,30 @@ export function Ringable({ words }: { words: Words }) {
 }
 
 /**
+ * Chrome turns off tabs that nobody has looked at for hours, and with them the watch. It leaves alone
+ * the pinned ones and those that may send notifications (support.google.com/chrome/answer/12929150).
+ */
+export function Dozing({ words }: { words: Words }) {
+  const [may, setMay] = useState(() =>
+    "Notification" in window ? Notification.permission : "granted",
+  );
+  if (may === "granted") return null;
+  return (
+    <>
+      {may === "denied" ? words.pinTab : words.mayDoze}{" "}
+      {may === "default" && (
+        <button
+          className="link"
+          onClick={() => void Notification.requestPermission().then(setMay, () => {})}
+        >
+          {words.allowNotes}
+        </button>
+      )}
+    </>
+  );
+}
+
+/**
  * A plan kept in this browser stops watching when the device sleeps, so its owner can keep the screen
  * on. That lasts for as long as the plan needs this page, whatever the page shows meanwhile.
  */

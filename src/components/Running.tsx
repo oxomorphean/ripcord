@@ -13,7 +13,7 @@ import {
   type SaleView,
 } from "@/lib/view";
 import { formatMoney, formatPrice, formatZec, type Words } from "@/lib/words";
-import { Awake, Ringable, type useAwake } from "./Awake";
+import { Awake, Ringable, Dozing, type useAwake } from "./Awake";
 import { Approve, Deposit, Shield, type PayDesk } from "./Pay";
 
 const time = (at: number) =>
@@ -122,6 +122,11 @@ export function Running({
         {needsPage(view) && Number(view.left) > 0 && (
           <p className="hint">
             {words.keepOpen} <Ringable words={words} /> <Awake words={words} {...awake} />
+          </p>
+        )}
+        {needsPage(view) && !view.practice && Number(view.left) > 0 && (
+          <p className="hint doze">
+            <Dozing words={words} />
           </p>
         )}
         {view.unwatched && !view.practice && !over && (

@@ -567,3 +567,17 @@ test("shields ZEC that came back", async ({ page }) => {
   await expect(page.getByText("NoirWallet is shielding it.")).toBeVisible();
   expect(await noirWindows(page)).toEqual(["pay", "shield"]);
 });
+
+test("asks to be left running, until the browser lets it notify", async ({ page }) => {
+  await page.addInitScript(() => {
+    const note = { permission: "default", requestPermission: async () => "default" };
+    Object.defineProperty(window, "Notification", { value: note });
+  });
+  await hold(page);
+  await expect(page.getByText("may turn off a tab left alone for hours")).toBeVisible();
+  await page.evaluate(() => {
+    Object.assign(Notification, { requestPermission: async () => "granted" });
+  });
+  await page.getByRole("button", { name: "Allow notifications" }).click();
+  await expect(page.getByText("may turn off a tab left alone for hours")).toHaveCount(0);
+});
