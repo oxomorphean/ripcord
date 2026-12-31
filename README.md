@@ -9,8 +9,8 @@ ZEC becomes USDT or USDC on BNB Chain.
 
 A stop price on an exchange is a secret you share with the exchange, and holding ZEC there gives up
 the reason to hold ZEC. Ripcord keeps the ZEC in your own wallet and the stop price in your own
-browser. Until you sell, our server and NEAR are not told your price, your amount, your addresses or
-that you have a plan.
+browser. Until you sell, our server and NEAR are not told your price, your exact amount, your addresses
+or that you have a plan.
 
 ## Try it
 
