@@ -1,51 +1,24 @@
-import { z } from "zod";
-import { getJson } from "@/lib/server/fetch";
+import { recentHours } from "@/lib/server/history";
 import { answer, reply } from "@/lib/server/http";
 import { Refusal } from "@/lib/refusal";
+import type { Series } from "@/lib/series";
 
 export const dynamic = "force-dynamic";
 
-const rows = z.array(
-  z.tuple([z.number(), z.string(), z.string(), z.string(), z.string()]).rest(z.unknown()),
-);
-let kept: { at: number; body: unknown } | null = null;
-let asking: Promise<unknown> | null = null;
-
-const HOUR = 3_600_000;
-/** The most bars one answer holds. */
-const PAGE = 1_000;
-
-async function page(from: number) {
-  const { status, body } = await getJson(
-    "https://data-api.binance.vision/api/v3/klines?symbol=ZECUSDT&interval=1h" +
-      `&startTime=${from}&limit=${PAGE}`,
-  );
-  if (status !== 200) throw new Refusal("no_history", 503);
-  return rows.parse(body);
-}
-
-/** The last 83 days by the hour. The year behind it is a file in this repository. */
-async function ask(): Promise<unknown> {
-  const now = Math.floor(Date.now() / HOUR) * HOUR;
-  const pages = [page(now - (2 * PAGE - 1) * HOUR), page(now - (PAGE - 1) * HOUR)];
-  const bars = (await Promise.all(pages)).flat();
-  // Every place in the list stands for an hour, so a missing one would shift all that follow.
-  if (!bars.length || bars.some((bar, i) => bar[0] !== bars[0][0] + i * HOUR))
-    throw new Refusal("no_history", 503);
-  const result = {
-    source: "Binance ZECUSDT",
-    at: bars[0][0],
-    step: HOUR,
-    bars: bars.map((bar) => [Number(bar[2]), Number(bar[3]), Number(bar[4])]),
-  };
-  kept = { at: Date.now(), body: result };
-  return result;
-}
+const FRESH_MS = 120_000;
+let kept: { at: number; series: Series } | null = null;
+let asking: Promise<Series> | null = null;
 
 export function GET() {
   return answer(async () => {
-    if (kept && Date.now() - kept.at < 120_000) return reply(kept.body);
-    asking ??= ask().finally(() => (asking = null));
-    return reply(await asking);
+    if (kept && Date.now() - kept.at < FRESH_MS) return reply(kept.series);
+    asking ??= recentHours().finally(() => (asking = null));
+    try {
+      kept = { at: Date.now(), series: await asking };
+    } catch {
+      // Older hours are still true. They only end a little earlier.
+      if (!kept) throw new Refusal("no_history", 503);
+    }
+    return reply(kept.series);
   });
 }
