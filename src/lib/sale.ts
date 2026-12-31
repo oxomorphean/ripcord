@@ -208,6 +208,10 @@ export function viewOf(record: PlanRecord): PlanView {
           }
         : null,
     code:
+      // The page lets go of a plan that only waits for a late deposit, whatever else went wrong.
+      (record.life === "returning" && record.back?.code === "late_deposit"
+        ? record.back.code
+        : null) ??
       record.agent?.code ??
       record.sales.find((sale) => sale.stage === "review")?.code ??
       record.back?.code ??

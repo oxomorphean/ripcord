@@ -67,9 +67,12 @@ export function Arm({
       gone = true;
     };
   }, []);
-  const room = most === null ? null : whole(Math.max(0, most - (seen.payments - 1) * STEP_FEE));
-  const short = room !== null && seen.zec > room;
-  const fits = short ? whole(((plan.amount ?? 0) * room) / seen.zec) : 0;
+  // The watcher needs all of it in one deposit. The wallet pays for each sale when it comes.
+  const needs = by === "watcher" ? (plan.amount ?? 0) : seen.zec;
+  const payments = by === "watcher" ? 1 : seen.payments;
+  const room = most === null ? null : whole(Math.max(0, most - (payments - 1) * STEP_FEE));
+  const short = room !== null && needs > room;
+  const fits = short ? whole(((plan.amount ?? 0) * room) / needs) : 0;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -266,7 +269,7 @@ export function Arm({
         )}
         {short && (
           <p className="hint" role="status">
-            {words.walletHolds(formatZec(room), formatZec(seen.zec))}{" "}
+            {words.walletHolds(formatZec(room), formatZec(needs))}{" "}
             {fits > 0 && (
               <button type="button" className="link" onClick={() => onAmount(fits)}>
                 {words.useAmount(formatZec(fits))}

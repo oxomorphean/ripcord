@@ -159,6 +159,29 @@ it("sends home what comes after a stop, although a test payment came first", asy
   expect(service.read(id)).toMatchObject({ life: "done", back: { zec: "10" } });
 });
 
+it("lets go of a plan whose sale got stuck while more ZEC may still come", async () => {
+  const api = new AgentApi("mock-key", mock.url);
+  const desk = api.desk.bind(api);
+  api.desk = (agent, grant) => {
+    const real = desk(agent, grant);
+    real.swap = async () => {
+      throw new DeskError("policy_asset_denied", false);
+    };
+    return real;
+  };
+  const service = build(api);
+  const { id } = await armed(service);
+  mock.fund([...mock.agents.keys()][0], "1000000");
+  await pass(service, 6);
+  price = 840;
+  await pass(service, 30, 20);
+  expect(service.read(id)).toMatchObject({
+    life: "returning",
+    code: "late_deposit",
+    sales: [{ stage: "review" }],
+  });
+});
+
 it("gives the ZEC back when no sale can be made of it", async () => {
   const api = new AgentApi("mock-key", mock.url);
   const desk = api.desk.bind(api);

@@ -420,7 +420,8 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
       const most = await noirMost();
       if (!most) throw new Refusal(most === 0 ? "wallet_empty" : "wallet_silent");
       takeOver();
-      setText(withAmount(text, whole(most), price));
+      // The sentence may have changed while the wallet was asking.
+      setText((now) => withAmount(now, whole(most), price));
     } catch (problem) {
       say(problem instanceof Refusal ? problem : new Refusal("wallet_silent"));
     }

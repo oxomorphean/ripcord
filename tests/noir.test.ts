@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Declined, noirMost, noirPay } from "@/lib/noir";
+import { WORDS, formatZec } from "@/lib/words";
 
 const TX = "ab".repeat(32);
 afterEach(() => vi.unstubAllGlobals());
@@ -136,4 +137,11 @@ describe("paying with NoirWallet", () => {
     expect(await slow).toBeNull();
     vi.useRealTimers();
   });
+});
+
+it("does not take a large holding for an empty one", () => {
+  for (const words of Object.values(WORDS)) {
+    expect(words.walletHolds(formatZec(1234.5), "2,000")).toContain("1,234.5");
+    expect(words.walletHolds(formatZec(0), "2")).not.toContain("0 ZEC");
+  }
 });
