@@ -69,6 +69,12 @@ export interface PlanView {
   /** Since when the price has been past a level that has not fired yet. */
   crossedAt: number | null;
 }
+/** Whether a wallet plan still needs its page: a level to watch, or a question to ask. */
+export const needsPage = (view: PlanView) =>
+  view.wallet &&
+  view.life === "watching" &&
+  view.priceAt < view.expiresAt &&
+  (Number(view.left) > 0 || view.sales.some((sale) => sale.stage === "ask"));
 export interface MarketView {
   at: number;
   price: number | null;
@@ -100,33 +106,34 @@ export function traces(
   kept: boolean,
 ): Traces {
   const sales = view && !view.practice ? view.sales : [];
+  const amount = plan.amount ?? 0;
   const paid = sales.filter((x) => x.stage !== "ask" && !x.unseen && x.code !== "refunded");
   const returns = sales.reduce((sum, sale) => sum + sale.returned, 0);
-  const paidOut = paid.filter((sale) => !unsold(sale));
   const back = sales.reduce((sum, sale) => sum + sale.returned * Number(sale.zec), 0);
   const real = paid.length + returns > 0;
-  const side = plan.exits[0]?.side;
-  const exits = plan.exits.map((exit, index) => ({ ...exit, index }));
-  const planned = exits.filter((exit) => exit.side === side);
-  const share = Math.min(
-    100,
-    planned.reduce((sum, exit) => sum + exit.share, 0),
-  );
-  const parts = real ? paid.length : planned.length;
-  const payouts = real ? paidOut.length : planned.length;
-  const worths = real
-    ? paidOut.map((sale) => worth(sale, cost))
-    : planned.map(({ index }) => levels.find((level) => level.index === index)?.dollars ?? null);
-  const known = worths.filter((money) => money !== null);
-  const sold = real
-    ? paid.reduce((sum, sale) => sum + Number(sale.zec), back)
-    : ((plan.amount ?? 0) * share) / 100;
+  // Before the first payment: the sales that wait for one, and the levels that would follow them.
+  const shown = real ? paid : sales;
+  const side = plan.exits[sales[0]?.exit ?? 0]?.side;
+  const ahead =
+    real || sales.some((sale) => sale.manual)
+      ? []
+      : plan.exits
+          .map((exit, index) => ({ ...exit, index }))
+          .filter((x) => x.side === side && !sales.some((sale) => sale.exit === x.index));
+  const paidOut = shown.filter((sale) => !unsold(sale));
+  const known = [
+    ...paidOut.map((sale) => worth(sale, cost)),
+    ...ahead.map(({ index }) => levels.find((level) => level.index === index)?.dollars ?? null),
+  ].filter((money) => money !== null);
+  const share = ahead.reduce((sum, exit) => sum + exit.share, 0);
+  const sold = shown.reduce((sum, sale) => sum + Number(sale.zec), back);
+  const zec = real ? sold : Math.min(amount, sold + (amount * share) / 100);
   return {
-    zec: Number((kept ? sold : (plan.amount ?? 0)).toFixed(8)),
+    zec: Number((kept ? zec : amount).toFixed(8)),
     back: Number(back.toFixed(8)),
     dollars: known.length ? known.reduce((sum, money) => sum + money, 0) : null,
-    payments: kept ? parts + returns : 1,
-    payouts,
+    payments: kept ? shown.length + ahead.length + returns : 1,
+    payouts: paidOut.length + ahead.length,
   };
 }
 

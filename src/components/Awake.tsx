@@ -16,11 +16,15 @@ export function Ringable({ words }: { words: Words }) {
   return silent && <b>{words.touchToRing}</b>;
 }
 
-/** A plan kept in this browser stops watching when the device sleeps, so the owner can keep it up. */
-export function Awake({ words }: { words: Words }) {
+/**
+ * A plan kept in this browser stops watching when the device sleeps, so its owner can keep the screen
+ * on. That lasts for as long as the plan needs this page, whatever the page shows meanwhile.
+ */
+export function useAwake(needed: boolean) {
   const [on, setOn] = useState(false);
+  const wanted = on && needed;
   useEffect(() => {
-    if (!on) return;
+    if (!wanted) return;
     let gone = false;
     let lock: WakeLockSentinel | null = null;
     const hold = async () => {
@@ -42,10 +46,14 @@ export function Awake({ words }: { words: Words }) {
       document.removeEventListener("visibilitychange", hold);
       void lock?.release();
     };
-  }, [on]);
+  }, [wanted]);
+  return { on, set: setOn };
+}
+
+export function Awake({ on, set, words }: ReturnType<typeof useAwake> & { words: Words }) {
   if (!("wakeLock" in navigator)) return null;
   return (
-    <button className="link" aria-pressed={on} onClick={() => setOn(!on)}>
+    <button className="link" aria-pressed={on} onClick={() => set(!on)}>
       {on ? words.awake : words.keepAwake}
     </button>
   );

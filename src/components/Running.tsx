@@ -4,9 +4,16 @@ import { useEffect, useState } from "react";
 import { shorten } from "@/lib/address";
 import { WATCH_RULES } from "@/lib/engine";
 import type { SignedQuote } from "@/lib/signed";
-import { unsold, worth, type MarketView, type PlanView, type SaleView } from "@/lib/view";
+import {
+  needsPage,
+  unsold,
+  worth,
+  type MarketView,
+  type PlanView,
+  type SaleView,
+} from "@/lib/view";
 import { formatMoney, formatPrice, formatZec, type Words } from "@/lib/words";
-import { Awake, Ringable } from "./Awake";
+import { Awake, Ringable, type useAwake } from "./Awake";
 import { Approve, Deposit, type PayDesk } from "./Pay";
 
 const time = (at: number) =>
@@ -32,6 +39,7 @@ export function Running({
   onDrill,
   onSell,
   pay,
+  awake,
   onNew,
 }: {
   view: PlanView;
@@ -47,10 +55,15 @@ export function Running({
   onDrill: () => void;
   onSell: () => void;
   pay: PayDesk;
+  awake: ReturnType<typeof useAwake>;
   onNew: () => void;
 }) {
   const late = view.life === "returning" && view.code === "late_deposit";
-  const over = view.life === "done" || view.life === "review" || late;
+  // The dollars are there and nothing is left. Only the chain's own word is still to come.
+  const through =
+    view.wallet && Number(view.left) === 0 && view.sales.every((sale) => sale.stage === "landed");
+  const life = through ? "done" : view.life;
+  const over = life === "done" || life === "review" || late;
   const [kept, setKept] = useState(false);
   const [now, setNow] = useState(view.priceAt);
   useEffect(() => {
@@ -58,9 +71,9 @@ export function Running({
     return () => clearInterval(timer);
   }, []);
   // Whatever went wrong, no new price means nobody is watching, and the owner has to know.
-  const stale = view.life === "watching" && now - view.priceAt > STALE_MS;
+  const stale = life === "watching" && now - view.priceAt > STALE_MS;
   // Stopped or out of time, and only waiting for a payment that was already made.
-  const ending = view.life === "watching" && Math.max(now, view.priceAt) >= view.expiresAt;
+  const ending = life === "watching" && Math.max(now, view.priceAt) >= view.expiresAt;
   // Selling again would wake the levels that a stopped plan still had.
   const shut = Math.max(now, view.priceAt) >= view.expiresAt && Number(view.left) > 0;
   const again = !shut && view.wallet && view.sales.some((sale) => sale.code === "refunded");
@@ -69,16 +82,16 @@ export function Running({
   return (
     <div className="running">
       <div className="running-state">
-        <p className="state" data-life={view.life}>
+        <p className="state" data-life={life}>
           <span className="lamp" aria-hidden="true" />
           <b>
             {view.sales.some((sale) => sale.stage === "ask")
               ? words.askTitle
               : view.sales.some(unsold)
                 ? words.running.review
-                : view.life === "watching" && view.sales.some(open)
+                : life === "watching" && view.sales.some(open)
                   ? words.selling
-                  : words.running[view.life]}
+                  : words.running[life]}
           </b>
           <span>
             {view.practice
@@ -87,7 +100,7 @@ export function Running({
                 ? words.running.wallet
                 : words.running.live}
           </span>
-          {view.life === "watching" && !view.practice && !ending && (
+          {life === "watching" && !view.practice && !ending && (
             <span>{words.until(view.expiresAt)}</span>
           )}
           {view.life === "watching" && view.crossedAt !== null && !view.sales.some(open) && (
@@ -101,14 +114,14 @@ export function Running({
               {words.stale(Math.round((now - view.priceAt) / 1000))}
             </span>
           ) : (
-            view.life === "watching" &&
+            life === "watching" &&
             !view.drill &&
             market?.price && <span>{words.sources(market.sources.length)}</span>
           )}
         </p>
-        {view.wallet && view.life === "watching" && !view.sales.length && (
+        {needsPage(view) && Number(view.left) > 0 && (
           <p className="hint">
-            {words.keepOpen} <Ringable words={words} /> <Awake words={words} />
+            {words.keepOpen} <Ringable words={words} /> <Awake words={words} {...awake} />
           </p>
         )}
         {late && <p className="hint">{words.late}</p>}
@@ -116,7 +129,7 @@ export function Running({
           <p className="hint">{words.practiceSale}</p>
         )}
         {ending && <p className="hint">{words.ending}</p>}
-        {(ending || view.life === "done") && view.stray && (
+        {(ending || life === "done") && view.stray && (
           <p className="hint">
             {words.stray(shorten(view.stray), shorten(view.plan.address ?? ""))}
           </p>

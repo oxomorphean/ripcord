@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readSentence } from "@/lib/sentence";
-import { newRecord, viewOf, watch } from "@/lib/sale";
+import { newRecord, sellNow, viewOf, watch } from "@/lib/sale";
 import { PRICE_MS, pace, traces } from "@/lib/view";
 
 const armed = (text: string) =>
@@ -59,6 +59,21 @@ describe("what the chains show", () => {
     sale.stage = "landed";
     sale.received = "5123000000000000000000";
     expect(seen()).toEqual({ zec: 6, back: 0, dollars: 5_123, payments: 1, payouts: 1 });
+  });
+  it("is one payment when everything is sold by hand, whatever the plan said", () => {
+    const record = armed(steps);
+    sellNow(record, 1000, 1_010_000);
+    const seen = traces(record.plan, viewOf(record), levels, 0.5, true);
+    expect(seen).toMatchObject({ zec: 12, payments: 1, payouts: 1 });
+    expect(seen.dollars).toBeCloseTo(11_940);
+  });
+  it("follows the side that broke", () => {
+    const record = armed("12 ZEC, stop 880, take profit 1300");
+    watch(record, 1310, 1_010_000);
+    watch(record, 1310, 1_031_000);
+    const seen = traces(record.plan, viewOf(record), levels, 0.5, true);
+    expect(seen).toMatchObject({ zec: 12, payments: 1, payouts: 1 });
+    expect(seen.dollars).toBeGreaterThan(15_000);
   });
   it("shows ZEC that came back, and no dollars for it", () => {
     const record = armed("12 ZEC, stop 900");

@@ -1040,7 +1040,21 @@ footer {
     width: 100%;
   }
   .go .actions > * {
-    flex: 1;
+    flex: auto;
+    padding: 0 12px;
+    white-space: nowrap;
+  }
+  .days {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .days button:not(.quiet) {
+    align-content: start;
+    padding: 12px 14px;
+  }
+  .days .quiet {
+    justify-self: start;
+    border-color: var(--line);
   }
   /* On the phone that holds the wallet there is nothing to scan with. */
   .qr {

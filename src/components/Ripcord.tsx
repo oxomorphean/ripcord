@@ -12,6 +12,7 @@ import { asDistances, rehearse } from "@/lib/rehearse";
 import { means, readSentence, rewrite, writeSentence } from "@/lib/sentence";
 import { DAYS, merge, toCandles, type Day, type Series } from "@/lib/series";
 import {
+  needsPage,
   PRICE_MS,
   pace,
   traces,
@@ -23,6 +24,7 @@ import {
 } from "@/lib/view";
 import { formatMoney, formatPrice, formatZec, WORDS, type Locale, type Words } from "@/lib/words";
 import { Arm } from "./Arm";
+import { useAwake } from "./Awake";
 import { PlanChart, type ChartLevel, type Trace } from "./PlanChart";
 import { RehearsalChart, type Played } from "./RehearsalChart";
 import type { PayDesk } from "./Pay";
@@ -418,6 +420,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   };
 
   const running = view !== null;
+  const awake = useAwake(view !== null && needsPage(view));
   // An armed plan keeps its owner's words only while they still read as that very plan.
   const written = !view
     ? ""
@@ -561,6 +564,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
             words={words}
             error={error}
             pay={pay}
+            awake={awake}
             onStop={() => act(keeper?.stop())}
             onSell={() => act(keeper?.sell())}
             onDrill={() => act(localDesk().drill())}

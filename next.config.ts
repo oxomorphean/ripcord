@@ -18,6 +18,7 @@ const config: NextConfig = {
           {
             key: "Content-Security-Policy",
             // The page talks to its own server and nobody else, so a plan cannot leak sideways.
+            // Inline scripts stay allowed because wallet extensions may add themselves that way.
             value:
               "default-src 'self'; script-src 'self' 'unsafe-inline'" +
               (development ? " 'unsafe-eval'" : "") +

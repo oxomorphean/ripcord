@@ -36,6 +36,9 @@ test("NoirWallet opens with the sale filled in, and the dollars land", async ({ 
   await expect(page.locator(".sale")).toHaveAttribute("data-stage", "landed", { timeout: 45_000 });
   await expect(page.getByRole("link", { name: "See on BscScan" })).toBeVisible();
   await expect(page).toHaveTitle(/^Sold .* USDT/);
+  // Nothing is left to watch or to stop, also while the chain has yet to confirm the payout.
+  await expect(page.locator(".state")).toContainText("Finished");
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -322,6 +325,45 @@ test("a reload while the wallet is asking does not ask twice", async ({ page }) 
   await expect(page.getByText("Look there before you pay again")).toBeVisible();
   expect(await pays()).toBe(0);
   await expect(page.getByRole("button", { name: "Sell with NoirWallet" })).toBeEnabled();
+});
+
+test("the screen stays on until the last step of a plan is sold", async ({ page }) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const locks = { asked: 0, held: 0 };
+    const request = async () => {
+      locks.asked += 1;
+      locks.held += 1;
+      return { release: async () => void (locks.held -= 1) };
+    };
+    Object.defineProperty(navigator, "wakeLock", { value: { request } });
+    Object.assign(window, { locks });
+  });
+  const locks = () => page.evaluate(() => (window as unknown as { locks: object }).locks);
+  const market = { at: 0, price: 1000, sources: ["a", "b"], live: false, sealed: false };
+  await page.route("**/api/market", (route) => route.fulfill({ json: market }));
+  const fall = async (price: number) => {
+    market.price = price;
+    await expect(page.locator("header")).toContainText(price.toLocaleString("en-US"));
+    await expect(page.locator(".state")).toContainText("Past the level");
+    await page.clock.fastForward(25_000);
+  };
+  await noir(page);
+  await hold(page, "12 ZEC, sell half at -10%, the rest at -20%");
+  await page.getByRole("button", { name: "Keep the screen on" }).click();
+  await page.getByRole("button", { name: "Everyone else" }).click();
+  await page.getByRole("button", { name: "You", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Screen stays on" })).toBeVisible();
+  await fall(880);
+  const [first, second] = [page.locator(".sale").nth(0), page.locator(".sale").nth(1)];
+  await expect(first).toHaveAttribute("data-stage", "landed", { timeout: 45_000 });
+  // The second level is still only watched by this page.
+  await expect(page.getByText("This page is the watcher")).toBeVisible();
+  expect(await locks()).toEqual({ asked: 1, held: 1 });
+  await fall(780);
+  await expect(second).toHaveAttribute("data-stage", "paying", { timeout: 15_000 });
+  await expect(page.getByText("This page is the watcher")).toHaveCount(0);
+  expect(await locks()).toEqual({ asked: 1, held: 0 });
 });
 
 test("the server never hears the level", async ({ page }) => {
