@@ -1,4 +1,4 @@
-import { arm, levelNow, sellAmount, step } from "./engine";
+import { arm, finished, levelNow, sellAmount, step } from "./engine";
 import { DOLLARS, ZEC, fromAtomic, zecToAtomic, type Dollar, type Plan } from "./plan";
 import type { Leg, Offer, PlanRecord, Sale } from "./record";
 import type { PlanView } from "./view";
@@ -50,6 +50,10 @@ export const current = ({ offers, amount }: Sale): Offer | undefined => {
   return last && (last.amount ?? amount) === amount ? last : undefined;
 };
 export const settled = (sale: Sale) => sale.stage === "landed" || sale.stage === "review";
+
+/** Nothing is left to watch for. Half sold on the way up and half on the way down is all of it too. */
+export const soldOut = ({ plan, watch: state, sales, remaining }: PlanRecord) =>
+  finished(plan, state) || (sales.length > 0 && remaining === "0");
 
 /** Feeds a trusted price to the plan and opens a sale for every exit that fired. */
 export function watch(record: PlanRecord, price: number, now: number): boolean {

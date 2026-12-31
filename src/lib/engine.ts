@@ -172,18 +172,16 @@ export function largestSale({ amount, exits }: Plan): number {
 }
 
 /**
- * How much each fired exit sells. Shares are of the ZEC held at arming; the last exit on a side that
+ * How much each fired exit sells. Shares are of the ZEC held at arming; the last sale on a side that
  * covers everything takes the remainder, so no dust is left behind by rounding.
  */
 export function sellAmount(plan: Plan, exit: number, held: bigint, remaining: bigint): bigint {
   const own = plan.exits[exit];
   const basis = BigInt(Math.round(own.share * 100));
   let amount = (held * basis) / 10_000n;
-  const side = plan.exits.filter((x) => x.side === own.side);
-  const total = side.reduce((sum, x) => sum + x.share, 0);
+  const total = plan.exits.filter((x) => x.side === own.side).reduce((sum, x) => sum + x.share, 0);
   if (own.share >= 99.99) amount = remaining;
-  else if (total >= 99.9 && side.at(-1) === own && amount * 100n >= remaining * 99n)
-    amount = remaining;
+  else if (total >= 99.9 && amount * 100n >= remaining * 99n) amount = remaining;
   return amount > remaining ? remaining : amount;
 }
 

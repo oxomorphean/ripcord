@@ -1,8 +1,7 @@
-import { finished } from "./engine";
 import { DOLLARS, ZEC, fromAtomic, zecLimit } from "./plan";
 import { DeskError, type Desk, type Operation } from "./desk";
 import type { GoingBack, PlanRecord, Sale } from "./record";
-import { confirmPayouts, leg, proven, settled, type Confirm } from "./sale";
+import { confirmPayouts, leg, proven, settled, soldOut, type Confirm } from "./sale";
 
 /**
  * Turns a fired exit into dollars on BNB Chain. Every step follows the same three rules:
@@ -331,7 +330,7 @@ export async function advance(record: PlanRecord, context: RunContext): Promise<
 
   const closed = () => record.sales.every((sale) => proven(sale, now, context.confirm));
   const ended = () => (record.sales.some(({ stage }) => stage === "review") ? "review" : "done");
-  if (record.life === "watching" && finished(record.plan, record.watch)) {
+  if (record.life === "watching" && soldOut(record)) {
     if (BigInt(record.remaining) > 0n) sendBack(record, "finished", now);
     else if (closed()) {
       // A sale that was given up, or a deposit larger than the plan, leaves ZEC behind.

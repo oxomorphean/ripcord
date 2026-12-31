@@ -185,6 +185,10 @@ describe("amounts", () => {
     let left = held;
     for (let i = 0; i < 3; i += 1) left -= sellAmount(p, i, held, left);
     expect(left).toBe(0n);
+    // Also when the furthest level was written first, so the last one written breaks first.
+    left = held;
+    for (const i of [2, 1, 0]) left -= sellAmount(p, i, held, left);
+    expect(left).toBe(0n);
   });
   it("never sell more than is left", () => {
     const p = plan("10 ZEC, sell half if it falls 10%, take profit at 1300");

@@ -1,5 +1,4 @@
 import { checkZcash } from "./address";
-import { finished } from "./engine";
 import { DOLLARS, ROOM, ZEC, fromAtomic, type Dollar } from "./plan";
 import type { Offer, PlanRecord, Sale } from "./record";
 import { Refusal } from "./refusal";
@@ -11,6 +10,7 @@ import {
   due,
   proven,
   settled,
+  soldOut,
   type Confirm,
 } from "./sale";
 
@@ -139,10 +139,7 @@ export async function advanceHold(record: PlanRecord, context: HoldContext): Pro
   const over = now >= record.expiresAt;
   // An unanswered question ends with the plan; a payment under way does not.
   if (over) dropAsked(record);
-  if (
-    (over || finished(record.plan, record.watch)) &&
-    record.sales.every((sale) => proven(sale, now, context.confirm))
-  )
+  if ((over || soldOut(record)) && record.sales.every((sale) => proven(sale, now, context.confirm)))
     record.life = record.sales.some((sale) => sale.stage === "review") ? "review" : "done";
 }
 

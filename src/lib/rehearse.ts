@@ -81,7 +81,7 @@ export function rehearse(plan: Plan, day: Series, cost: number, minutes = 0): Re
         const lands = Math.min(last, bar + Math.round((minutes * 60_000) / day.step));
         moving.push({ lands, quoted: price, exit: event.exit, level: event.level, part });
       }
-      over = finished(plan, state);
+      over = finished(plan, state) || free < 1e-9;
     }
     for (const { lands, quoted, exit, level, part } of moving) {
       if (lands !== bar) continue;

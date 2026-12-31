@@ -117,6 +117,19 @@ describe("a plan that leaves the ZEC in the wallet", () => {
     expect(Number(after.sales[0].dollars)).toBeCloseTo(8332.8, 0);
   });
 
+  it("is over once steps on both sides together have sold everything", async () => {
+    const desk = build();
+    await hold(desk, "10 ZEC, sell half at -10%, the rest at -20%, half at +10%, the rest at +20%");
+    for (const [i, to] of [890, 1110].entries()) {
+      await fall(desk, to);
+      const { offer } = (await desk.offer()).sales[i];
+      mock.swaps.get(offer!.address)!.state = "KNOWN_DEPOSIT_TX";
+      await pass(desk, 4, 10);
+    }
+    expect(peek(desk)).toMatchObject({ left: "0", life: "done" });
+    expect(mock.payouts).toHaveLength(2);
+  });
+
   it("notices a payment nobody told it about, even to an older address", async () => {
     const desk = build();
     await hold(desk);
