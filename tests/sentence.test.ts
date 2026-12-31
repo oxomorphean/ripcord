@@ -97,6 +97,18 @@ describe("reading a sentence", () => {
     ["10 ZEC, gãy 900 thì bán", 10, ["-900$@100"]],
     ["10 ZEC, sell at 15% down", 10, ["-15%@100"]],
     ["10 ZEC, sell when 15% below today", 10, ["-15%@100"]],
+    ["10 ZEC, tp 1200/1300, sl 900", 10, ["+1200$@50", "+1300$@50", "-900$@100"]],
+    ["10 ZEC, chốt lời 20%/40%", 10, ["+20%@50", "+40%@50"]],
+    ["10 ZEC, 50% TP 1200, 50% TP 1300, SL 900", 10, ["+1200$@50", "+1300$@50", "-900$@100"]],
+    // What the ZEC cost is no target, and selling again and again is not something this page does.
+    ["10 ZEC at $1100 each, stop 900", 10, ["-900$@100"]],
+    ["10 ZEC at 1100, sl 900", 10, ["-900$@100"]],
+    ["4 ZEC at 900 and 6 ZEC at 800", 10, ["-900$@40", "-800$@60"]],
+    ["10 ZEC, sell 2 ZEC every time it drops 5%", 10, []],
+    ["10 ZEC, cứ mỗi lần giảm 5% thì bán 2 ZEC", 10, []],
+    ["10 ZEC, sell if lower than 900", 10, ["-900$@100"]],
+    ["10 ZEC, sell if higher than 1300", 10, ["+1300$@100"]],
+    ["10 ZEC, sell if ZEC/USDT < 900", 10, ["-900$@100"]],
     // Ten percent of the value lost is not a price at ten percent of it.
     ["10 ZEC, sell if it loses 10% of its value", 10, ["-10%@100"]],
     ["10 ZEC, mất 10% giá trị thì bán", 10, ["-10%@100"]],

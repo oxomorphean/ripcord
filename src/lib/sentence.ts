@@ -96,6 +96,7 @@ const BEYOND = new RegExp(
   String.raw`(?<!\b(?:on|to|into|via|tren|sang|qua) )\b(?:btc|bitcoin|eth|ethereum|bnb|sol|solana|xmr|monero)(?:['’]s)?\s+(?:price\s+|gia\s+)?` +
     String.raw`(?:is\s+|goes?\s+)?(?:drops?|falls?|dips?|loses|crash(?:es)?|tanks?|plunges?|plummets?|slides?|sinks?|slips?|tumbles?|declines?|jumps?|soars?|surges?|spikes?|rallies|moves?|rises?|climbs?|gains?|doubles|triples|hits?|reach(?:es)?|breaks?|down|up|below|under|above|over|at|giam|rot|roi|tut|tang|len|xuong|cham|duoi|tren|ve)\b` +
     String.raw`(?:(?![,.;](?:\s|$)|\b(?:but|and|or|nhung|va|hoac)\b).)*` +
+    String.raw`|\b(?:every|each) time (?:it|zec|the price)\b[^,.;]*|\bmoi (?:lan|khi) (?:no |zec |gia )?(?:giam|tang|rot|roi|len|xuong)\b[^,.;]*` +
     String.raw`|\b(?:every|each|moi)\s+${NUMBER}\s*%(?:\s*(?:down|up|drop|giam|tang))?`,
   "g",
 );
@@ -111,6 +112,13 @@ const LOSS = new RegExp(
   String.raw`(?:\bi\s+(?:lose|lost)|\bi['’]?m\s+down|\b(?:max(?:imum)?|total)\s+loss|\brisk|(?<!\b(?:cat|dung|chan) )\blo)` +
     String.raw`(?:\s+(?:of|over|more than|about|qua|hon|khoang|toi da))*\s*[:=]?\s*(?:\$\s*${NUMBER}k?|${NUMBER}\s*k?\s*${MONEY})(?!\s*%)`,
   "g",
+);
+const TARGETS =
+  /\b(?:tp|take[- ]?profits?|targets?|chot loi|chot)\s*(?:at|o|:)?\s*\$?\d+(?:[.,]\d+)?%?(?:\s*\/\s*\$?\d+(?:[.,]\d+)?%?)+/g;
+/** "12 ZEC at 1100, stop 900": without a word for selling, the first figure is what they cost. */
+const HELD_AT = new RegExp(
+  String.raw`^(?:(?!\b(?:sell|swap|exit|ban|chot|cat|thoat)\b).)*?\b(?:zec|zcash)\s+(?:at|@|o|gia)\s+(\$?\s*${NUMBER}(?:\s*${MONEY})?(?:\s+each)?)` +
+    String.raw`(?=\s*[,;.]?\s+(?:with\s+|and\s+)?(?:a\s+)?(?:stop|sl|tp|take profit|target|cat lo|chot loi)\b)`,
 );
 /** "with 2% slippage", "fee under 1%". */
 const FEES = new RegExp(
@@ -171,7 +179,7 @@ interface Lexicon {
 
 const FALL: Lexicon = {
   pattern:
-    /\b(?:tanks?|plunges?|plummets?|slides?|sinks?|slips?|tumbles?|declines?|decreases?|drops?|falls?|fell|dips?|loses?|lose|down|below|under|crash(?:es)?|stop(?:[- ]?loss)?|loss|risk|floor|sl\d?|trail(?:s|ing)?|giam|rot|roi|xuong|tut|sut|ha|gay|duoi|mat|sap|cat lo|lo|thung|san|con(?=\s+\$?\d))\b|(?<=\b(?:zec|zcash|price|gia)\s*)(?:<=?|≤)(?=\s*\$?\d[\d.,]*(?![\d.,]*\s*%))/,
+    /\b(?:tanks?|plunges?|plummets?|slides?|sinks?|slips?|tumbles?|declines?|decreases?|drops?|falls?|fell|dips?|loses?|lose|down|below|under|(?:lower|less) than(?!\s*\$?[\d.,]+\s*%)|crash(?:es)?|stop(?:[- ]?loss)?|loss|risk|floor|sl\d?|trail(?:s|ing)?|giam|rot|roi|xuong|tut|sut|ha|gay|duoi|mat|sap|cat lo|lo|thung|san|con(?=\s+\$?\d))\b|(?<=\b(?:zec|zcash|price|gia)\s*(?:[/-]?\s*(?:usdt|usdc|usd)\s*)?)(?:<=?|≤)(?=\s*\$?\d[\d.,]*(?![\d.,]*\s*%))/,
   accents: {
     giam: ["giảm"],
     rot: ["rớt", "rọt"],
@@ -193,7 +201,7 @@ const FALL: Lexicon = {
 };
 const RISE: Lexicon = {
   pattern:
-    /\b(?:jumps?|soars?|surges?|spikes?|rall(?:y|ies)|increases?|rises?|climbs?|gains?|up|above|over|(?:take[- ]?)?profit(?=\s*(?:at|of|:)?\s*\$?\d)|take[- ]?profit|target|ceiling|tp\d?|pumps?|tang|len|tren|vuot|chot loi|chot|lai|loi)\b|(?<=\b(?:zec|zcash|price|gia)\s*)(?:>=?|≥)(?=\s*\$?\d[\d.,]*(?![\d.,]*\s*%))/,
+    /\b(?:jumps?|soars?|surges?|spikes?|rall(?:y|ies)|increases?|rises?|climbs?|gains?|up|above|over|(?:higher|greater) than(?!\s*\$?[\d.,]+\s*%)|(?:take[- ]?)?profit(?=\s*(?:at|of|:)?\s*\$?\d)|take[- ]?profit|target|ceiling|tp\d?|pumps?|tang|len|tren|vuot|chot loi|chot|lai|loi)\b|(?<=\b(?:zec|zcash|price|gia)\s*(?:[/-]?\s*(?:usdt|usdc|usd)\s*)?)(?:>=?|≥)(?=\s*\$?\d[\d.,]*(?![\d.,]*\s*%))/,
   accents: {
     tang: ["tăng"],
     len: ["lên"],
@@ -457,6 +465,9 @@ export function readSentence(
     claim(match.index, match.index + match[0].length);
   }
 
+  const cost = HELD_AT.exec(text);
+  if (cost) claim(cost[0].length - cost[1].length, cost[0].length);
+
   let into: Plan["into"] = "USDT";
   // "800 usdt" is a price; only a token with no figure in front of it is what the reader receives.
   const priceless = text.replace(
@@ -490,7 +501,9 @@ export function readSentence(
     as?: string;
     tail?: string;
   }[] = [];
-  for (const match of text.matchAll(
+  // "tp 1200/1300/1400" is a list of targets. "Stop 900/950" could be anything, so it is not read.
+  const listing = text.replace(TARGETS, (list) => list.replaceAll("/", " "));
+  for (const match of listing.matchAll(
     new RegExp(
       `(?<![\\w.,$/])([-+]?)(\\$?)\\s*(${NUMBER})(?!\\s?/\\s?\\d|[\\d.,]*\\d)\\s*(%|percent\\b|phan tram\\b|usdt\\b|usdc\\b|usd\\b|dollars?\\b|do la\\b|dola\\b|do\\b|k\\b|\\$)?|(\\$)\\s*(${NUMBER})(k\\b)?`,
       "g",
@@ -676,7 +689,12 @@ export function readSentence(
       const paired =
         !inClause &&
         next !== undefined &&
-        /\b(?:at|if|when|once|o|khi|neu|tai)\b/.test(text.slice(figure.end, next.start));
+        (/\b(?:at|if|when|once|o|khi|neu|tai)\b/.test(text.slice(figure.end, next.start)) ||
+          // "50% TP 1200".
+          (next.level.unit === "price" &&
+            /^\s*(?:tp\d?|sl\d?|take[- ]?profit|target|stop(?:[- ]?loss)?)\s*[@:]?\s*$/.test(
+              text.slice(figure.end, next.start),
+            )));
       if ((closeSell || paired) && figure.level.value <= 100 && sign !== "-" && sign !== "+") {
         const kept = keeps.some((w) => w.end === lastSell);
         shares.push({
