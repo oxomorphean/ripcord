@@ -367,7 +367,8 @@ describe("when things go wrong", () => {
         "10 ZEC, stop at 850",
         "10 ZEC, sell half if it falls 10%, the rest at 14%",
         "7.77777777 ZEC, giảm 5%, 10%, 15%",
-      ][seed % 3];
+        "9.00000001 ZEC, sell a third at -10%, the rest at -14%, half at +10%, the rest at +20%",
+      ][seed % 4];
       const first = record(text);
       const held = BigInt(first.held);
       // Half of them have an account of their own, some with more ZEC in it than the plan sells.
@@ -377,7 +378,8 @@ describe("when things go wrong", () => {
       const end = await drive(
         first,
         desk,
-        () => 845,
+        // The last plan sells a part on the way up and the rest on the way down.
+        (s) => (seed % 4 === 3 && s < 300 ? 1110 : 845),
         6000,
         () => dice() < 0.12,
       );
