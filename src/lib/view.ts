@@ -77,8 +77,8 @@ export interface PlanView {
 export const needsPage = (view: PlanView) =>
   view.wallet &&
   view.life === "watching" &&
-  view.priceAt < view.expiresAt &&
-  (Number(view.left) > 0 || view.sales.some((sale) => sale.stage === "ask"));
+  ((Number(view.left) > 0 && view.priceAt < view.expiresAt) ||
+    view.sales.some((sale) => sale.stage === "ask"));
 export interface MarketView {
   at: number;
   price: number | null;

@@ -27,6 +27,8 @@ const UNSEEN_MS = 45 * 60_000;
 const LOST_MS = 3 * 3_600_000;
 /** A failed swap may still turn into a refund, so it is watched for a while before giving up. */
 const FAILED_MS = 3_600_000;
+/** A level can break minutes before the plan runs out, and its owner still has to get here. */
+const ANSWER_MS = 86_400_000;
 /** What the wallet needs to send ZEC that came back: one fee to shield it and one to pay, twice over. */
 const SPARE = 60_000n;
 /** NEAR's own fee for sending it back stands in the signed quote. This is for one without. */
@@ -137,18 +139,17 @@ export async function advanceHold(record: PlanRecord, context: HoldContext): Pro
   await confirmPayouts(record, now, context.confirm);
   if (record.life !== "watching") return;
   const over = now >= record.expiresAt;
-  // An unanswered question ends with the plan; a payment under way does not.
-  if (over) dropAsked(record);
+  if (over) dropAsked(record, ({ firedAt }) => now - firedAt > ANSWER_MS);
   if ((over || soldOut(record)) && record.sales.every((sale) => proven(sale, now, context.confirm)))
     record.life = record.sales.some((sale) => sale.stage === "review") ? "review" : "done";
 }
 
 /** Lets go of questions nobody answered. A one-time address keeps working, so it is kept in sight. */
-function dropAsked(record: PlanRecord) {
-  const open = record.sales.filter((sale) => sale.stage === "ask");
+function dropAsked(record: PlanRecord, which: (sale: Sale) => boolean = () => true) {
+  const open = record.sales.filter((sale) => sale.stage === "ask" && which(sale));
   const last = open.findLast((sale) => sale.offers.length)?.offers.at(-1);
   if (last) record.stray = last.address;
-  record.sales = record.sales.filter((sale) => sale.stage !== "ask");
+  record.sales = record.sales.filter((sale) => !open.includes(sale));
 }
 
 const asked = (record: PlanRecord) => {

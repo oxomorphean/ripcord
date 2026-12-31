@@ -73,19 +73,19 @@ export function Running({
   // Whatever went wrong, no new price means nobody is watching, and the owner has to know.
   const stale = life === "watching" && now - view.priceAt > STALE_MS;
   // Stopped or out of time, and only waiting for a payment that was already made.
-  const ending = life === "watching" && Math.max(now, view.priceAt) >= view.expiresAt;
-  // Selling again would wake the levels that a stopped plan still had.
-  const shut = Math.max(now, view.priceAt) >= view.expiresAt && Number(view.left) > 0;
-  const again = !shut && view.wallet && view.sales.some((sale) => sale.code === "refunded");
-  // One at a time, so that two broken levels never open two payments at once.
+  const out = Math.max(now, view.priceAt) >= view.expiresAt;
   const asked = view.sales.find((sale) => sale.stage === "ask");
+  const ending = life === "watching" && out && !asked;
+  // Selling again would wake the levels that a stopped plan still had.
+  const shut = out && Number(view.left) > 0;
+  const again = !shut && view.wallet && view.sales.some((sale) => sale.code === "refunded");
   return (
     <div className="running">
       <div className="running-state">
         <p className="state" data-life={life}>
           <span className="lamp" aria-hidden="true" />
           <b>
-            {view.sales.some((sale) => sale.stage === "ask")
+            {asked
               ? words.askTitle
               : view.sales.some(unsold)
                 ? words.running.review
@@ -100,7 +100,7 @@ export function Running({
                 ? words.running.wallet
                 : words.running.live}
           </span>
-          {life === "watching" && !view.practice && !ending && (
+          {life === "watching" && !view.practice && !out && (
             <span>{words.until(view.expiresAt)}</span>
           )}
           {view.life === "watching" && view.crossedAt !== null && !view.sales.some(open) && (
@@ -119,12 +119,12 @@ export function Running({
             market?.price && <span>{words.sources(market.sources.length)}</span>
           )}
         </p>
-        {needsPage(view) && Number(view.left) > 0 && (
+        {needsPage(view) && !out && Number(view.left) > 0 && (
           <p className="hint">
             {words.keepOpen} <Ringable words={words} /> <Awake words={words} {...awake} />
           </p>
         )}
-        {needsPage(view) && !view.practice && Number(view.left) > 0 && (
+        {needsPage(view) && !out && Number(view.left) > 0 && (
           <p className="hint doze">
             <Dozing words={words} />
           </p>
@@ -188,7 +188,7 @@ export function Running({
                     {view.plan.exits.some((exit) => exit.side === "fall") ? words.drop : words.lift}
                   </button>
                 )}
-                {!view.practice && view.life === "watching" && Number(view.left) > 0 && (
+                {!view.practice && !out && view.life === "watching" && Number(view.left) > 0 && (
                   <button className="quiet" onClick={onSell}>
                     {words.sellNow}
                   </button>
@@ -233,6 +233,7 @@ export function Running({
                 </div>
               )}
               {sale.proof && <Proof quote={sale.proof} words={words} />}
+              {/* One at a time, so that two broken levels never open two payments at once. */}
               {sale === asked && <Approve sale={sale} view={view} words={words} pay={pay} />}
             </li>
           ))}

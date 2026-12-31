@@ -73,7 +73,8 @@ The page follows [NoirWallet's Provider API](https://docs.zknoir.com/developers/
 its source does with each call.
 
 - When a level breaks, the wallet opens on the payment itself. A wallet that knows this page needs one
-  yes. It locks itself after 15 minutes, and then asks for its password first.
+  yes. It locks itself after 15 minutes, and then asks for its password first. Behind other tabs the
+  page rings until you come, and opens the wallet then. A no holds: it does not open again by itself.
 - Whoever holds 12 ZEC cannot sell 12, because the wallet's own fee is missing. The page asks the wallet
   for the most it can send, says so before you arm, and offers the amount that fits. "Keep all my ZEC"
   gets its number the same way. That number never leaves the page.

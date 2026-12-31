@@ -13,6 +13,7 @@ const PLANS = [
   "12 ZEC, sell half at -5%, the rest at -12%",
   "7.77 ZEC, trailing stop 8%",
   "3 ZEC, stop 900, take profit 1100",
+  "8 ZEC, sell half at -5%, the rest at -12%, half at +5%, the rest at +12%",
 ];
 
 interface Swap {

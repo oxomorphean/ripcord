@@ -228,6 +228,34 @@ describe("a plan that leaves the ZEC in the wallet", () => {
     expect(peek(desk).sales[0].stage).toBe("landed");
   });
 
+  it("still sells what broke just before the plan ran out", async () => {
+    const desk = build();
+    await hold(desk, "10 ZEC, sell half at -10%, the rest at -20%, for 1 day");
+    now = peek(desk).expiresAt - 60_000;
+    price = 890;
+    await pass(desk, 6);
+    expect(peek(desk).sales).toMatchObject([{ stage: "ask", zec: "5" }]);
+    // Its owner needs twenty minutes to get here. A level that breaks meanwhile is too late.
+    price = 700;
+    await pass(desk, 20, 60);
+    expect(peek(desk)).toMatchObject({ life: "watching", sales: [{ stage: "ask" }] });
+    const { offer } = (await desk.offer()).sales[0];
+    mock.swaps.get(offer!.address)!.state = "KNOWN_DEPOSIT_TX";
+    await pass(desk, 5, 10);
+    expect(peek(desk)).toMatchObject({ life: "done", left: "5", sales: [{ stage: "landed" }] });
+  });
+
+  it("lets go of a question that nobody answered for a day", async () => {
+    const desk = build();
+    await hold(desk, "10 ZEC, stop at 850, for 1 day");
+    now = peek(desk).expiresAt - 60_000;
+    await fall(desk);
+    const { offer } = (await desk.offer()).sales[0];
+    now += 25 * 3_600_000;
+    await pass(desk, 2);
+    expect(peek(desk)).toMatchObject({ life: "done", sales: [], stray: offer!.address });
+  });
+
   it("sells nothing new after it was stopped, and still names the open address", async () => {
     const desk = build();
     await hold(desk, "10 ZEC, sell 30% at 900, 30% at 850, the rest at 700");
