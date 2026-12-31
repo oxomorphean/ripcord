@@ -1,3 +1,4 @@
+import type { SignedQuote } from "./signed";
 import type { Plan } from "./plan";
 
 /** What the browser is told about a running plan. Never the grant, keys or provider ids. */
@@ -24,9 +25,13 @@ export interface SaleView {
   walletOpen: boolean;
   /** Wallet plans: how many payments for this sale NEAR sent back. */
   returned: number;
+  /** Wallet plans: NEAR's signed quote, once the owner may have to show it to somebody. */
+  proof: SignedQuote | null;
   /** Wallet plans: the one-time address that is good to pay right now. */
   offer: { address: string; dollars: string; least: string; until: number; seconds: number } | null;
 }
+/** Paid for, but no dollars came of it. */
+export const unsold = ({ code }: SaleView) => code === "refunded" || code === "swap_failed";
 /** What a sale brings in: the real dollars, else the latest quote, else the price less the route. */
 export function worth(sale: SaleView, cost: number): number {
   return Number(sale.dollars ?? sale.expected ?? Number(sale.zec) * sale.price * (1 - cost / 100));
@@ -97,6 +102,7 @@ export function traces(
   const sales = view && !view.practice ? view.sales : [];
   const paid = sales.filter((x) => x.stage !== "ask" && !x.unseen && x.code !== "refunded");
   const returns = sales.reduce((sum, sale) => sum + sale.returned, 0);
+  const paidOut = paid.filter((sale) => !unsold(sale));
   const back = sales.reduce((sum, sale) => sum + sale.returned * Number(sale.zec), 0);
   const real = paid.length + returns > 0;
   const side = plan.exits[0]?.side;
@@ -107,8 +113,9 @@ export function traces(
     planned.reduce((sum, exit) => sum + exit.share, 0),
   );
   const parts = real ? paid.length : planned.length;
+  const payouts = real ? paidOut.length : planned.length;
   const worths = real
-    ? paid.map((sale) => worth(sale, cost))
+    ? paidOut.map((sale) => worth(sale, cost))
     : planned.map(({ index }) => levels.find((level) => level.index === index)?.dollars ?? null);
   const known = worths.filter((money) => money !== null);
   const sold = real
@@ -119,7 +126,7 @@ export function traces(
     back: Number(back.toFixed(8)),
     dollars: known.length ? known.reduce((sum, money) => sum + money, 0) : null,
     payments: kept ? parts + returns : 1,
-    payouts: parts,
+    payouts,
   };
 }
 

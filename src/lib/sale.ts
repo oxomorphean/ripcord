@@ -178,6 +178,10 @@ export function viewOf(record: PlanRecord): PlanView {
           : null,
       walletOpen: sale.walletOpen ?? false,
       returned: sale.returned ?? 0,
+      proof:
+        sale.code === "swap_failed"
+          ? (sale.offers.find((offer) => offer.address === sale.paid?.address)?.proof ?? null)
+          : null,
       offer:
         sale.stage === "ask" && sale.offers.length
           ? offerView(sale.offers.at(-1)!, plan.into)

@@ -168,6 +168,10 @@ const en = {
   refundTo: "If the swap fails, ZEC comes back to",
   sellNow: "Sell now",
   sellAgain: "Sell again",
+  signedByNear: "signed by NEAR",
+  copyProof: "Copy the signed quote",
+  failedSale:
+    "NEAR says this swap failed and has not sent the ZEC back yet. Its signed quote is your proof if you have to ask NEAR for it.",
   refundedSale:
     "NEAR could not finish this sale and sent the ZEC to your return address. Once it is back in your wallet you can sell it again.",
   approve: "Approve the sale",
@@ -228,6 +232,7 @@ const en = {
       "An address came back that NEAR did not sign, so it is not shown. Try again in a moment.",
     old_browser: "This browser is too old to check NEAR's signature. Update it first.",
     refunded: "ZEC came back",
+    swap_failed: "Swap failed",
     payment_seen: "Your payment was seen. It is on its way.",
     payment_lost:
       "Your wallet sent it, but the payment never reached the chain. Look there before you pay again.",
@@ -400,6 +405,10 @@ const vi: Words = {
   refundTo: "Nếu đổi không thành, ZEC trả về",
   sellNow: "Bán ngay",
   sellAgain: "Bán lại",
+  signedByNear: "NEAR đã ký",
+  copyProof: "Chép báo giá đã ký",
+  failedSale:
+    "NEAR báo lần đổi này thất bại và chưa trả ZEC lại. Nếu phải hỏi NEAR, báo giá có chữ ký của họ là bằng chứng của bạn.",
   refundedSale:
     "NEAR không hoàn tất được lần bán này và đã trả ZEC về địa chỉ nhận lại. Khi ZEC về tới ví, bạn bán lại được.",
   approve: "Duyệt bán",
@@ -460,6 +469,7 @@ const vi: Words = {
       "Địa chỉ nhận về không có chữ ký của NEAR nên không hiện ra. Hãy thử lại sau giây lát.",
     old_browser: "Trình duyệt này quá cũ, không kiểm được chữ ký của NEAR. Hãy cập nhật trước.",
     refunded: "ZEC đã quay lại",
+    swap_failed: "Đổi thất bại",
     payment_seen: "Đã thấy khoản trả của bạn. Tiền đang trên đường.",
     payment_lost:
       "Ví đã gửi nhưng khoản trả không lên được chuỗi. Hãy xem trong ví trước khi trả lại.",

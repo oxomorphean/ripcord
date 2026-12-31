@@ -270,9 +270,32 @@ describe("a plan that leaves the ZEC in the wallet", () => {
     const { offer } = (await desk.offer()).sales[0];
     mock.swaps.get(offer!.address)!.state = "FAILED";
     await pass(desk, 2, 10);
-    expect(peek(desk)).toMatchObject({ life: "review", code: "swap_failed" });
-    expect(peek(desk).sales[0].returned).toBe(0);
+    expect(peek(desk).sales[0]).toMatchObject({
+      stage: "paying",
+      code: "swap_failed",
+      returned: 0,
+    });
+    expect(await isSigned(peek(desk).sales[0].proof!, MOCK_KEY)).toBe(true);
+    expect(peek(desk).sales[0].proof!.quote.depositAddress).toBe(offer!.address);
     await expect(desk.again()).rejects.toThrow("nothing_to_sell");
+    // Nothing more comes within the hour, so the plan ends and the proof stays.
+    await pass(desk, 40, 100);
+    expect(peek(desk)).toMatchObject({ life: "review", code: "swap_failed" });
+    expect(peek(desk).sales[0].proof).not.toBeNull();
+    await expect(desk.again()).rejects.toThrow("nothing_to_sell");
+  });
+
+  it("notices when a failed swap is refunded after all", async () => {
+    const desk = build();
+    await hold(desk);
+    await fall(desk);
+    const { offer } = (await desk.offer()).sales[0];
+    mock.swaps.get(offer!.address)!.state = "FAILED";
+    await pass(desk, 10, 60);
+    mock.swaps.get(offer!.address)!.state = "REFUNDED";
+    await pass(desk, 2, 10);
+    expect(peek(desk)).toMatchObject({ life: "review", code: "refunded" });
+    expect(await desk.again()).toMatchObject({ sales: [{ stage: "ask" }] });
   });
 
   it("does not wake the other levels of a stopped plan to sell again", async () => {

@@ -15,6 +15,7 @@ import {
   PRICE_MS,
   pace,
   traces,
+  unsold,
   worth,
   type MarketView,
   type PlanView,
@@ -235,17 +236,17 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   }, [unanswered]);
 
   // The owner has often left by the time a swap is undone, and still holds ZEC that is falling.
-  const returned = view?.sales.some((sale) => sale.code === "refunded") ?? false;
+  const undone = view?.sales.find(unsold)?.code ?? null;
   useEffect(() => {
-    if (returned) chime();
-  }, [returned]);
+    if (undone) chime();
+  }, [undone]);
 
   // The tab itself says what happened, for when it sits in the background.
   const landed = view?.sales.findLast((sale) => sale.dollars !== null);
   const title = asking
     ? `● ${words.askTitle}`
-    : returned
-      ? `● ${words.errors.refunded}`
+    : undone
+      ? `● ${words.errors[undone]}`
       : landed
         ? `${words.soldTitle} ${formatMoney(Number(landed.dollars))} ${view!.plan.into}`
         : view && life === "watching"
@@ -298,7 +299,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
           trailing: exit.trailing,
           distance: (level / (view ? (exit.trailing ? view.peak : view.reference) : at) - 1) * 100,
           dollars: sale
-            ? sale.code === "refunded"
+            ? unsold(sale)
               ? null
               : worth(sale, cost)
             : held
@@ -308,11 +309,11 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
             at: sale.firedAt,
             price: sale.price,
             manual: sale.manual,
-            back: sale.code === "refunded",
+            back: unsold(sale),
             name: sale.dollars
               ? words.steps.sold
-              : sale.code === "refunded"
-                ? words.errors.refunded
+              : unsold(sale)
+                ? words.errors[sale.code!]
                 : sale.manual
                   ? words.byHand
                   : words.steps.crossed,
@@ -431,7 +432,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   return (
     <main data-ready={price !== null || undefined}>
       <p className="spoken" role="status">
-        {(asking || returned || landed) && title}
+        {(asking || undone || landed) && title}
       </p>
       <header>
         <button

@@ -220,6 +220,7 @@ export function Approve({
               <span>{words.atLeast(formatMoney(Number(offer.least)), view.plan.into)}</span>
               <span>{words.minutes(Math.max(1, Math.round(offer.seconds / 60)))}</span>
               <span>{words.fresh(left)}</span>
+              <span>{words.signedByNear}</span>
             </span>
           </>
         }

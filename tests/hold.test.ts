@@ -136,7 +136,9 @@ async function run(seed: number) {
     for (const swap of swaps.values())
       if (swap.state === "unpaid" && swap.noticedAt && swap.noticedAt <= now) swap.state = "moving";
     for (const swap of swaps.values())
-      if (swap.state === "moving" && chance(0.15)) swap.state = chance(0.25) ? "refunded" : "done";
+      if (swap.state === "failed" && chance(0.2)) swap.state = "refunded";
+      else if (swap.state === "moving" && chance(0.15))
+        swap.state = chance(0.7) ? "done" : chance(0.5) ? "refunded" : "failed";
     if (chance(0.1)) desk = open();
     await desk.read().catch(() => {});
     const view = desk.peek()!;
@@ -182,7 +184,8 @@ async function run(seed: number) {
   // The network heals and the chain finishes. Whatever was paid has to be found by the page.
   calm = true;
   for (const swap of swaps.values())
-    if (swap.state !== "refunded" && (swap.noticedAt || swap.state === "moving"))
+    if (swap.state === "failed") swap.state = "refunded";
+    else if (swap.state !== "refunded" && (swap.noticedAt || swap.state === "moving"))
       swap.state = "done";
   for (let turn = 0; turn < 40; turn += 1) {
     now += 10_000;

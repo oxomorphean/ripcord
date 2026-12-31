@@ -110,6 +110,30 @@ for (const [name, reply] of [
     await expect(page.getByText("NoirWallet sent nothing.")).toHaveCount(0);
   });
 
+test("hands over NEAR's signed quote when a swap failed", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.route("**/api/swap", async (route) => {
+    const body = route.request().postDataJSON() as { ask: string };
+    if (body.ask !== "status") return route.fallback();
+    await route.fulfill({ json: { state: "failed", amountOut: null, tx: null } });
+  });
+  await noir(page);
+  await hold(page);
+  await page.getByRole("button", { name: "Sell now" }).click();
+  await expect(page.getByText("has not sent the ZEC back yet")).toBeVisible({ timeout: 30_000 });
+  await expect(page).toHaveTitle(/Swap failed/);
+  await expect(page.getByRole("button", { name: "Sell again" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Copy the signed quote" }).click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  const [paid] = (await noirCalls(page)).filter((x) => x.method === "zcash_sendTransaction");
+  expect(JSON.parse(copied)).toMatchObject({
+    quote: { depositAddress: (paid.params![0] as { to: string }).to },
+    quoteRequest: { recipient: ADDRESS.toLowerCase(), refundTo: HOME },
+    signature: expect.stringMatching(/^ed25519:/),
+  });
+});
+
 test("shows no address, and opens no wallet, unless NEAR signed it", async ({ page }) => {
   await noir(page);
   await hold(page, undefined, false);

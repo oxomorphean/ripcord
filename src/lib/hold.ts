@@ -17,6 +17,8 @@ const POLL_MS = 8_000;
 const UNSEEN_MS = 45 * 60_000;
 /** A payment the wallet did send, but that no block took. Zcash drops those within the hour. */
 const LOST_MS = 3 * 3_600_000;
+/** A failed swap may still turn into a refund, so it is watched for a while before giving up. */
+const FAILED_MS = 3_600_000;
 /** An offer under this part of the market price is worse than a short wait. */
 const THIN = 0.92;
 
@@ -79,10 +81,13 @@ async function follow(sale: Sale, { now, swaps }: HoldContext): Promise<void> {
     sale.paid.seen = true;
     sale.stage = "paying";
     sale.code = seen.state === "short" ? "incomplete_deposit" : null;
-    if (seen.state === "refunded" || seen.state === "failed") {
+    if (seen.state === "refunded") {
       sale.stage = "review";
-      sale.code = seen.state === "refunded" ? "refunded" : "swap_failed";
-      if (seen.state === "refunded") sale.returned = (sale.returned ?? 0) + 1;
+      sale.code = "refunded";
+      sale.returned = (sale.returned ?? 0) + 1;
+    } else if (seen.state === "failed") {
+      sale.code = "swap_failed";
+      if (now - (sale.paid.failedAt ??= now) > FAILED_MS) sale.stage = "review";
     } else if (seen.state === "done" && seen.amountOut) {
       sale.received = seen.amountOut;
       // The payout hash can trail the status by a moment.

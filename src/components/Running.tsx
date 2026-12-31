@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { shorten } from "@/lib/address";
 import { WATCH_RULES } from "@/lib/engine";
-import { worth, type MarketView, type PlanView, type SaleView } from "@/lib/view";
+import type { SignedQuote } from "@/lib/signed";
+import { unsold, worth, type MarketView, type PlanView, type SaleView } from "@/lib/view";
 import { formatMoney, formatPrice, formatZec, type Words } from "@/lib/words";
 import { Awake, Ringable } from "./Awake";
 import { Approve, Deposit, type PayDesk } from "./Pay";
@@ -131,8 +132,8 @@ export function Running({
             {kept ? words.copied : words.keep}
           </button>
         )}
-        {/* ZEC that came back is told next to its sale. */}
-        {view.life === "review" && view.code !== "refunded" && (
+        {/* Next to its sale is where ZEC that brought no dollars is told. */}
+        {view.life === "review" && !(view.wallet && view.sales.some(unsold)) && (
           <p className="error">
             {words.reviewBody} {view.code && <code>{view.code}</code>}
           </p>
@@ -197,11 +198,35 @@ export function Running({
                   )}
                 </div>
               )}
+              {sale.proof && <Proof quote={sale.proof} words={words} />}
               {sale === asked && <Approve sale={sale} view={view} words={words} pay={pay} />}
             </li>
           ))}
         </ol>
       )}
+    </div>
+  );
+}
+
+/** NEAR keeps a swap that failed. What its owner can show for it is the quote that NEAR signed. */
+function Proof({ quote, words }: { quote: SignedQuote; words: Words }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="approve">
+      <p className="error">{words.failedSale}</p>
+      <div className="actions">
+        <button
+          className="quiet"
+          onClick={() =>
+            navigator.clipboard.writeText(JSON.stringify(quote, null, 2)).then(
+              () => setCopied(true),
+              () => setCopied(false),
+            )
+          }
+        >
+          {copied ? words.copied : words.copyProof}
+        </button>
+      </div>
     </div>
   );
 }
@@ -220,7 +245,7 @@ function Sale({
   now: number;
 }) {
   const sold = sale.dollars !== null;
-  const back = sale.code === "refunded";
+  const back = unsold(sale);
   const landed = sale.stage === "landed";
   const said = sale.code ? (words.errors[sale.code] ?? sale.code) : "";
   const minutes = sale.way ? Math.floor((now - sale.way.at) / 60_000) : 0;

@@ -71,6 +71,8 @@ export interface Sale {
     /** 1Click has seen the payment. */
     seen?: boolean;
     doneAt?: number;
+    /** Since when 1Click says that the swap failed. */
+    failedAt?: number;
   } | null;
 }
 

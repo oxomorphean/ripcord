@@ -74,6 +74,21 @@ describe("what the chains show", () => {
     Object.assign(sale, { stage: "landed", received: "9000000000000000000000" });
     expect(seen()).toEqual({ zec: 24, back: 12, dollars: 9_000, payments: 2, payouts: 1 });
   });
+  it("counts a failed swap as a payment that brought nothing", () => {
+    const record = armed("12 ZEC, stop 900");
+    watch(record, 860, 1_010_000);
+    watch(record, 860, 1_031_000);
+    Object.assign(record.sales[0], { stage: "paying", code: "swap_failed" });
+    const paid = { address: "t1", at: 1, tx: null, seen: true };
+    record.sales[0].paid = paid;
+    expect(traces(record.plan, viewOf(record), levels, 0.5, true)).toEqual({
+      zec: 12,
+      back: 0,
+      dollars: null,
+      payments: 1,
+      payouts: 0,
+    });
+  });
   it("shows one payment up front when the ZEC is handed over at the start", () => {
     const { plan } = readSentence(steps, 1000);
     expect(traces(plan, null, levels, 0.5, false)).toMatchObject({
