@@ -12,6 +12,10 @@ describe("chart labels", () => {
     expect(placeLabels([200, 240], 60, 0, 400)).toEqual([140, 240]);
     expect(placeLabels([240, 200], 60, 0, 400)).toEqual([240, 140]);
   });
+  it("stand on the line of a target, and hang under a stop", () => {
+    expect(placeLabels([100, 300], 60, 0, 400, [true, false])).toEqual([40, 300]);
+    expect(placeLabels([100, 150], 60, 0, 400, [true, false])).toEqual([40, 150]);
+  });
   it("stay on the chart at its lower edge", () => {
     expect(placeLabels([395], 60, 0, 400)).toEqual([335]);
   });

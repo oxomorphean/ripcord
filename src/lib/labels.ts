@@ -1,12 +1,18 @@
 /**
- * Finds a place for each level's label. A label hangs under its line, or stands on it, and moves
- * further only when it has to: never over another label, and over a line only when nothing is free.
+ * Finds a place for each level's label. A label hangs under its line, or stands on it when `up` says
+ * so, on the side where the ZEC has become dollars. It moves further only when it has to: never over another label, and over a line only when nothing is free.
  *
  * `lines` are heights in pixels, each label takes `size`, and all of them stay between `top` and
  * `bottom`. Returns the top edge of every label.
  */
-export function placeLabels(lines: number[], size: number, top: number, bottom: number): number[] {
-  const order = lines.map((y, i) => ({ y, i })).sort((a, b) => a.y - b.y);
+export function placeLabels(
+  lines: number[],
+  size: number,
+  top: number,
+  bottom: number,
+  up: boolean[] = [],
+): number[] {
+  const order = lines.map((y, i) => ({ y, i, up: up[i] ?? false })).sort((a, b) => a.y - b.y);
   const spots = new Set<number>();
   for (const { y } of order)
     for (let n = 0; n < order.length; n += 1) {
@@ -31,8 +37,8 @@ export function placeLabels(lines: number[], size: number, top: number, bottom: 
       if (n && spot < at[n - 1] + size - 0.01) continue;
       const struck = lines.filter((y) => y > spot + 1 && y < spot + size - 1).length;
       const away = Math.max(0, spot - own, own - size - spot);
-      const above = spot < own ? 1 : 0;
-      walk(n + 1, [...at, spot], cost + struck * 1_000 + away + above);
+      const wrongSide = spot < own === order[n].up ? 0 : 1;
+      walk(n + 1, [...at, spot], cost + struck * 1_000 + away + wrongSide);
     }
   };
   walk(0, [], 0);

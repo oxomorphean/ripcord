@@ -76,7 +76,9 @@ export function PlanChart({
   const height = narrow ? 340 : 430;
   const running = trace !== null;
   const nowX = Math.round(width * (running ? (narrow ? 0.24 : 0.4) : narrow ? 0.46 : 0.62));
-  const top = 34;
+  const labelSize = narrow ? 56 : 66;
+  // A target needs room for its label above the line. Outsiders get the same chart either way.
+  const top = !outside && levels.some((level) => level.side === "rise") ? labelSize + 18 : 34;
   const bottom = height - 30;
   // While a plan runs its labels move to the right edge, out of the way of the price.
   const labelRoom = narrow ? 128 : 178;
@@ -111,7 +113,7 @@ export function PlanChart({
     const points = past.map((bar, i): [number, number] => [(i / past.length) * nowX, at(bar[3])]);
     points.push([nowX, at(start)]);
     return draw(points);
-  }, [past, width, nowX, low, high, bottom, start]);
+  }, [past, width, nowX, low, high, top, bottom, start]);
 
   const newest = trace?.points.at(-1)?.[0] ?? 0;
   const traceEnd = width - labelRoom;
@@ -122,12 +124,12 @@ export function PlanChart({
 
   const place = (at: number) =>
     ({ transform: `translateY(${at}px)`, "--from": `${y(price)}px` }) as CSSProperties;
-  const labelSize = narrow ? 56 : 66;
   const labels = placeLabels(
     levels.map((level) => y(level.fired?.price ?? level.price)),
     labelSize,
     8,
     height,
+    levels.map((level) => level.side === "rise"),
   );
   // A trailing stop climbs with the price, drawn as the steps it would take.
   const stairs = (at: number) => {
