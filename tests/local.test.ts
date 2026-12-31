@@ -85,7 +85,7 @@ describe("a plan that leaves the ZEC in the wallet", () => {
       confidential: false,
     });
 
-    await desk.paid("f".repeat(64));
+    await desk.paid(offer!.address, "f".repeat(64));
     await vi.waitFor(() => expect(mock.swaps.get(offer!.address)!.tx).toBe("f".repeat(64)));
     await pass(desk, 2, 10);
     expect(peek(desk).sales[0].stage).toBe("paying");
@@ -115,10 +115,74 @@ describe("a plan that leaves the ZEC in the wallet", () => {
     const desk = build();
     await hold(desk);
     await fall(desk);
-    await desk.offer();
-    await desk.paid(null);
+    const { offer } = (await desk.offer()).sales[0];
+    await desk.paid(offer!.address, null);
     await pass(desk, 3, 1_000);
     expect(peek(desk).sales[0]).toMatchObject({ stage: "ask", code: "payment_not_seen" });
+  });
+
+  it("waits longer for a payment the wallet did send", async () => {
+    const desk = build();
+    await hold(desk);
+    await fall(desk);
+    const { offer } = (await desk.offer()).sales[0];
+    await desk.paid(offer!.address, "c".repeat(64));
+    await pass(desk, 10, 1_000);
+    expect(peek(desk).sales[0]).toMatchObject({ stage: "paying", unseen: null });
+    await pass(desk, 2, 1_000);
+    expect(peek(desk).sales[0]).toMatchObject({ stage: "ask", code: "payment_lost" });
+  });
+
+  it("finds the payment when the owner says it under a newer address", async () => {
+    const desk = build();
+    await hold(desk);
+    await fall(desk);
+    const first = (await desk.offer()).sales[0].offer!.address;
+    now += 5 * 60_000;
+    const second = (await desk.offer()).sales[0].offer!.address;
+    await desk.paid(second, null);
+    await pass(desk, 2, 10);
+    expect(peek(desk).sales[0]).toMatchObject({ stage: "paying", unseen: second });
+    mock.swaps.get(first)!.state = "KNOWN_DEPOSIT_TX";
+    await pass(desk, 5, 10);
+    expect(peek(desk)).toMatchObject({ life: "done" });
+    expect(peek(desk).sales[0].stage).toBe("landed");
+    await expect(desk.paid("t1nobody", null)).rejects.toThrow("nothing_to_pay");
+  });
+
+  it("finds a payment to an address from many offers ago", async () => {
+    const desk = build();
+    await hold(desk);
+    await fall(desk);
+    const first = (await desk.offer()).sales[0].offer!.address;
+    for (let i = 0; i < 6; i += 1) {
+      now += 5 * 60_000;
+      await desk.offer();
+    }
+    mock.swaps.get(first)!.state = "KNOWN_DEPOSIT_TX";
+    await pass(desk, 10, 10);
+    expect(peek(desk).sales[0].stage).toBe("landed");
+  });
+
+  it("sells nothing new after it was stopped, and still names the open address", async () => {
+    const desk = build();
+    await hold(desk, "10 ZEC, sell 30% at 900, 30% at 850, the rest at 700");
+    await fall(desk, 890);
+    const paid = (await desk.offer()).sales[0].offer!.address;
+    await desk.paid(paid, "a".repeat(64));
+    await fall(desk, 840);
+    const open = (await desk.offer()).sales[1].offer!.address;
+    expect((await desk.stop()).stray).toBe(open);
+    // The payment is still on its way, and the last level breaks meanwhile.
+    price = 650;
+    await pass(desk, 6, 10);
+    expect(peek(desk)).toMatchObject({ life: "watching", stray: open, crossedAt: null });
+    expect(peek(desk).sales).toHaveLength(1);
+    expect(peek(desk).price).toBe(650);
+    await expect(desk.sell()).rejects.toThrow("nothing_to_sell");
+    mock.swaps.get(paid)!.state = "KNOWN_DEPOSIT_TX";
+    await pass(desk, 5, 10);
+    expect(peek(desk)).toMatchObject({ life: "done", stray: open });
   });
 
   it("says so when 1Click sends the ZEC back", async () => {
@@ -165,14 +229,14 @@ describe("a plan that leaves the ZEC in the wallet", () => {
     await hold(desk);
     await fall(desk);
     const { offer } = (await desk.offer()).sales[0];
-    expect((await desk.paid(null)).sales[0]).toMatchObject({
+    expect((await desk.paid(offer!.address, null)).sales[0]).toMatchObject({
       stage: "paying",
       unseen: offer!.address,
     });
     const again = (await desk.unpaid(offer!.address)).sales[0];
     expect(again).toMatchObject({ stage: "ask", unseen: null });
     expect(again.offer!.address).toBe(offer!.address);
-    await desk.paid(null);
+    await desk.paid(offer!.address, null);
     mock.swaps.get(offer!.address)!.state = "KNOWN_DEPOSIT_TX";
     await pass(desk, 1, 10);
     expect(peek(desk).sales[0]).toMatchObject({ stage: "paying", unseen: null });
@@ -192,7 +256,7 @@ describe("a plan that leaves the ZEC in the wallet", () => {
     await hold(desk);
     await fall(desk);
     const { offer } = (await desk.offer()).sales[0];
-    await desk.paid("a".repeat(64));
+    await desk.paid(offer!.address, "a".repeat(64));
     expect((await desk.stop()).life).toBe("watching");
     mock.swaps.get(offer!.address)!.state = "KNOWN_DEPOSIT_TX";
     await pass(desk, 5, 10);

@@ -1,7 +1,7 @@
 import { checkZcash } from "./address";
 import { finished } from "./engine";
 import { DOLLARS, ZEC, fromAtomic, type Dollar } from "./plan";
-import type { PlanRecord, Sale } from "./record";
+import type { Offer, PlanRecord, Sale } from "./record";
 import { Refusal } from "./refusal";
 import { OFFER_FRESH_MS, confirmPayouts, proven, settled, type Confirm } from "./sale";
 
@@ -14,6 +14,8 @@ import { OFFER_FRESH_MS, confirmPayouts, proven, settled, type Confirm } from ".
 const POLL_MS = 8_000;
 /** A payment announced without a transaction id, and never seen, is asked for again. */
 const UNSEEN_MS = 45 * 60_000;
+/** A payment the wallet did send, but that no block took. Zcash drops those within the hour. */
+const LOST_MS = 3 * 3_600_000;
 /** An offer under this part of the market price is worse than a short wait. */
 const THIN = 0.92;
 
@@ -49,24 +51,27 @@ export interface HoldContext {
   confirm?: Confirm;
 }
 
+/**
+ * Any address handed out may have been paid, also one the page had already replaced, and an owner who
+ * says "sent" late says it under the wrong one. Only the wallet's own word or 1Click's settles it.
+ */
+function watched({ paid, offers }: Sale, now: number): Offer[] {
+  if (paid?.tx || paid?.seen) return offers.filter((offer) => offer.address === paid.address);
+  const older = offers.slice(0, -3);
+  // The older ones take turns, so that a long wait does not turn into a flood of questions.
+  const turn = older.length ? [older[Math.floor(now / POLL_MS) % older.length]] : [];
+  return [...offers.slice(-3), ...turn];
+}
+
 async function follow(sale: Sale, { now, swaps }: HoldContext): Promise<void> {
   sale.nextAt = now + POLL_MS;
-  // Any address handed out may have been paid, also one the page had already replaced.
-  const watched = sale.paid
-    ? sale.offers.filter((offer) => offer.address === sale.paid!.address)
-    : sale.offers.slice(-3);
-  for (const offer of watched) {
+  let answered = true;
+  for (const offer of watched(sale, now)) {
     const seen = await swaps.status(offer.address).catch(() => null);
-    if (!seen) continue;
-    if (seen.state === "unpaid") {
-      if (sale.paid && !sale.paid.tx && now - sale.paid.at > UNSEEN_MS) {
-        sale.paid = null;
-        sale.stage = "ask";
-        sale.code = "payment_not_seen";
-      }
-      continue;
-    }
-    sale.paid ??= { address: offer.address, at: now, tx: null };
+    if (!seen) answered = false;
+    if (!seen || seen.state === "unpaid") continue;
+    if (sale.paid?.address !== offer.address)
+      sale.paid = { address: offer.address, at: sale.paid?.at ?? now, tx: null };
     sale.paid.seen = true;
     sale.stage = "paying";
     sale.code = seen.state === "short" ? "incomplete_deposit" : null;
@@ -83,6 +88,12 @@ async function follow(sale: Sale, { now, swaps }: HoldContext): Promise<void> {
     }
     return;
   }
+  const { paid } = sale;
+  if (!paid || paid.seen || !answered) return;
+  if (now - paid.at <= (paid.tx ? LOST_MS : UNSEEN_MS)) return;
+  sale.paid = null;
+  sale.stage = "ask";
+  sale.code = paid.tx ? "payment_lost" : "payment_not_seen";
 }
 
 export async function advanceHold(record: PlanRecord, context: HoldContext): Promise<void> {
@@ -104,7 +115,8 @@ export async function advanceHold(record: PlanRecord, context: HoldContext): Pro
 /** Lets go of questions nobody answered. A one-time address keeps working, so it is kept in sight. */
 function dropAsked(record: PlanRecord) {
   const open = record.sales.filter((sale) => sale.stage === "ask");
-  record.stray = open.findLast((sale) => sale.offers.length)?.offers.at(-1)?.address ?? null;
+  const last = open.findLast((sale) => sale.offers.length)?.offers.at(-1);
+  if (last) record.stray = last.address;
   record.sales = record.sales.filter((sale) => sale.stage !== "ask");
 }
 
@@ -146,16 +158,15 @@ export function noteWallet(record: PlanRecord, open: boolean) {
   asked(record).walletOpen = open;
 }
 
-/** The owner paid the current offer. Returns its address, to tell 1Click where to look. */
-export function markPaid(record: PlanRecord, tx: string | null, now: number): string {
+/** The owner paid one of the addresses this sale was given. */
+export function markPaid(record: PlanRecord, address: string, tx: string | null, now: number) {
   const sale = asked(record);
-  const last = sale.offers.at(-1);
-  if (!last) throw new Refusal("nothing_to_pay", 409);
-  sale.paid = { address: last.address, at: now, tx };
+  if (!sale.offers.some((offer) => offer.address === address))
+    throw new Refusal("nothing_to_pay", 409);
+  sale.paid = { address, at: now, tx };
   sale.stage = "paying";
   sale.code = null;
   sale.nextAt = 0;
-  return last.address;
 }
 
 /** The owner said "sent" by mistake. Waiting it out could cost them the price. */

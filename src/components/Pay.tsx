@@ -13,7 +13,8 @@ export interface PayDesk {
   offer(): Promise<PlanView>;
   /** A wallet window opens or was turned down. */
   walletOpen(open: boolean): Promise<PlanView>;
-  paid(tx: string | null): Promise<PlanView>;
+  /** The address is the one that was on screen, also when a newer one exists by now. */
+  paid(address: string, tx: string | null): Promise<PlanView>;
   /** "I have sent it" was a mistake. */
   unpaid(address: string): Promise<PlanView>;
 }
@@ -149,7 +150,7 @@ export function Approve({
           await pay.walletOpen(false);
           throw new Refusal("wallet_cancelled");
         }
-        await pay.paid(tx);
+        await pay.paid(offer.address, tx);
       } catch (problem) {
         const code = problem instanceof Refusal ? problem.code : "other";
         setError(words.errors[code] ?? words.errors.other);
@@ -161,12 +162,13 @@ export function Approve({
   );
 
   useEffect(() => {
-    if (opened.current || sale.walletOpen || !hasNoir()) return;
+    // Never by itself after a payment that went missing: it may still turn up.
+    if (opened.current || sale.walletOpen || sale.code || !hasNoir()) return;
     if (document.visibilityState !== "visible") return;
     opened.current = true;
     const timer = setTimeout(() => void run(true), 0);
     return () => clearTimeout(timer);
-  }, [run, sale.walletOpen]);
+  }, [run, sale.walletOpen, sale.code]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(timer);
@@ -183,6 +185,19 @@ export function Approve({
   const noir = hasNoir() && (
     <button className="solid" disabled={busy} onClick={() => void run(true)}>
       {words.approveNoir}
+    </button>
+  );
+
+  // Also offered once the address has gone stale: wallets take minutes, and it still works.
+  const sent = (quiet: boolean) => (
+    <button
+      className={quiet ? "quiet" : "solid"}
+      disabled={busy}
+      onClick={() =>
+        void pay.paid(offer!.address, null).catch(() => setError(words.errors.nothing_to_pay))
+      }
+    >
+      {words.sent}
     </button>
   );
 
@@ -205,13 +220,7 @@ export function Approve({
         buttons={
           <>
             {noir}
-            <button
-              className={noir ? "quiet" : "solid"}
-              disabled={busy}
-              onClick={() => void pay.paid(null).catch(() => setError(words.errors.nothing_to_pay))}
-            >
-              {words.sent}
-            </button>
+            {sent(Boolean(noir))}
           </>
         }
       >
@@ -229,6 +238,7 @@ export function Approve({
         >
           {offer ? words.again : noir ? words.approveOther : words.approve}
         </button>
+        {offer && sent(true)}
       </div>
       {problem}
     </div>

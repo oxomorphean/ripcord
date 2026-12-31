@@ -58,6 +58,8 @@ export function Running({
   }, []);
   // Whatever went wrong, no new price means nobody is watching, and the owner has to know.
   const stale = view.life === "watching" && now - view.priceAt > STALE_MS;
+  // Stopped or out of time, and only waiting for a payment that was already made.
+  const ending = view.life === "watching" && Math.max(now, view.priceAt) >= view.expiresAt;
   // One at a time, so that two broken levels never open two payments at once.
   const asked = view.sales.find((sale) => sale.stage === "ask");
   return (
@@ -79,7 +81,9 @@ export function Running({
                 ? words.running.wallet
                 : words.running.live}
           </span>
-          {view.life === "watching" && !view.practice && <span>{words.until(view.expiresAt)}</span>}
+          {view.life === "watching" && !view.practice && !ending && (
+            <span>{words.until(view.expiresAt)}</span>
+          )}
           {view.life === "watching" && view.crossedAt !== null && !view.sales.some(open) && (
             <span className="checking">
               {words.checking(Math.round((view.priceAt - view.crossedAt) / 1000), HOLD_S)}
@@ -105,7 +109,8 @@ export function Running({
         {view.practice && view.sales.length > 0 && !market?.live && (
           <p className="hint">{words.practiceSale}</p>
         )}
-        {view.life === "done" && view.stray && (
+        {ending && <p className="hint">{words.ending}</p>}
+        {(ending || view.life === "done") && view.stray && (
           <p className="hint">
             {words.stray(shorten(view.stray), shorten(view.plan.address ?? ""))}
           </p>
@@ -145,7 +150,8 @@ export function Running({
               {words.newPlan}
             </button>
           ) : (
-            view.life !== "returning" && (
+            view.life !== "returning" &&
+            !ending && (
               <>
                 {view.practice && view.life === "watching" && !view.drill && (
                   <button className="solid" onClick={onDrill}>

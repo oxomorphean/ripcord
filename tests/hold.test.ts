@@ -19,6 +19,8 @@ interface Swap {
   amount: bigint;
   out: string;
   state: SwapStatus["state"];
+  /** 1Click notices a payment only once the chain has it, minutes after it was sent. */
+  noticedAt?: number;
 }
 
 /** A page, its owner and 1Click, with a network that fails and an owner who forgets to say so. */
@@ -121,6 +123,8 @@ async function run(seed: number) {
     price = Math.min(1400, Math.max(600, price * (1 + (random() - 0.52) * 0.03)));
     // The chain moves on its own.
     for (const swap of swaps.values())
+      if (swap.state === "unpaid" && swap.noticedAt && swap.noticedAt <= now) swap.state = "moving";
+    for (const swap of swaps.values())
       if (swap.state === "moving" && chance(0.15)) swap.state = "done";
     if (chance(0.1)) desk = open();
     await desk.read().catch(() => {});
@@ -132,15 +136,22 @@ async function run(seed: number) {
       const before = offers.filter((offer) => paid.has(offer.address));
       if (!before.length) {
         paid.add(ask.offer.address);
-        swaps.get(ask.offer.address)!.state = "moving";
-        if (chance(0.6)) await desk.paid(chance(0.5) ? "ab".repeat(32) : null).catch(() => {});
+        swaps.get(ask.offer.address)!.noticedAt = now + random() * 8 * 60_000;
+        if (chance(0.6))
+          await desk.paid(ask.offer.address, chance(0.5) ? "ab".repeat(32) : null).catch(() => {});
       }
     } else if (ask?.offer && !paid.has(ask.offer.address) && chance(0.1)) {
       // Said by mistake, and taken back.
-      await desk.paid(null).catch(() => {});
+      await desk.paid(ask.offer.address, null).catch(() => {});
       if (chance(0.5)) await desk.read().catch(() => {});
-      settled.delete(ask.exit);
-      await desk.unpaid(ask.offer.address);
+      // Refused if an earlier address turns out to be paid meanwhile, and rightly so.
+      const back = await desk.unpaid(ask.offer.address).catch(() => null);
+      if (back) settled.delete(ask.exit);
+    } else if (ask?.offer && chance(0.3)) {
+      // Paid an earlier address, and says so only once a newer one is on screen.
+      const { offers } = record().sales.find((sale) => sale.stage === "ask")!;
+      const earlier = offers.slice(0, -1).some((offer) => paid.has(offer.address));
+      if (earlier) await desk.paid(ask.offer.address, null).catch(() => {});
     } else if (ask && chance(0.5)) await desk.offer().catch(() => {});
     else if (chance(0.02)) await desk.sell().catch(() => {});
     else if (chance(0.004)) {
@@ -152,7 +163,8 @@ async function run(seed: number) {
 
   // The network heals and the chain finishes. Whatever was paid has to be found by the page.
   calm = true;
-  for (const swap of swaps.values()) if (swap.state === "moving") swap.state = "done";
+  for (const swap of swaps.values())
+    if (swap.noticedAt || swap.state === "moving") swap.state = "done";
   for (let turn = 0; turn < 40; turn += 1) {
     now += 10_000;
     await desk.read();

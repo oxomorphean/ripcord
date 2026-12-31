@@ -98,11 +98,8 @@ export class LocalDesk {
     return this.change((record) => noteWallet(record, open));
   }
 
-  async paid(tx: string | null): Promise<PlanView> {
-    let address = "";
-    const view = await this.change((record) => {
-      address = markPaid(record, tx, this.parts.clock());
-    });
+  async paid(address: string, tx: string | null): Promise<PlanView> {
+    const view = await this.change((record) => markPaid(record, address, tx, this.parts.clock()));
     // Only makes 1Click notice sooner, so it may fail.
     if (tx) void this.parts.swaps.submit(address, tx).catch(() => {});
     return view;

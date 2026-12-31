@@ -55,6 +55,26 @@ test("any other wallet can pay the same address", async ({ page }) => {
   await expect(address).toHaveText(known!);
 });
 
+test("a payment can still be announced once its address has gone stale", async ({ page }) => {
+  await page.clock.install();
+  await hold(page);
+  await page.getByRole("button", { name: "Sell now" }).click();
+  await page.getByRole("button", { name: "Approve the sale" }).click();
+  await expect(page.locator(".deposit code")).toHaveText(/^t1/);
+  await page.clock.fastForward(5 * 60_000);
+  await expect(page.getByRole("button", { name: "New address" })).toBeVisible();
+  await page.getByRole("button", { name: "I have sent it" }).click();
+  await expect(page.locator(".sale")).toContainText("Looking for your payment");
+  // Stopping now keeps following it, and leaves nothing to press by mistake.
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await page.clock.runFor(6_000);
+  await expect(
+    page.getByText("The payment under way still arrives at your address."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+  await expect(page.locator(".state")).not.toContainText("until");
+});
+
 test("saying no in the wallet sends nothing and can be tried again", async ({ page }) => {
   await noir(page);
   await page.addInitScript(() => {

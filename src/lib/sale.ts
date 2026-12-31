@@ -47,6 +47,12 @@ export const settled = (sale: Sale) => sale.stage === "landed" || sale.stage ===
 /** Feeds a trusted price to the plan and opens a sale for every exit that fired. */
 export function watch(record: PlanRecord, price: number, now: number): boolean {
   if (record.life !== "watching") return false;
+  if (now >= record.expiresAt) {
+    // Over, and only waiting for a payment to land. The picture goes on, but nothing new is sold.
+    const crossedSince = record.watch.crossedSince.map(() => null);
+    record.watch = { ...record.watch, crossedSince, lastPrice: price, lastAt: now };
+    return false;
+  }
   const { state, fired } = step(record.plan, record.watch, price, now);
   record.watch = state;
   for (const event of fired) {
@@ -92,7 +98,7 @@ function openSale(
 /** The owner pulls the cord: everything left is sold now, whatever the price. */
 export function sellNow(record: PlanRecord, price: number, now: number): boolean {
   const amount = BigInt(record.remaining);
-  if (record.life !== "watching" || amount <= 0n) return false;
+  if (record.life !== "watching" || now >= record.expiresAt || amount <= 0n) return false;
   const exit = Math.max(0, record.watch.fired.indexOf(null));
   record.watch = {
     ...record.watch,

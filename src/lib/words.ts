@@ -101,6 +101,7 @@ const en = {
   stopLive: "Stop and return ZEC",
   stray: (address: string, to: string) =>
     `If you already paid ${address}, that swap still runs: the dollars go to ${to}, or the ZEC comes back to you.`,
+  ending: "Stopped. The payment under way still arrives at your address.",
   late: "Stopped. ZEC that still arrives is sent back to you.",
   keep: "Copy a private link to this plan",
   scan: "Scan to pay",
@@ -189,6 +190,8 @@ const en = {
     thin_market: "The quote is far under the market. Try again in a moment.",
     nothing_to_pay: "There is nothing to pay any more.",
     payment_seen: "Your payment was seen. It is on its way.",
+    payment_lost:
+      "Your wallet sent it, but the payment never reached the chain. Look there before you pay again.",
     payment_not_seen: "No payment was seen. If you sent none, approve again.",
     incomplete_deposit: "Less ZEC arrived than the sale needs. NEAR sends it back.",
     slow_down: "Too many tries. Wait a minute.",
@@ -299,6 +302,7 @@ const vi: Words = {
   stopLive: "Dừng và trả ZEC",
   stray: (address, to) =>
     `Nếu bạn đã trả vào ${address}, lần đổi đó vẫn chạy: đô về ${to}, hoặc ZEC quay lại với bạn.`,
+  ending: "Đã dừng. Khoản đang trên đường vẫn về địa chỉ của bạn.",
   late: "Đã dừng. ZEC đến sau sẽ được gửi trả bạn.",
   keep: "Chép link riêng của lệnh này",
   scan: "Quét để trả",
@@ -385,6 +389,8 @@ const vi: Words = {
     thin_market: "Báo giá thấp hơn thị trường nhiều. Thử lại sau giây lát.",
     nothing_to_pay: "Không còn gì để trả nữa.",
     payment_seen: "Đã thấy khoản trả của bạn. Tiền đang trên đường.",
+    payment_lost:
+      "Ví đã gửi nhưng khoản trả không lên được chuỗi. Hãy xem trong ví trước khi trả lại.",
     payment_not_seen: "Chưa thấy khoản trả nào. Nếu bạn chưa gửi, hãy duyệt lại.",
     incomplete_deposit: "ZEC tới ít hơn mức cần. NEAR sẽ trả lại.",
     slow_down: "Thử quá nhiều lần. Chờ một phút.",
