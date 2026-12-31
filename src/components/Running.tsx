@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { shorten } from "@/lib/address";
 import { WATCH_RULES } from "@/lib/engine";
 import { worth, type MarketView, type PlanView, type SaleView } from "@/lib/view";
 import { formatMoney, formatPrice, formatZec, type Words } from "@/lib/words";
@@ -13,8 +14,6 @@ const time = (at: number) =>
     minute: "2-digit",
     second: "2-digit",
   });
-
-const short = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
 
 const STALE_MS = 45_000;
 const HOLD_S = WATCH_RULES.holdMs / 1000;
@@ -104,7 +103,9 @@ export function Running({
         )}
         {late && <p className="hint">{words.late}</p>}
         {view.life === "done" && view.stray && (
-          <p className="hint">{words.stray(short(view.stray), short(view.plan.address ?? ""))}</p>
+          <p className="hint">
+            {words.stray(shorten(view.stray), shorten(view.plan.address ?? ""))}
+          </p>
         )}
         {link && !over && (
           <button

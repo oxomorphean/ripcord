@@ -111,7 +111,8 @@ const clickChecks = {
 };
 
 /** A well-formed transparent address nobody has the key to. */
-function freshAddress(): string {
+/** A valid transparent address that nobody holds a key to. */
+export function freshAddress(): string {
   const body = Buffer.concat([Buffer.from([0x1c, 0xb8]), randomBytes(20)]);
   const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest();
   let value = BigInt(`0x${Buffer.concat([body, sha(sha(body)).subarray(0, 4)]).toString("hex")}`);

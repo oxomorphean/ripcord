@@ -96,9 +96,10 @@ npm run verify
 npm run test:e2e
 ```
 
-`verify` runs the types, the linter, the unit tests and the build. One unit test puts 2,000 random
-runs of lost answers, failures and restarts through the selling code and checks that no coin is lost
-or paid twice. `test:e2e` needs `npm run build` first and uses the installed Chrome.
+`verify` runs the types, the linter, the unit tests and the build. Two unit tests play thousands of
+random runs of lost answers, reloads, forgetful owners and restarts, one for sales from the wallet and
+one for sales on their own. They check that no coin is lost, sold twice or asked for twice.
+`test:e2e` needs `npm run build` first and uses the installed Chrome.
 
 ## Where things are
 
