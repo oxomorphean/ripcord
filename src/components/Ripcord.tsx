@@ -130,9 +130,12 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
     };
     poll();
     const timer = setInterval(poll, PRICE_MS);
+    // Opened in the background, it has no price yet when somebody comes to look.
+    document.addEventListener("visibilitychange", poll);
     return () => {
       gone = true;
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
     };
   }, []);
 
