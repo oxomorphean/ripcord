@@ -1,3 +1,22 @@
+/** Stops reading at the limit, so a broken or hostile answer cannot fill the memory. */
+async function readUpTo(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw new Error("response_too_large");
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
 /** Every outside call goes through here: a hard timeout, a size limit and no surprises. */
 export async function getJson(
   url: string,
@@ -10,8 +29,7 @@ export async function getJson(
     ...rest,
     signal: AbortSignal.timeout(timeoutMs),
   });
-  const text = await response.text();
-  if (text.length > maxBytes) throw new Error("response_too_large");
+  const text = await readUpTo(response, maxBytes);
   let body: unknown = null;
   if (text) {
     try {
