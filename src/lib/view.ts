@@ -16,6 +16,8 @@ export interface SaleView {
   block: number | null;
   landedAt: number | null;
   code: string | null;
+  /** Wallet plans: the address the owner says is paid, while nobody has seen the payment yet. */
+  unseen: string | null;
   /** Wallet plans: a wallet window was opened for this sale and has not answered. */
   walletOpen: boolean;
   /** Wallet plans: the one-time address that is good to pay right now. */

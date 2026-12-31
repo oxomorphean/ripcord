@@ -1,6 +1,14 @@
 import type { Desk } from "./desk";
 import { largestSale, levelNow } from "./engine";
-import { advanceHold, markPaid, noteWallet, stopHold, takeOffer, type Swaps } from "./hold";
+import {
+  advanceHold,
+  markPaid,
+  markUnpaid,
+  noteWallet,
+  stopHold,
+  takeOffer,
+  type Swaps,
+} from "./hold";
 import { addressProblem, checkPlan, type Dollar } from "./plan";
 import { PracticeDesk } from "./practice";
 import type { PlanRecord } from "./record";
@@ -98,6 +106,11 @@ export class LocalDesk {
     // Only makes 1Click notice sooner, so it may fail.
     if (tx) void this.parts.swaps.submit(address, tx).catch(() => {});
     return view;
+  }
+
+  /** Takes back a "sent" that was said by mistake, as long as nothing has been seen. */
+  async unpaid(address: string): Promise<PlanView> {
+    return this.change((record) => markUnpaid(record, address));
   }
 
   /** Sells everything that is left now, without waiting for a level. */

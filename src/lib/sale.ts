@@ -165,6 +165,10 @@ export function viewOf(record: PlanRecord): PlanView {
       block: sale.block,
       landedAt: sale.landedAt,
       code: sale.code,
+      unseen:
+        sale.stage === "paying" && sale.paid && !sale.paid.tx && !sale.paid.seen
+          ? sale.paid.address
+          : null,
       walletOpen: sale.walletOpen ?? false,
       offer:
         sale.stage === "ask" && sale.offers.length

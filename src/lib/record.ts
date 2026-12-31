@@ -58,7 +58,15 @@ export interface Sale {
   offers: Offer[];
   /** A wallet window was opened for this sale and has not answered yet. */
   walletOpen?: boolean;
-  paid: { address: string; at: number; tx: string | null; doneAt?: number } | null;
+  paid: {
+    address: string;
+    at: number;
+    /** Null when the owner said so and the wallet did not. */
+    tx: string | null;
+    /** 1Click has seen the payment. */
+    seen?: boolean;
+    doneAt?: number;
+  } | null;
 }
 
 export interface GoingBack {

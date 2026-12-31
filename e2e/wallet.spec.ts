@@ -46,9 +46,13 @@ test("any other wallet can pay the same address", async ({ page }) => {
     "href",
     `zcash:${await address.textContent()}?amount=2`,
   );
+  const known = await address.textContent();
   await page.getByRole("button", { name: "I have sent it" }).click();
-  await expect(page.locator(".sale")).toContainText("On its way");
+  await expect(page.locator(".sale")).toContainText("Looking for your payment");
   await expect(page.locator(".deposit")).toHaveCount(0);
+  // Said by mistake: the same address comes back, not a second one.
+  await page.getByRole("button", { name: "I have not sent it" }).click();
+  await expect(address).toHaveText(known!);
 });
 
 test("saying no in the wallet sends nothing and can be tried again", async ({ page }) => {

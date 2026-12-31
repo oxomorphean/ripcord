@@ -135,6 +135,12 @@ async function run(seed: number) {
         swaps.get(ask.offer.address)!.state = "moving";
         if (chance(0.6)) await desk.paid(chance(0.5) ? "ab".repeat(32) : null).catch(() => {});
       }
+    } else if (ask?.offer && !paid.has(ask.offer.address) && chance(0.1)) {
+      // Said by mistake, and taken back.
+      await desk.paid(null).catch(() => {});
+      if (chance(0.5)) await desk.read().catch(() => {});
+      settled.delete(ask.exit);
+      await desk.unpaid(ask.offer.address);
     } else if (ask && chance(0.5)) await desk.offer().catch(() => {});
     else if (chance(0.02)) await desk.sell().catch(() => {});
     else if (chance(0.004)) {

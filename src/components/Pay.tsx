@@ -14,6 +14,8 @@ export interface PayDesk {
   /** A wallet window opens or was turned down. */
   walletOpen(open: boolean): Promise<PlanView>;
   paid(tx: string | null): Promise<PlanView>;
+  /** "I have sent it" was a mistake. */
+  unpaid(address: string): Promise<PlanView>;
 }
 
 /** An address to pay, as a code to scan, text to copy and a link to open. */

@@ -170,6 +170,14 @@ export function Running({
           {view.sales.map((sale) => (
             <li key={`${sale.exit}-${sale.firedAt}`}>
               <Sale sale={sale} view={view} cost={cost} words={words} />
+              {sale.unseen && (
+                <button
+                  className="link"
+                  onClick={() => void pay.unpaid(sale.unseen!).catch(() => {})}
+                >
+                  {words.notSent}
+                </button>
+              )}
               {sale === asked && <Approve sale={sale} view={view} words={words} pay={pay} />}
             </li>
           ))}
@@ -193,7 +201,12 @@ function Sale({
   const sold = sale.dollars !== null;
   const landed = sale.stage === "landed";
   const said = sale.code ? (words.errors[sale.code] ?? sale.code) : "";
-  const waiting = sale.stage === "ask" ? "" : view.wallet ? said || words.onItsWay : said;
+  const waiting =
+    sale.stage === "ask"
+      ? ""
+      : view.wallet
+        ? said || (sale.unseen ? words.looking : words.onItsWay)
+        : said;
   const steps = [
     {
       name: sale.manual ? words.byHand : words.steps.crossed,

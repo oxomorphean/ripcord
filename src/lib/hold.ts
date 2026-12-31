@@ -67,6 +67,7 @@ async function follow(sale: Sale, { now, swaps }: HoldContext): Promise<void> {
       continue;
     }
     sale.paid ??= { address: offer.address, at: now, tx: null };
+    sale.paid.seen = true;
     sale.stage = "paying";
     sale.code = seen.state === "short" ? "incomplete_deposit" : null;
     if (seen.state === "refunded" || seen.state === "failed") {
@@ -155,6 +156,17 @@ export function markPaid(record: PlanRecord, tx: string | null, now: number): st
   sale.code = null;
   sale.nextAt = 0;
   return last.address;
+}
+
+/** The owner said "sent" by mistake. Waiting it out could cost them the price. */
+export function markUnpaid(record: PlanRecord, address: string) {
+  // Two sales can be under way at once, so the address says which one is meant.
+  const sale = record.sales.find((x) => x.stage === "paying" && x.paid?.address === address);
+  if (!record.wallet || !sale?.paid || sale.paid.tx || sale.paid.seen)
+    throw new Refusal("payment_seen", 409);
+  sale.paid = null;
+  sale.stage = "ask";
+  sale.code = null;
 }
 
 /** Nothing was ever taken, so stopping only ends the watch. Payments under way still pay out. */

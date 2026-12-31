@@ -5,7 +5,7 @@ import type { Rehearsal } from "@/lib/rehearse";
 import { formatMoney, formatPrice, type Words } from "@/lib/words";
 import { useWidth } from "./useSize";
 
-const PLAY_MS = 11_000;
+const PLAY_MS = 8_000;
 
 export type Played = "before" | "out" | "end";
 

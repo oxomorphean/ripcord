@@ -160,6 +160,25 @@ describe("a plan that leaves the ZEC in the wallet", () => {
     expect(await desk.stop()).toMatchObject({ life: "done", sales: [] });
   });
 
+  it("takes back a payment that was never made, but not one that was seen", async () => {
+    const desk = build();
+    await hold(desk);
+    await fall(desk);
+    const { offer } = (await desk.offer()).sales[0];
+    expect((await desk.paid(null)).sales[0]).toMatchObject({
+      stage: "paying",
+      unseen: offer!.address,
+    });
+    const again = (await desk.unpaid(offer!.address)).sales[0];
+    expect(again).toMatchObject({ stage: "ask", unseen: null });
+    expect(again.offer!.address).toBe(offer!.address);
+    await desk.paid(null);
+    mock.swaps.get(offer!.address)!.state = "KNOWN_DEPOSIT_TX";
+    await pass(desk, 1, 10);
+    expect(peek(desk).sales[0]).toMatchObject({ stage: "paying", unseen: null });
+    await expect(desk.unpaid(offer!.address)).rejects.toThrow("payment_seen");
+  });
+
   it("names the address that was on screen when it was stopped", async () => {
     const desk = build();
     await hold(desk);
