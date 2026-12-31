@@ -163,6 +163,7 @@ header {
 .sentence textarea {
   position: absolute;
   inset: 0;
+  height: 100%;
   resize: none;
   overflow: hidden;
   background: transparent;

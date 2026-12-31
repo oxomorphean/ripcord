@@ -47,6 +47,27 @@ test("the picture and the words move each other", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("the field is exactly as tall as its words", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const field = page.getByLabel("Your plan");
+  await expect(field).toHaveValue(/into USDT$/);
+  for (const text of ["2 ZEC", "12 ZEC, sell half at -10%, the rest at -20%, ".repeat(4), ""])
+    for (const width of [340, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await field.fill(text);
+      const [own, needed, ink] = await field.evaluate((node: HTMLTextAreaElement) => {
+        const [ink] = node.parentElement!.getElementsByClassName("sentence-ink");
+        return [node.offsetHeight, node.scrollHeight, (ink as HTMLElement).offsetHeight];
+      });
+      // Taller, it would lie over the buttons. Shorter, the caret would leave the words.
+      const label = `${text.length} letters at ${width}`;
+      expect(own, label).toBe(ink);
+      // A pixel is lost to rounding.
+      expect(Math.abs(needed - ink), label).toBeLessThanOrEqual(1);
+    }
+});
+
 test("says what is missing instead of guessing", async ({ page }) => {
   await ready(page);
   const field = page.getByLabel("Your plan");

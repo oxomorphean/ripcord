@@ -1,11 +1,12 @@
 "use client";
 
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { Span } from "@/lib/sentence";
 
 /**
  * A plain text field whose understood words are coloured. The coloured copy sits exactly under the
- * real text, so typing, selecting and screen readers all work as in any other field.
+ * real text and gives it its height, so typing, selecting and screen readers all work as in any
+ * other field.
  */
 export function SentenceInput({
   value,
@@ -25,20 +26,6 @@ export function SentenceInput({
   onChange: (value: string) => void;
   onFocus?: () => void;
 }) {
-  const field = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const node = field.current;
-    if (!node) return;
-    const fit = () => {
-      node.style.height = "0";
-      node.style.height = `${node.scrollHeight}px`;
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(node.parentElement!);
-    return () => observer.disconnect();
-  }, [value]);
-
   const pieces: ReactNode[] = [];
   let at = 0;
   spans.forEach((span, i) => {
@@ -65,7 +52,6 @@ export function SentenceInput({
         </div>
       )}
       <textarea
-        ref={field}
         value={value}
         rows={1}
         maxLength={400}
