@@ -1,4 +1,5 @@
 import { DEFAULT_DAYS, MAX_DAYS, type Exit, type Level, type Plan } from "./plan";
+import { readUntil } from "./until";
 
 /**
  * Reads a plan out of a sentence, in English or Vietnamese, on the reader's own device.
@@ -318,7 +319,11 @@ function clauses(source: Text): Word[] {
 }
 
 /** `price` settles which side a bare "at 800" sits on. Without it, "at" reads as a stop. */
-export function readSentence(typed: string, price: number | null = null): Reading {
+export function readSentence(
+  typed: string,
+  price: number | null = null,
+  now = Date.now(),
+): Reading {
   const input = typed.normalize("NFC");
   const source = new Text(input);
   const text = source.folded;
@@ -371,14 +376,22 @@ export function readSentence(typed: string, price: number | null = null): Readin
     } else amounts.push(part);
   }
 
-  // "for 30 days", "trong 2 tuan".
+  // "until Friday", and then "15 thang 1" is a day and not fifteen months.
   let days = DEFAULT_DAYS;
+  const until = readUntil(text, new Date(now));
+  if (until && free(until)) {
+    days = Math.min(MAX_DAYS, until.days);
+    spans.push({ kind: "days", start: until.start, end: until.end });
+    claim(until.start, until.end);
+  }
+  // "for 30 days", "trong 2 tuan".
   const daysMatch = new RegExp(
     `(?<![\\w.,$])(${NUMBER})\\s*(d|days?|weeks?|months?|h|hours?|ngay|tuan|thang|gio)\\b`,
   ).exec(text);
   // "900đ" is money and not 900 days.
   if (
     daysMatch &&
+    !spans.some((span) => span.kind === "days") &&
     !/đ$/i.test(input.slice(daysMatch.index, daysMatch.index + daysMatch[0].length))
   ) {
     const unit = daysMatch[2];
@@ -392,7 +405,6 @@ export function readSentence(typed: string, price: number | null = null): Readin
       claim(daysMatch.index, end);
     }
   }
-
   // Figures that are no level: where a move starts, ZEC counted in dollars, and what must not happen.
   const starts: number[] = [];
   for (const match of text.matchAll(MOVE_START)) {
@@ -836,13 +848,17 @@ export function writeSentence(plan: Plan, locale: "en" | "vi"): string {
   });
   const amount = plan.amount === null ? "" : `${plan.amount} ZEC, `;
   const days =
-    plan.days === DEFAULT_DAYS ? "" : vi ? `, trong ${plan.days} ngày` : `, for ${plan.days} days`;
+    plan.days === DEFAULT_DAYS
+      ? ""
+      : vi
+        ? `, trong ${plan.days} ngày`
+        : `, for ${plan.days} day${plan.days === 1 ? "" : "s"}`;
   return `${amount}${parts.join(", ")}, ${vi ? "sang" : "into"} ${plan.into}${days}`;
 }
 
 /** Whether these words still mean exactly this plan. Where the dollars go is not part of them. */
-export function means(typed: string, plan: Plan, price: number): boolean {
+export function means(typed: string, plan: Plan, price: number, now?: number): boolean {
   const terms = ({ amount, exits, into, days }: Plan) =>
     JSON.stringify([amount, exits, into, days]);
-  return terms(readSentence(typed, price).plan) === terms(plan);
+  return terms(readSentence(typed, price, now).plan) === terms(plan);
 }

@@ -432,7 +432,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   // An armed plan keeps its owner's words only while they still read as that very plan.
   const written = !view
     ? ""
-    : means(said, view.plan, view.reference)
+    : means(said, view.plan, view.reference, view.createdAt)
       ? said
       : writeSentence(view.plan, locale);
   // Only a partner key gets sales onto NEAR's private ledger. A server plan cannot exist without one.

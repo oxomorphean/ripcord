@@ -44,7 +44,7 @@ const en = {
     n === 0
       ? "never touched"
       : `touched ${n}×, ${back === n ? "back above each time" : `back above ${back}×`} within 30 days`,
-  days: (n: number) => `${n} days`,
+  days: (n: number) => (n === 1 ? "1 day" : `${n} days`),
   watchedFor: "Watched for",
   arm: "Arm",
   practise: "Arm in practice",

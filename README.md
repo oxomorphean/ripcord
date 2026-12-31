@@ -35,7 +35,7 @@ Some sentences to try, in English or Vietnamese:
 12 ZEC, sell half at -10%, the rest at -20%
 sell 5 of my 10 ZEC if it drops $100, for 2 weeks
 12 ZEC, trail 12%, into USDC
-12 ZEC, stop 880, take profit 1300
+12 ZEC, stop 880, take profit 1300, until Friday
 Giữ 12 ZEC, giảm 15% thì bán
 ```
 
