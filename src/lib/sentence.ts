@@ -342,7 +342,9 @@ export function readSentence(typed: string, price: number | null = null): Readin
     const near = [...falls, ...rises, ...touches].some(
       (w) => w.end <= start && start - w.end <= 14,
     );
-    if ((priced || near) && value <= 1_000_000)
+    // Half-typed figures are bare too: "drops 1" on its way to "drops 15%" is not a one-dollar stop.
+    const likely = price === null || (value > price / 20 && value < price * 20);
+    if ((priced || (near && likely)) && value <= 1_000_000)
       figures.push({ word, level: { unit: "price", value }, start, end });
   }
 
@@ -535,4 +537,22 @@ export function rewrite(typed: string, span: Span, value: number): string {
   // "$1.2k" must not turn into "$900k".
   if (span.kind === "level" && !isPercent) replaced = replaced.replace(/(\d)\s*k\b/i, "$1");
   return input.slice(0, span.start) + replaced + input.slice(span.end);
+}
+
+/** A plan written back as words. Reading them again gives the same plan. */
+export function writeSentence(plan: Plan, locale: "en" | "vi"): string {
+  const vi = locale === "vi";
+  const parts = plan.exits.map(({ side, level, share, trailing }) => {
+    const part = share < 99.9 ? ` ${Math.round(share * 100) / 100}%` : "";
+    if (level.unit === "price") {
+      const name = side === "fall" ? (vi ? "cắt lỗ" : "stop") : vi ? "chốt lời" : "take profit";
+      return `${name} ${level.value}${part && ` ${vi ? "bán" : "sell"}${part}`}`;
+    }
+    const top = trailing ? (vi ? " từ đỉnh" : " from the top") : "";
+    if (vi)
+      return `${side === "fall" ? "giảm" : "tăng"} ${level.value}%${top} ${part ? `bán${part}` : "thì bán"}`;
+    return `sell${part} if it ${side === "fall" ? "drops" : "rises"} ${level.value}%${top}`;
+  });
+  const amount = plan.amount === null ? "" : `${plan.amount} ZEC, `;
+  return `${amount}${parts.join(", ")}, ${vi ? "sang" : "into"} ${plan.into}`;
 }

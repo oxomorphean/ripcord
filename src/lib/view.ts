@@ -38,6 +38,10 @@ export interface PlanView {
   } | null;
   deposit: { address: string; least: string | null } | null;
   code: string | null;
+  /** Practice only: the price is being moved by hand, not by the market. */
+  drill: boolean;
+  /** Since when the price has been past a level that has not fired yet. */
+  crossedAt: number | null;
 }
 export interface MarketView {
   at: number;

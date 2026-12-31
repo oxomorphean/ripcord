@@ -1,0 +1,142 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { checkEvm, checkZcash, shorten } from "@/lib/address";
+import { api, CallError, type Ticket } from "@/lib/client";
+import { hasNoir, noirAddress } from "@/lib/noir";
+import { createPasskey, hasPasskeys, signIntent } from "@/lib/passkey";
+import { DOLLARS, type Plan } from "@/lib/plan";
+import type { PlanView } from "@/lib/view";
+import { formatZec, type Words } from "@/lib/words";
+
+const LONGEST = 128;
+const CONTRACTS = Object.values(DOLLARS).map((dollar) => dollar.contract);
+
+/** The two addresses, the exact powers being signed away, and one passkey prompt. */
+export function Arm({
+  plan,
+  words,
+  onArmed,
+  onBack,
+}: {
+  plan: Plan;
+  words: Words;
+  onArmed: (ticket: Ticket, view: PlanView) => void;
+  onBack: () => void;
+}) {
+  const [address, setAddress] = useState(plan.address ?? "");
+  const [returnTo, setReturnTo] = useState("");
+  const [accepted, setAccepted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const until = new Date();
+  until.setDate(until.getDate() + plan.days);
+  const fail = (code: string) => setError(words.errors[code] ?? words.errors.other);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    const to = address.trim();
+    const home = returnTo.trim();
+    const checked = checkEvm(to, CONTRACTS);
+    if (checked !== "ok") return fail(`address_${checked}`);
+    if (!(await checkZcash(home))) return fail("return_invalid");
+    if (home.length > LONGEST) return fail("return_too_long");
+    if (!hasPasskeys()) return setError(words.unsupported);
+    setBusy(true);
+    try {
+      const owner = await createPasskey();
+      const prepared = await api.prepare({ ...plan, address: to }, home, owner);
+      const ticket = { id: prepared.view.id, token: prepared.token };
+      const signed = await signIntent(prepared.intent.intent);
+      onArmed(ticket, await api.sign(ticket, signed));
+    } catch (problem) {
+      fail(problem instanceof CallError ? problem.code : "passkey_cancelled");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="arm" onSubmit={submit}>
+      <div className="arm-fields">
+        <label>
+          <span>{words.address}</span>
+          <input
+            value={address}
+            onChange={(event) => setAddress(event.target.value)}
+            placeholder={words.addressHint}
+            spellCheck={false}
+            autoComplete="off"
+            required
+          />
+        </label>
+        <label>
+          <span>{words.returnTo}</span>
+          <input
+            value={returnTo}
+            onChange={(event) => setReturnTo(event.target.value)}
+            placeholder={words.returnHint}
+            spellCheck={false}
+            autoComplete="off"
+            required
+          />
+        </label>
+        {hasNoir() && (
+          <button
+            type="button"
+            className="link"
+            onClick={() =>
+              noirAddress()
+                .then(setReturnTo)
+                .catch(() => fail("wallet_cancelled"))
+            }
+          >
+            {words.fromNoir}
+          </button>
+        )}
+      </div>
+      <div className="arm-rules">
+        <p>{words.rules}</p>
+        <ul>
+          <li>{words.ruleSell(formatZec(plan.amount ?? 0), plan.into)}</li>
+          <li>{words.rulePay(address.length === 42 ? shorten(address) : "0x…")}</li>
+          <li>{words.ruleReturn}</li>
+          <li>
+            {words.ruleUntil(
+              until.toLocaleDateString("en-GB", {
+                day: "numeric",
+                month: "numeric",
+                year: "numeric",
+              }),
+            )}
+          </li>
+        </ul>
+        <label className="accept">
+          <input
+            type="checkbox"
+            checked={accepted}
+            onChange={(event) => setAccepted(event.target.checked)}
+          />
+          <span>
+            {words.risk} <b>{words.accept}</b>
+          </span>
+        </label>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="actions">
+          <button type="button" className="quiet" onClick={onBack} disabled={busy}>
+            {words.back}
+          </button>
+          <button className="solid" disabled={busy || !accepted}>
+            {busy ? words.signing : words.sign}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}

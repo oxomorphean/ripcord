@@ -170,14 +170,14 @@ async function advanceSale(record: PlanRecord, sale: Sale, context: RunContext):
   }
 
   if (sale.stage === "pay") {
-    if (!address || !sale.received) return review("no_recipient");
+    // A practice plan may leave the address out: nothing is sent anywhere.
+    const recipient = address?.toLowerCase() ?? (record.practice ? "practice" : null);
+    if (!recipient || !sale.received) return review("no_recipient");
     sale.pay.key ??= `rip-pay-${randomUUID()}`;
     save();
     const key = sale.pay.key;
     const owed = BigInt(sale.received);
-    const outcome = await attempt(() =>
-      desk.pay({ key, asset: into, amount: owed, recipient: address.toLowerCase() }),
-    );
+    const outcome = await attempt(() => desk.pay({ key, asset: into, amount: owed, recipient }));
     if ("wait" in outcome) return later(outcome.wait, "waiting_for_desk");
     if ("refused" in outcome) return again("pay", outcome.refused, false);
     sale.pay.id = outcome.operation.id;

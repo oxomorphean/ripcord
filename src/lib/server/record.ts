@@ -79,4 +79,6 @@ export interface PlanRecord {
     code: string | null;
   } | null;
   book: PracticeBook | null;
+  /** Practice only: a made-up move that carries the price through the plan's levels. */
+  drill?: { at: number; from: number; to: number; ms: number; after: boolean } | null;
 }

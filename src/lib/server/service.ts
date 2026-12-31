@@ -47,6 +47,7 @@ export class Service {
   private ticking: Promise<void> | null = null;
   private readonly locks = new Map<string, Promise<unknown>>();
   lastTick = 0;
+  private readonly drills = new Set<string>();
 
   constructor(private readonly parts: Parts) {}
 
@@ -73,7 +74,7 @@ export class Service {
       price: reading.price,
       sources: reading.used,
       live: this.live,
-      watching: true,
+      watching: this.timer !== null,
     };
   }
 
@@ -195,6 +196,42 @@ export class Service {
     });
   }
 
+  /**
+   * Practice only: carries the price through every level on one side of the plan, so the whole path
+   * can be watched. The watcher, the sale and the payout run the same code as with real ZEC.
+   */
+  async drill(id: string): Promise<PlanView> {
+    const view = await this.locked(id, async (record) => {
+      if (!record.practice || record.life !== "watching") throw new Refusal("not_practice", 409);
+      if (record.drill) return;
+      const open = record.plan.exits.filter((_, i) => !record.watch.fired[i]);
+      const falls = open.filter((exit) => exit.side === "fall");
+      const side = falls.length ? falls : open;
+      const levels = side.map((exit) => levelNow(exit, record.watch));
+      const to = falls.length ? Math.min(...levels) * 0.992 : Math.max(...levels) * 1.008;
+      const now = this.parts.clock();
+      record.drill = {
+        at: now,
+        from: record.watch.lastPrice,
+        to,
+        ms: 7_000 + 5_000 * side.length,
+        after: false,
+      };
+    });
+    if (!this.drills.has(id)) {
+      this.drills.add(id);
+      const follow = async () => {
+        const after = await this.locked(id, (record, save) => this.pass(record, null, save)).catch(
+          () => null,
+        );
+        if (after?.drill) setTimeout(follow, 1_200);
+        else this.drills.delete(id);
+      };
+      setTimeout(follow, 1_200);
+    }
+    return view;
+  }
+
   read(id: string): PlanView {
     const found = this.parts.store.read(id);
     if (!found) throw new Refusal("not_found", 404);
@@ -277,8 +314,9 @@ export class Service {
     this.lastTick = clock();
   }
 
-  private async pass(record: PlanRecord, price: number | null, save: () => void): Promise<void> {
+  private async pass(record: PlanRecord, market: number | null, save: () => void): Promise<void> {
     const now = this.parts.clock();
+    const price = record.drill ? drilled(record.drill, now) : market;
     if (record.life === "signing" && !record.agent?.submitted) {
       // Nothing was signed inside the window, so there is nothing to clean up.
       if (now - record.createdAt > 20 * 60_000) record.life = "done";
@@ -304,6 +342,17 @@ export class Service {
         ? undefined
         : (tx, own) => findPayout(tx, own.plan.into, own.plan.address ?? ""),
     });
+    const { drill } = record;
+    if (drill && record.life !== "watching") record.drill = null;
+    else if (drill && !drill.after && record.sales.length && now > drill.at + drill.ms) {
+      // Once everything is priced the move goes on, which is what the plan was for.
+      const priced = record.sales.every((sale) => sale.stage !== "sell");
+      if (
+        priced &&
+        record.plan.exits.every((exit, i) => exit.side !== "fall" || record.watch.fired[i])
+      )
+        record.drill = { at: now, from: drill.to, to: drill.to * 0.8, ms: 26_000, after: true };
+    }
   }
 
   /** One change at a time per plan, inside this process. The version check covers the rest. */
@@ -384,8 +433,20 @@ export class Service {
         record.sales.find((sale) => sale.stage === "review")?.code ??
         record.back?.code ??
         null,
+      drill: Boolean(record.drill),
+      crossedAt: state.crossedSince.reduce<number | null>(
+        (first, at, i) =>
+          at === null || state.fired[i] ? first : first === null ? at : Math.min(first, at),
+        null,
+      ),
     };
   }
+}
+
+/** An eased move that ends past the last level and stays there. */
+function drilled(drill: NonNullable<PlanRecord["drill"]>, now: number): number {
+  const part = Math.min(1, Math.max(0, (now - drill.at) / drill.ms));
+  return drill.from + (drill.to - drill.from) * part * part * (3 - 2 * part);
 }
 
 /** The practice book holds bigints, which JSON cannot carry. */

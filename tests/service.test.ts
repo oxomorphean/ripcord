@@ -60,6 +60,44 @@ async function armed(service: Service, text = "10 ZEC, stop at 850") {
   return { id: view.id, token };
 }
 
+describe("a practice price drop", () => {
+  const noAddress = (text: string) => readSentence(text, 1000).plan;
+
+  it("runs the whole path to dollars without an address", async () => {
+    const service = build(false);
+    const { view } = await service.practise(
+      noAddress("12 ZEC, sell half at -10%, the rest at -20%"),
+    );
+    await service.drill(view.id);
+    await pass(service, 40, 2);
+    const after = service.read(view.id);
+    expect(after.sales.map((sale) => sale.stage)).toEqual(["landed", "landed"]);
+    expect(after.life).toBe("done");
+    expect(after.drill).toBe(false);
+    // Sold near its own level, not at the bottom of the made-up move.
+    expect(Number(after.sales[1].dollars)).toBeGreaterThan(6 * 780);
+  });
+
+  it("lifts the price when the plan only has a target", async () => {
+    const service = build(false);
+    const { view } = await service.practise(noAddress("5 ZEC, take profit 1300"));
+    await service.drill(view.id);
+    await pass(service, 40, 2);
+    expect(service.read(view.id).life).toBe("done");
+  });
+
+  it("can never touch a plan with real ZEC", async () => {
+    const service = build();
+    const { id } = await armed(service);
+    mock.fund([...mock.agents.keys()][0], "1000000000");
+    await pass(service, 3);
+    expect(service.read(id).life).toBe("watching");
+    await expect(service.drill(id)).rejects.toThrow("not_practice");
+    await pass(service, 20);
+    expect(service.read(id).sales).toEqual([]);
+  });
+});
+
 describe("arming with real money", () => {
   it("goes from one signature to dollars at the right address", async () => {
     const service = build();

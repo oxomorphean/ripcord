@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fold, readNumber, readSentence, rewrite } from "@/lib/sentence";
+import { fold, readNumber, readSentence, rewrite, writeSentence } from "@/lib/sentence";
 import type { Exit } from "@/lib/plan";
 
 const PRICE = 1038;
@@ -89,6 +89,12 @@ describe("reading a sentence", () => {
     ]);
   });
 
+  it("shows no wild level while a figure is still being typed", () => {
+    const full = "Keep 12 ZEC, sell if it drops 15%";
+    for (let n = 1; n < full.length; n += 1) expect(read(full.slice(0, n)).plan.exits).toEqual([]);
+    expect(read(full).plan.exits).toHaveLength(1);
+  });
+
   it("reads accents typed as separate marks", () => {
     expect(short(read("Giữ 12 ZEC, giảm 15%".normalize("NFD")).plan.exits)).toEqual(["-15%@100"]);
   });
@@ -148,6 +154,28 @@ describe("rewriting", () => {
     for (const value of [1, 7.4, 33.3, 90]) {
       const next = change("Keep 12 ZEC, sell if it drops 15%", "level", value);
       expect(read(next).plan.exits[0].level.value).toBe(value);
+    }
+  });
+
+  it("writes a plan back as words that read as the same plan", () => {
+    const sentences = [
+      "Keep 12 ZEC, sell if it drops 15%, into USDT",
+      "12 ZEC, trail 12%, into USDC",
+      "12 ZEC, sell half at -10%, the rest at -20%",
+      "12.5 ZEC, stop 880, take profit 1300",
+      "3 ZEC, sell if it rises 20%, into USDC",
+      "12 ZEC, giảm 12% từ đỉnh thì bán sang USDT",
+    ];
+    for (const sentence of sentences) {
+      const { plan } = read(sentence);
+      expect(plan.exits.length).toBeGreaterThan(0);
+      for (const locale of ["en", "vi"] as const) {
+        const again = read(writeSentence(plan, locale)).plan;
+        expect({ words: writeSentence(plan, locale), plan: again }).toEqual({
+          words: writeSentence(plan, locale),
+          plan,
+        });
+      }
     }
   });
 });
