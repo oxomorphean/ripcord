@@ -243,7 +243,25 @@ describe("sentences that could cost money when misread", () => {
     ["keep 4 of my 10 ZEC, sell the rest at 900", 10, [["fall", 900, 60]]],
     ["10 ZEC, keep 40%, sell the rest at 900", 10, [["fall", 900, 60]]],
     // Two wholes, or none: better to ask than to guess.
-    ["I have 20 ZEC, keep 5 ZEC, stop 900", null, [["fall", 900, 100]]],
+    ["20 ZEC or 5 ZEC, stop 900", null, [["fall", 900, 100]]],
+    ["I have 20 ZEC, keep 5 ZEC, stop 900", 20, [["fall", 900, 75]]],
+    ["10 ZEC, stop at 900 but only sell 3 ZEC", 10, [["fall", 900, 30]]],
+    ["10ZEC@900", 10, [["fall", 900, 100]]],
+    ["10 ZEC, 900 stop", 10, [["fall", 900, 100]]],
+    [
+      "10 ZEC, giá 900 thì bán một nửa, 800 bán nốt",
+      10,
+      [
+        ["fall", 900, 50],
+        ["fall", 800, 50],
+      ],
+    ],
+    // Ten percent less, and not ninety.
+    ["10 ZEC, stop at 90% of the current price", 10, [["fall", 10, 100]]],
+    // Another coin, or a rule that repeats, is not something this page can watch.
+    ["10 ZEC, sell if BTC drops 10%", 10, []],
+    ["10 ZEC, sell 10% every 5% down", 10, []],
+    ["10 ZEC into USDT on BNB at 900", 10, [["fall", 900, 100]]],
     ["sell 5 ZEC at 10% profit", 5, [["rise", 10, 100]]],
     ["sell 5 ZEC at a 10% loss", 5, [["fall", 10, 100]]],
     [
@@ -289,6 +307,24 @@ describe("sentences that could cost money when misread", () => {
       expect(next.exits).toMatchObject([{ side: "fall", level: { unit: "price", value } }]);
       expect(next.amount).toBe(10);
     }
+  });
+  it("trails by dollars as a part of today's price", () => {
+    const text = "10 ZEC trail by $53";
+    const { plan, spans } = readSentence(text, 1060);
+    const level = { unit: "percent", value: 5 };
+    expect(plan.exits).toEqual([{ side: "fall", level, share: 100, trailing: true }]);
+    const span = spans.find((x) => x.kind === "level")!;
+    expect(rewrite(text, span, 7.5)).toBe("10 ZEC trail by 7.5%");
+    const part = "10 ZEC, stop at 90% of the price";
+    const [now] = readSentence(part, 1060).spans.filter((x) => x.kind === "level");
+    expect(rewrite(part, now, 12)).toBe("10 ZEC, stop at -12%");
+  });
+  it("watches for as long as it is told", () => {
+    const days = (text: string) => readSentence(`2 ZEC, stop 900 ${text}`, 1000).plan.days;
+    expect(["14d", "for 48 hours", "36h", "trong 12 giờ", "for 2 weeks"].map(days)).toEqual([
+      14, 2, 2, 1, 14,
+    ]);
+    expect(readSentence("2 ZEC, stop 900đ", 1000).plan.days).toBe(30);
   });
   it("does not take an amount in dollars for a price", () => {
     for (const text of ["Sell 100 USD of ZEC if it drops 10%", "bán 100 đô ZEC khi giảm 10%"]) {
