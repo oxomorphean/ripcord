@@ -123,6 +123,9 @@ export function PlanChart({
   const live = trace ? trace.points.map(([at, p]): [number, number] => [when(at), y(p)]) : [];
   const [headX, headY] = live.at(-1) ?? [nowX, y(price)];
 
+  // Right after arming, the price is still written where "armed" would stand.
+  const crowded = headX < nowX + 80 && headY - 27 < top - 3;
+
   const place = (at: number) =>
     ({ transform: `translateY(${at}px)`, "--from": `${y(price)}px` }) as CSSProperties;
   const labels = placeLabels(
@@ -196,7 +199,7 @@ export function PlanChart({
 
           <path className="price-line" d={line} />
           <line className="now-line" x1={nowX} x2={nowX} y1={top - 14} y2={height} />
-          {trace?.armed && !outside && (
+          {trace?.armed && !outside && !crowded && (
             <text className="tick" x={nowX + 8} y={top - 4}>
               {words.armed}
             </text>

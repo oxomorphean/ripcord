@@ -131,6 +131,7 @@ test("sells again, through a new address, what NEAR sent back", async ({ page })
   await page.getByRole("button", { name: "Everyone else" }).click();
   await expect(page.locator(".outside")).toContainText("2 ZEC came back");
   await expect(page.locator(".outside")).toContainText("Nothing so far.");
+  await expect(page.locator(".outside")).toContainText("saw the amount and your addresses");
   await page.getByRole("button", { name: "You", exact: true }).click();
   await page.getByRole("button", { name: "Sell again" }).click();
   await expect(page.locator(".sale")).toHaveAttribute("data-stage", "landed", { timeout: 45_000 });

@@ -94,14 +94,18 @@ const en = {
         : "Your stop, and that you have one.",
     ],
   ],
-  outsideNote: (sealed: boolean, kept: boolean) =>
+  outsideNote: (sealed: boolean, kept: boolean, told: boolean) =>
     `${
       sealed
         ? "NEAR's operators can see inside the private ledger"
         : "The swap itself is public on NEAR once it happens"
     }. Someone comparing amounts and times can guess that the two payments belong together. ${
       kept
-        ? "The plan itself stays in this browser. This server is not told that it exists."
+        ? `The plan itself stays in this browser. ${
+            told
+              ? "This server passed the sale on, so it saw the amount and your addresses, but not your stop."
+              : "This server is not told that it exists."
+          }`
         : "Whoever runs this server can read the plan."
     }`,
   running: {
@@ -321,14 +325,18 @@ const vi: Words = {
         : "Mức cắt, và việc bạn có đặt lệnh.",
     ],
   ],
-  outsideNote: (sealed, kept) =>
+  outsideNote: (sealed, kept, told) =>
     `${
       sealed
         ? "Người vận hành NEAR xem được sổ kín"
         : "Lần đổi tiền sẽ công khai trên NEAR khi nó xảy ra"
     }. Ai so số lượng và thời điểm vẫn có thể đoán hai khoản này là một. ${
       kept
-        ? "Bản thân lệnh nằm lại trong trình duyệt này, máy chủ không được báo là có lệnh."
+        ? `Bản thân lệnh nằm lại trong trình duyệt này. ${
+            told
+              ? "Máy chủ đã chuyển tiếp lần bán nên thấy số lượng và các địa chỉ, không thấy mức cắt."
+              : "Máy chủ không được báo là có lệnh."
+          }`
         : "Người chạy máy chủ này đọc được lệnh."
     }`,
   running: {

@@ -542,6 +542,10 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
               !view?.practice &&
               (view?.sales.some((x) => x.stage !== "ask" || x.returned > 0) ?? false)
             }
+            told={
+              !view?.practice &&
+              (view?.sales.some((x) => x.offer || x.stage !== "ask" || x.returned > 0) ?? false)
+            }
             sealed={sealed}
             kept={kept}
             into={shown.into}
@@ -702,6 +706,7 @@ function Outside({
   sealed,
   kept,
   sold,
+  told,
 }: {
   words: Words;
   seen: Traces;
@@ -710,6 +715,8 @@ function Outside({
   /** The plan is only in this browser, so not even the server can read it. */
   kept: boolean;
   sold: boolean;
+  /** This server was asked for a one-time address, so it knows of the sale. */
+  told: boolean;
 }) {
   const zec = seen.zec ? formatZec(seen.zec) : "…";
   const dollars = seen.dollars === null ? into : `${formatMoney(seen.dollars)} ${into}`;
@@ -724,7 +731,7 @@ function Outside({
           </div>
         ))}
       </dl>
-      <p>{words.outsideNote(sealed, kept)}</p>
+      <p>{words.outsideNote(sealed, kept, told)}</p>
     </div>
   );
 }
