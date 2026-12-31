@@ -9,6 +9,7 @@ import {
   type PointerEvent,
 } from "react";
 import type { Candle } from "@/lib/backtest";
+import { placeLabels } from "@/lib/labels";
 import { formatMoney, formatPrice, type Words } from "@/lib/words";
 import { useWidth } from "./useSize";
 
@@ -35,18 +36,6 @@ export interface Trace {
 
 const draw = (points: [number, number][]) =>
   points.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");
-
-/** Pushes labels apart so that close levels stay readable, keeping their order. */
-export function spread(wanted: number[], gap: number, low: number, high: number): number[] {
-  const order = wanted.map((y, i) => ({ y, i })).sort((a, b) => a.y - b.y);
-  for (let i = 0; i < order.length; i += 1)
-    order[i].y = Math.max(order[i].y, i ? order[i - 1].y + gap : low);
-  for (let i = order.length - 1; i >= 0; i -= 1)
-    order[i].y = Math.min(order[i].y, i < order.length - 1 ? order[i + 1].y - gap : high);
-  const out = Array<number>(wanted.length);
-  for (const { y, i } of order) out[i] = y;
-  return out;
-}
 
 const percent = (value: number) => {
   const size = Math.abs(value);
@@ -133,11 +122,12 @@ export function PlanChart({
 
   const place = (at: number) =>
     ({ transform: `translateY(${at}px)`, "--from": `${y(price)}px` }) as CSSProperties;
-  const labels = spread(
+  const labelSize = narrow ? 56 : 66;
+  const labels = placeLabels(
     levels.map((level) => y(level.fired?.price ?? level.price)),
-    narrow ? 56 : 66,
-    top,
-    height - (narrow ? 54 : 62),
+    labelSize,
+    8,
+    height,
   );
   // A trailing stop climbs with the price, drawn as the steps it would take.
   const stairs = (at: number) => {
@@ -246,13 +236,16 @@ export function PlanChart({
                       />
                     </>
                   )}
-                  {Math.abs(off) > 4 && !running && (
-                    <path className="leader" d={`M${nowX + 8} 0L${labelX - 8} ${off}`} />
+                  {(off > 4 || off < -labelSize - 4) && !running && (
+                    <path
+                      className="leader"
+                      d={`M${nowX + 12} 0L${labelX - 8} ${off + labelSize / 2}`}
+                    />
                   )}
                   <text
                     className="level-text"
                     x={labelX}
-                    y={off + (level.dollars === null ? -10 : 22)}
+                    y={off + (level.dollars === null && off === 0 ? -10 : 22)}
                   >
                     <tspan className="level-distance">
                       {level.fired ? level.fired.name : percent(level.distance)}

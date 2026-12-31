@@ -93,12 +93,19 @@ export async function advanceHold(record: PlanRecord, context: HoldContext): Pro
   if (record.life !== "watching") return;
   const over = now >= record.expiresAt;
   // An unanswered question ends with the plan; a payment under way does not.
-  if (over) record.sales = record.sales.filter((sale) => sale.stage !== "ask");
+  if (over) dropAsked(record);
   if (
     (over || finished(record.plan, record.watch)) &&
     record.sales.every((sale) => proven(sale, now, context.confirm))
   )
     record.life = record.sales.some((sale) => sale.stage === "review") ? "review" : "done";
+}
+
+/** Lets go of questions nobody answered. A one-time address keeps working, so it is kept in sight. */
+function dropAsked(record: PlanRecord) {
+  const open = record.sales.filter((sale) => sale.stage === "ask");
+  record.stray = open.findLast((sale) => sale.offers.length)?.offers.at(-1)?.address ?? null;
+  record.sales = record.sales.filter((sale) => sale.stage !== "ask");
 }
 
 const asked = (record: PlanRecord) => {
@@ -153,7 +160,7 @@ export function markPaid(record: PlanRecord, tx: string | null, now: number): st
 
 /** Nothing was ever taken, so stopping only ends the watch. Payments under way still pay out. */
 export function stopHold(record: PlanRecord, now: number) {
-  record.sales = record.sales.filter((sale) => sale.stage !== "ask");
+  dropAsked(record);
   if (record.sales.every(settled)) record.life = "done";
   else record.expiresAt = Math.min(record.expiresAt, now);
 }

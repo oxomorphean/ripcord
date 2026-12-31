@@ -449,6 +449,15 @@ header {
   letter-spacing: -0.01em;
 }
 
+.facts > div {
+  transition: opacity 0.4s;
+}
+
+.facts > [data-later] {
+  opacity: 0;
+  visibility: hidden;
+}
+
 .facts [data-tone="gold"] dd {
   color: var(--gold-ink);
 }

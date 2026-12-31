@@ -7,6 +7,8 @@ import { useWidth } from "./useSize";
 
 const PLAY_MS = 11_000;
 
+export type Played = "before" | "out" | "end";
+
 /**
  * One real day played back. After the exit the position stops following the price and runs flat:
  * the space between the two lines is what the plan saved that day, or what it gave up.
@@ -17,12 +19,14 @@ export function RehearsalChart({
   at,
   step,
   words,
+  onPart,
 }: {
   run: Rehearsal;
   zec: number;
   at: number;
   step: number;
   words: Words;
+  onPart: (part: Played) => void;
 }) {
   const [box, width] = useWidth<HTMLDivElement>();
   const between = useId();
@@ -41,6 +45,10 @@ export function RehearsalChart({
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [total, run]);
+
+  const part: Played =
+    bar === total - 1 ? "end" : run.exits.some((exit) => exit.bar <= bar) ? "out" : "before";
+  useEffect(() => onPart(part), [part, onPart]);
 
   const narrow = width < 640;
   const height = narrow ? 340 : 430;

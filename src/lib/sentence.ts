@@ -266,9 +266,13 @@ export function readSentence(typed: string, price: number | null = null): Readin
 
   // "12 ZEC".
   let amount: number | null = null;
-  const amountMatch = new RegExp(`(?<![\\w.,$])(${NUMBER})\\s*(?:zec|zcash)\\b`).exec(text);
+  const amountMatch = new RegExp(
+    `(?<![\\w.,$/])(?:(\\d+)\\s+(?=\\d+\\s?/))?(${NUMBER})(?:\\s?/\\s?(\\d{1,3}))?\\s*(?:zec|zcash)\\b`,
+  ).exec(text);
   if (amountMatch) {
-    const value = readNumber(amountMatch[1]);
+    // "1/2 ZEC" is half a coin. Reading only the 2 would sell four times too much.
+    const [, whole, top, under] = amountMatch;
+    const value = Number(whole ?? 0) + readNumber(top) / Number(under ?? 1);
     if (value > 0 && value <= 1_000_000) {
       amount = Math.round(value * 1e8) / 1e8;
       const end = amountMatch.index + amountMatch[0].length;
@@ -320,7 +324,7 @@ export function readSentence(typed: string, price: number | null = null): Readin
   const figures: { word: Word; level: Level; start: number; end: number }[] = [];
   for (const match of text.matchAll(
     new RegExp(
-      `(?<![\\w.,$])([-+]?)(\\$?)\\s*(${NUMBER})\\s*(%|percent\\b|phan tram\\b|usdt\\b|usdc\\b|usd\\b|dollars?\\b|do la\\b|dola\\b|do\\b|k\\b|\\$)?|(\\$)\\s*(${NUMBER})(k\\b)?`,
+      `(?<![\\w.,$/])([-+]?)(\\$?)\\s*(${NUMBER})(?!\\s?/|[\\d.,]*\\d)\\s*(%|percent\\b|phan tram\\b|usdt\\b|usdc\\b|usd\\b|dollars?\\b|do la\\b|dola\\b|do\\b|k\\b|\\$)?|(\\$)\\s*(${NUMBER})(k\\b)?`,
       "g",
     ),
   )) {
@@ -554,5 +558,7 @@ export function writeSentence(plan: Plan, locale: "en" | "vi"): string {
     return `sell${part} if it ${side === "fall" ? "drops" : "rises"} ${level.value}%${top}`;
   });
   const amount = plan.amount === null ? "" : `${plan.amount} ZEC, `;
-  return `${amount}${parts.join(", ")}, ${vi ? "sang" : "into"} ${plan.into}`;
+  const days =
+    plan.days === DEFAULT_DAYS ? "" : vi ? `, trong ${plan.days} ngày` : `, for ${plan.days} days`;
+  return `${amount}${parts.join(", ")}, ${vi ? "sang" : "into"} ${plan.into}${days}`;
 }

@@ -158,6 +158,14 @@ describe("a plan that leaves the ZEC in the wallet", () => {
     expect(await desk.stop()).toMatchObject({ life: "done", sales: [] });
   });
 
+  it("names the address that was on screen when it was stopped", async () => {
+    const desk = build();
+    await hold(desk);
+    await fall(desk);
+    const { offer } = (await desk.offer()).sales[0];
+    expect(await desk.stop()).toMatchObject({ life: "done", sales: [], stray: offer!.address });
+  });
+
   it("keeps following a payment that was under way when it was stopped", async () => {
     const desk = build();
     await hold(desk);

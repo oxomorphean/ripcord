@@ -190,6 +190,7 @@ export function viewOf(record: PlanRecord): PlanView {
       record.sales.find((sale) => sale.stage === "review")?.code ??
       record.back?.code ??
       null,
+    stray: record.stray ?? null,
     drill: Boolean(record.drill),
     crossedAt: state.crossedSince.reduce<number | null>(
       (first, at, i) =>

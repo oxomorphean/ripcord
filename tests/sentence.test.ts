@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fold, readNumber, readSentence, rewrite, writeSentence } from "@/lib/sentence";
-import type { Exit } from "@/lib/plan";
+import { planSchema, type Exit } from "@/lib/plan";
 
 const PRICE = 1038;
 const read = (text: string) => readSentence(text, PRICE);
@@ -176,6 +176,43 @@ describe("rewriting", () => {
           plan,
         });
       }
+    }
+  });
+});
+
+describe("sentences that could cost money when misread", () => {
+  it.each([
+    ["1/2 ZEC, stop 880", 0.5],
+    ["3 1/2 ZEC, stop 880", 3.5],
+    ["12 1.5 ZEC, stop 880", 1.5],
+    ["1/0 ZEC, stop 880", null],
+  ])("%s", (text, amount) => {
+    expect(readSentence(text, 1000).plan.amount).toBe(amount);
+  });
+  it("does not take a date for a price", () => {
+    expect(readSentence("2 ZEC, stop 900 until 16/1", 1000).plan.exits).toHaveLength(1);
+    expect(readSentence("2 ZEC, stop 900/950", 1000).plan.exits).toEqual([]);
+  });
+  it("writes back how long it watches", () => {
+    const { plan } = readSentence("2 ZEC, stop 900, for 2 weeks", 1000);
+    expect(writeSentence(plan, "en")).toBe("2 ZEC, stop 900, into USDT, for 14 days");
+    expect(readSentence(writeSentence(plan, "vi"), 1000).plan).toEqual(plan);
+  });
+  it("survives 5,000 jumbled sentences", () => {
+    const words =
+      "12 1,250.5 0.5 1/2 ZEC stop at -10% 25% $880 880 half the rest trail take profit into USDC USDT sell if drops rises for 30 days giữ giảm tăng bán một nửa phần còn lại đổi sang trong 7 ngày chạm cắt lỗ chốt lời , . and % 1k 2k 0 -5 🙂 1e9".split(
+        " ",
+      );
+    let seed = 11;
+    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    for (let round = 0; round < 5_000; round += 1) {
+      const text = Array.from(
+        { length: 1 + Math.floor(random() * 14) },
+        () => words[Math.floor(random() * words.length)],
+      ).join(" ");
+      const { plan, spans } = readSentence(text, 1000);
+      expect(planSchema.safeParse(plan).success, text).toBe(true);
+      for (const span of spans) expect(span.end <= text.length && span.start < span.end).toBe(true);
     }
   });
 });

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { WATCH_RULES } from "@/lib/engine";
-import type { MarketView, PlanView, SaleView } from "@/lib/view";
+import { worth, type MarketView, type PlanView, type SaleView } from "@/lib/view";
 import { formatMoney, formatPrice, formatZec, type Words } from "@/lib/words";
 import { Awake } from "./Awake";
 import { Approve, Deposit, type PayDesk } from "./Pay";
@@ -14,6 +14,8 @@ const time = (at: number) =>
     second: "2-digit",
   });
 
+const short = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
+
 const STALE_MS = 45_000;
 const HOLD_S = WATCH_RULES.holdMs / 1000;
 const open = (sale: SaleView) => sale.stage !== "landed" && sale.stage !== "review";
@@ -23,6 +25,7 @@ export function Running({
   view,
   link,
   market,
+  cost,
   words,
   error,
   onStop,
@@ -36,6 +39,8 @@ export function Running({
    * the money still only goes to the addresses it was armed with. */
   link: string | null;
   market: MarketView | null;
+  /** What the route takes, in percent. */
+  cost: number;
   words: Words;
   error: string | null;
   onStop: () => void;
@@ -75,6 +80,7 @@ export function Running({
                 ? words.running.wallet
                 : words.running.live}
           </span>
+          {view.life === "watching" && !view.practice && <span>{words.until(view.expiresAt)}</span>}
           {view.life === "watching" && view.crossedAt !== null && !view.sales.some(open) && (
             <span className="checking">
               {words.checking(Math.round((view.priceAt - view.crossedAt) / 1000), HOLD_S)}
@@ -97,6 +103,9 @@ export function Running({
           </p>
         )}
         {late && <p className="hint">{words.late}</p>}
+        {view.life === "done" && view.stray && (
+          <p className="hint">{words.stray(short(view.stray), short(view.plan.address ?? ""))}</p>
+        )}
         {link && !over && (
           <button
             className="link"
@@ -159,7 +168,7 @@ export function Running({
         <ol className="sales">
           {view.sales.map((sale) => (
             <li key={`${sale.exit}-${sale.firedAt}`}>
-              <Sale sale={sale} view={view} words={words} />
+              <Sale sale={sale} view={view} cost={cost} words={words} />
               {sale === asked && <Approve sale={sale} view={view} words={words} pay={pay} />}
             </li>
           ))}
@@ -169,7 +178,17 @@ export function Running({
   );
 }
 
-function Sale({ sale, view, words }: { sale: SaleView; view: PlanView; words: Words }) {
+function Sale({
+  sale,
+  view,
+  cost,
+  words,
+}: {
+  sale: SaleView;
+  view: PlanView;
+  cost: number;
+  words: Words;
+}) {
   const sold = sale.dollars !== null;
   const landed = sale.stage === "landed";
   const said = sale.code ? (words.errors[sale.code] ?? sale.code) : "";
@@ -199,10 +218,8 @@ function Sale({ sale, view, words }: { sale: SaleView; view: PlanView; words: Wo
   return (
     <div className="sale" data-stage={sale.stage}>
       <strong className="sale-money">
-        {sale.dollars
-          ? formatMoney(Number(sale.dollars))
-          : `≈ ${formatMoney(Number(sale.expected ?? Number(sale.zec) * sale.price))}`}{" "}
-        <small>{view.plan.into}</small>
+        {sold ? "" : "≈ "}
+        {formatMoney(worth(sale, cost))} <small>{view.plan.into}</small>
       </strong>
       <ol>
         {steps.map((step) => (

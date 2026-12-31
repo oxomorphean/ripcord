@@ -5,15 +5,16 @@ import { replayYear, type Candle } from "@/lib/backtest";
 import { api } from "@/lib/client";
 import { beat, findKeeper, localDesk, localKeeper, type Keeper } from "@/lib/keeper";
 import { problems, triggerPrice } from "@/lib/plan";
+import { chime } from "@/lib/chime";
 import { Refusal } from "@/lib/refusal";
 import { asDistances, rehearse } from "@/lib/rehearse";
 import { readSentence, rewrite, writeSentence } from "@/lib/sentence";
 import { DAYS, merge, toCandles, type Day, type Series } from "@/lib/series";
-import type { MarketView, PlanView } from "@/lib/view";
+import { worth, type MarketView, type PlanView } from "@/lib/view";
 import { formatMoney, formatPrice, formatZec, WORDS, type Locale, type Words } from "@/lib/words";
 import { Arm } from "./Arm";
 import { PlanChart, type ChartLevel, type Trace } from "./PlanChart";
-import { RehearsalChart } from "./RehearsalChart";
+import { RehearsalChart, type Played } from "./RehearsalChart";
 import type { PayDesk } from "./Pay";
 import { Running } from "./Running";
 import { SentenceInput } from "./SentenceInput";
@@ -40,6 +41,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   const [recent, setRecent] = useState<Candle[]>([]);
   const [route, setRoute] = useState<{ cost: number } | null>(null);
   const [mode, setMode] = useState<Mode>({ at: "plan" });
+  const [played, setPlayed] = useState<Played>("before");
   const [outside, setOutside] = useState(false);
   const [keeper, setKeeper] = useState<Keeper | null>(null);
   const [view, setView] = useState<PlanView | null>(null);
@@ -201,6 +203,15 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
     }
   }, [asking, words]);
 
+  // A level that breaks at night has to wake somebody up. Quiet once the owner has reached the page.
+  const unanswered = view?.sales.some((sale) => sale.stage === "ask" && !sale.offer) ?? false;
+  useEffect(() => {
+    if (!unanswered) return;
+    chime();
+    const timer = setInterval(chime, 20_000);
+    return () => clearInterval(timer);
+  }, [unanswered]);
+
   // The tab itself says what happened, for when it sits in the background.
   const landed = view?.sales.findLast((sale) => sale.dollars !== null);
   const title = asking
@@ -252,7 +263,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
           trailing: exit.trailing,
           distance: (level / (view ? (exit.trailing ? view.peak : view.reference) : at) - 1) * 100,
           dollars: sale
-            ? Number(sale.dollars ?? sale.expected ?? Number(sale.zec) * sale.price * kept)
+            ? worth(sale, cost)
             : held
               ? held * (exit.share / 100) * level * kept
               : null,
@@ -346,6 +357,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   const openDay = async (day: Day) => {
     try {
       const series = await file<Series>(`/days/${day}.json`);
+      setPlayed("before");
       setMode({ at: "rehearsal", day, series });
     } catch (problem) {
       say(problem);
@@ -438,6 +450,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
           at={mode.series.at}
           step={mode.series.step}
           words={words}
+          onPart={setPlayed}
         />
       ) : at !== null ? (
         <PlanChart
@@ -459,6 +472,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
         {mode.at === "rehearsal" && run ? (
           <Verdict
             run={run}
+            played={played}
             zec={plan.amount ?? 1}
             into={plan.into}
             words={words}
@@ -487,6 +501,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
             view={view}
             link={keeper?.link ?? null}
             market={market}
+            cost={cost}
             words={words}
             error={error}
             pay={pay}
@@ -655,6 +670,7 @@ function Outside({
 
 function Verdict({
   run,
+  played,
   zec,
   into,
   words,
@@ -662,6 +678,8 @@ function Verdict({
   onClose,
 }: {
   run: NonNullable<ReturnType<typeof rehearse>>;
+  /** How far the day has played: the answer is not given away before it happens. */
+  played: Played;
   zec: number;
   into: string;
   words: Words;
@@ -679,18 +697,21 @@ function Verdict({
       <dl className="facts">
         {first && after !== null ? (
           <>
-            <div>
+            <div data-later={played === "before" || undefined}>
               <dt>{words.outAt}</dt>
               <dd>
                 {formatPrice(first.price)}{" "}
                 {words.outAfter(Math.floor(first.bar / 60), first.bar % 60)}
               </dd>
             </div>
-            <div>
+            <div data-later={played !== "end" || undefined}>
               <dt>{words.lowest}</dt>
               <dd>{formatPrice(after)}</dd>
             </div>
-            <div data-tone={gain >= 0 ? "gold" : undefined}>
+            <div
+              data-later={played !== "end" || undefined}
+              data-tone={gain >= 0 ? "gold" : undefined}
+            >
               <dt>{words.versusHold}</dt>
               <dd>
                 {gain >= 0 ? "+" : "−"}
@@ -699,7 +720,7 @@ function Verdict({
             </div>
           </>
         ) : (
-          <div>
+          <div data-later={played !== "end" || undefined}>
             <dt>{words.noExit}</dt>
             <dd>{under ? words.flash : `${words.dayEnd}: ${formatPrice(run.end.price)}`}</dd>
           </div>

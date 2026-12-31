@@ -95,6 +95,8 @@ const en = {
   armed: "armed",
   checking: (s: number, of: number) => `Past the level, ${s} of ${of} s`,
   stopLive: "Stop and return ZEC",
+  stray: (address: string, to: string) =>
+    `If you already paid ${address}, that swap still runs: the dollars go to ${to}, or the ZEC comes back to you.`,
   late: "Stopped. ZEC that still arrives is sent back to you.",
   keep: "Copy a private link to this plan",
   scan: "Scan to pay",
@@ -116,6 +118,8 @@ const en = {
   ],
   walletRisk:
     "A stop does not guarantee its price: Zcash needs several minutes to confirm, and the price moves meanwhile.",
+  until: (at: number) =>
+    `until ${new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`,
   keepOpen: "This page is the watcher. Keep it open and this device awake.",
   keepAwake: "Keep the screen on",
   awake: "Screen stays on",
@@ -281,6 +285,8 @@ const vi: Words = {
   armed: "đặt lệnh",
   checking: (s, of) => `Đã qua mức, ${s}/${of} giây`,
   stopLive: "Dừng và trả ZEC",
+  stray: (address, to) =>
+    `Nếu bạn đã trả vào ${address}, lần đổi đó vẫn chạy: đô về ${to}, hoặc ZEC quay lại với bạn.`,
   late: "Đã dừng. ZEC đến sau sẽ được gửi trả bạn.",
   keep: "Chép link riêng của lệnh này",
   scan: "Quét để trả",
@@ -301,6 +307,7 @@ const vi: Words = {
   ],
   walletRisk:
     "Lệnh cắt lỗ không bảo đảm đúng giá: Zcash cần vài phút để xác nhận, trong lúc đó giá vẫn chạy.",
+  until: (at) => `đến ${new Date(at).getDate()}/${new Date(at).getMonth() + 1}`,
   keepOpen: "Chính trang này canh giá. Hãy để trang mở và máy đừng ngủ.",
   keepAwake: "Giữ màn hình sáng",
   awake: "Đang giữ màn hình sáng",

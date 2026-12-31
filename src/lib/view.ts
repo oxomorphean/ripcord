@@ -21,6 +21,10 @@ export interface SaleView {
   /** Wallet plans: the one-time address that is good to pay right now. */
   offer: { address: string; dollars: string; least: string; until: number; seconds: number } | null;
 }
+/** What a sale brings in: the real dollars, else the latest quote, else the price less the route. */
+export function worth(sale: SaleView, cost: number): number {
+  return Number(sale.dollars ?? sale.expected ?? Number(sale.zec) * sale.price * (1 - cost / 100));
+}
 export interface PlanView {
   id: string;
   practice: boolean;
@@ -47,6 +51,8 @@ export interface PlanView {
   } | null;
   deposit: { address: string; least: string | null } | null;
   code: string | null;
+  /** Wallet plans: the plan ended while this address was on screen, so it may have been paid. */
+  stray: string | null;
   /** Practice only: the price is being moved by hand, not by the market. */
   drill: boolean;
   /** Since when the price has been past a level that has not fired yet. */
