@@ -68,6 +68,9 @@ export function roundSize(zec: number): number {
   return Number((step * base).toPrecision(1));
 }
 
+/** The server asks NEAR about nothing smaller, in ZEC. */
+export const LEAST_QUOTE = 0.001;
+
 /**
  * The header and the plan both want the price. One question answers both, so a page with a plan asks
  * exactly as often as a page without one.

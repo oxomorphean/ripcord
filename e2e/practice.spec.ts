@@ -248,3 +248,13 @@ for (const [name, answer] of [
     });
     await expect(page.getByText("No trusted price right now")).toHaveCount(0);
   });
+
+test("says before arming that a step is too small for the route", async ({ page }) => {
+  await ready(page);
+  const field = page.getByLabel("Your plan");
+  await field.fill("0.004 ZEC, sell 10% at -10%, the rest at -20%");
+  await expect(page.getByText("0.0004 ZEC is too little for the route")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Arm", exact: true })).toBeDisabled();
+  await field.fill("0.04 ZEC, sell half at -10%, the rest at -20%");
+  await expect(page.getByRole("button", { name: "Arm", exact: true })).toBeEnabled();
+});

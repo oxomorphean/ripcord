@@ -1,4 +1,4 @@
-import { api, type Ticket } from "./client";
+import { api, LEAST_QUOTE, roundSize, type Ticket } from "./client";
 import type { SwapStatus } from "./hold";
 import { LocalDesk } from "./local";
 import { Refusal } from "./refusal";
@@ -40,6 +40,7 @@ export function localDesk(): LocalDesk {
     check: async (zec, into) => {
       // Found out now, and not when the ZEC has to be sold.
       if (!(await canCheck())) throw new Refusal("old_browser");
+      if (roundSize(zec) < LEAST_QUOTE) throw new Refusal("route_refused");
       const { signed } = await api.quote(zec, into);
       // If NEAR signs with a new key one day, this page would refuse every sale from then on.
       if (!(await isSigned(signed))) throw new Refusal("signature_changed");

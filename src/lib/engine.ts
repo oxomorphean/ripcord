@@ -165,10 +165,18 @@ export function step(
   return { state: next, fired };
 }
 
-/** The most ZEC one level of this plan sells. The route has limits per sale, not per plan. */
-export function largestSale({ amount, exits }: Plan): number {
-  const share = Math.max(0, ...exits.map((exit) => exit.share));
-  return Number((((amount ?? 0) * (share || 100)) / 100).toFixed(8));
+/** Under this many ZEC a sale comes near the least that the route takes. */
+const SMALL = 0.01;
+/**
+ * The sale of this plan that the route is likeliest to refuse. It has a limit per sale at both ends, on
+ * 1 January 2027 between 0.001 and 0.002 ZEC and between 500 and 1,000 ZEC, and a crash is no time to
+ * find out.
+ */
+export function hardestSale({ amount, exits }: Plan): number {
+  const shares = exits.length ? exits.map((exit) => exit.share) : [100];
+  const sales = shares.map((share) => Number((((amount ?? 0) * share) / 100).toFixed(8)));
+  const least = Math.min(...sales);
+  return least < SMALL ? least : Math.max(...sales);
 }
 
 /**

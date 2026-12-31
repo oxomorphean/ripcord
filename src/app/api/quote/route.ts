@@ -1,3 +1,4 @@
+import { LEAST_QUOTE } from "@/lib/client";
 import { zecToAtomic } from "@/lib/plan";
 import { answer, limit, reply } from "@/lib/server/http";
 import { app } from "@/lib/server/app";
@@ -15,7 +16,7 @@ export function GET(request: Request) {
     const query = new URL(request.url).searchParams;
     const zec = Number(query.get("zec"));
     const into = query.get("into") === "USDC" ? "USDC" : "USDT";
-    if (!(zec >= 0.001 && zec <= 100_000)) throw new Refusal("bad_amount");
+    if (!(zec >= LEAST_QUOTE && zec <= 100_000)) throw new Refusal("bad_amount");
     // Two digits are plenty for a cost, and keep the exact size out of the request that leaves here.
     const rounded = Number(zec.toPrecision(2));
     const key = `${into}:${rounded}`;

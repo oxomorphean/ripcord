@@ -4,7 +4,7 @@ import {
   arm,
   combine,
   finished,
-  largestSale,
+  hardestSale,
   sellAmount,
   step,
   type WatchState,
@@ -250,10 +250,12 @@ describe("the past year", () => {
 
 describe("what the route is asked", () => {
   it("is about one sale, not the whole plan", () => {
-    expect(largestSale(plan("1000 ZEC, stop 900"))).toBe(1000);
-    expect(largestSale(plan("1000 ZEC, sell half at -10%, the rest at -20%"))).toBe(500);
-    expect(largestSale(plan("1000 ZEC, sell 30% at -10%, the rest at -20%"))).toBe(700);
-    expect(largestSale(plan("12 ZEC"))).toBe(12);
+    expect(hardestSale(plan("1000 ZEC, stop 900"))).toBe(1000);
+    expect(hardestSale(plan("1000 ZEC, sell half at -10%, the rest at -20%"))).toBe(500);
+    expect(hardestSale(plan("1000 ZEC, sell 30% at -10%, the rest at -20%"))).toBe(700);
+    expect(hardestSale(plan("12 ZEC"))).toBe(12);
+    // The route has a least amount too, and there the smallest step is the first to fail.
+    expect(hardestSale(plan("0.01 ZEC, sell 10% at -10%, the rest at -20%"))).toBe(0.001);
   });
   it("never gives the exact size away", () => {
     expect([0.0123, 1.4, 12, 34, 88, 199].map(roundSize)).toEqual([0.01, 1, 10, 50, 100, 200]);

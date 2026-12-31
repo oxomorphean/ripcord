@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { replayYear, type Candle } from "@/lib/backtest";
-import { api, type RouteQuote } from "@/lib/client";
-import { largestSale } from "@/lib/engine";
+import { api, LEAST_QUOTE, roundSize, type RouteQuote } from "@/lib/client";
+import { hardestSale } from "@/lib/engine";
 import { beat, findKeeper, localDesk, localKeeper, type Keeper } from "@/lib/keeper";
 import { problems, triggerPrice, whole } from "@/lib/plan";
 import { chime } from "@/lib/chime";
@@ -289,11 +289,13 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   }, [title]);
 
   const { plan, spans } = useMemo(() => readSentence(text, price), [text, price]);
-  const selling = plan.amount ? largestSale(plan) : 0;
+  const selling = plan.amount ? hardestSale(plan) : 0;
   useEffect(() => {
-    if (selling < 0.0005) return;
+    if (!selling) return;
     let gone = false;
     const timer = setTimeout(() => {
+      // Far under what the route takes, so there is nothing to ask.
+      if (roundSize(selling) < LEAST_QUOTE) return setRoute({ refused: selling });
       void api
         .quote(selling, plan.into)
         .then((quote) => !gone && setRoute(quote))

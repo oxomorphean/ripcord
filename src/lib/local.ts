@@ -1,5 +1,5 @@
 import type { Desk } from "./desk";
-import { largestSale, levelNow } from "./engine";
+import { hardestSale, levelNow } from "./engine";
 import {
   advanceHold,
   markPaid,
@@ -71,7 +71,7 @@ export class LocalDesk {
       const problem = await addressProblem(plan.address, returnTo ?? "");
       if (problem) throw new Refusal(problem);
       // Better to hear now than during a crash that this route is closed.
-      await this.parts.check(largestSale(plan), plan.into);
+      await this.parts.check(hardestSale(plan), plan.into);
     }
     const record = newRecord(this.parts.id(), plan, price, kind, this.parts.clock());
     record.returnTo = returnTo ?? null;
