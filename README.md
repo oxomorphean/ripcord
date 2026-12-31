@@ -60,7 +60,7 @@ reads the payout   ─────▶ asks a BNB Chain node ──────�
   level for 20 seconds. One wrong print on one exchange sells nothing.
 - **The browser checks NEAR's signature itself** before it shows an address, and that NEAR signed it
   for this amount, your two addresses and this token. If anything between NEAR and the page changes
-  the address, our own server included, the page refuses it. [The check](src/lib/signed.ts) needs no
+  the address or hands over an old quote, our own server included, the page refuses it. [The check](src/lib/signed.ts) needs no
   library, and [its test](tests/signed.test.ts) uses a real quote. The same check runs once
   when you arm, so you do not find out during a crash that it fails.
 - If the swap fails, NEAR sends the ZEC back to your own transparent address. The page rings and offers
@@ -130,7 +130,9 @@ npm run test:e2e
 `verify` runs the types, the linter, the unit tests and the build. Two unit tests play thousands of
 random runs of lost answers, reloads, forgetful owners and restarts, one for sales from the wallet and
 one for sales on their own. They check that no coin is lost, sold twice or asked for twice, also when
-NEAR fails a swap or sends the ZEC back.
+NEAR fails a swap or sends the ZEC back. A third writes 6,000 made-up plans as sentences and reads them
+back. In the browser, [a storm](e2e/storm.spec.ts) presses, types and resizes at random while the price
+jumps and the network fails.
 `test:e2e` needs `npm run build` first and uses the installed Chrome.
 
 ## Where things are

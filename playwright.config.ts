@@ -18,7 +18,7 @@ export default defineConfig({
   projects: [
     {
       name: "practice",
-      testMatch: /practice|wallet|server/,
+      testIgnore: /live/,
       use: { baseURL: "http://127.0.0.1:3611" },
     },
     // Passkeys need a host name, so this one is opened as localhost.
