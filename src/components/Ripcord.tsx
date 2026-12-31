@@ -128,24 +128,30 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   // A plan armed from this browser is found again after a reload.
   useEffect(() => {
     let gone = false;
+    let timer: ReturnType<typeof setTimeout>;
     const known = findKeeper();
     if (!known) return;
-    known
-      .read()
-      .then((next) => {
-        if (gone) return;
-        touched.current = true;
-        setTyping(false);
-        setKeeper(known);
-        setSaid(localStorage.getItem(SAID) ?? "");
-        setView(next);
-        setPoints(next.priceAt > next.createdAt ? [[next.priceAt, next.price]] : []);
-      })
-      .catch((problem) => {
-        if (problem instanceof Refusal && problem.code === "not_found") known.forget();
-      });
+    const find = () =>
+      void known
+        .read()
+        .then((next) => {
+          if (gone) return;
+          touched.current = true;
+          setTyping(false);
+          setKeeper(known);
+          setSaid(localStorage.getItem(SAID) ?? "");
+          setView(next);
+          setPoints(next.priceAt > next.createdAt ? [[next.priceAt, next.price]] : []);
+        })
+        .catch((problem) => {
+          if (problem instanceof Refusal && problem.code === "not_found") known.forget();
+          // Anything else passes, and a plan that does not show looks like a plan that is gone.
+          else if (!gone) timer = setTimeout(find, 3_000);
+        });
+    find();
     return () => {
       gone = true;
+      clearTimeout(timer);
     };
   }, []);
 

@@ -16,6 +16,8 @@ export interface SaleView {
   block: number | null;
   landedAt: number | null;
   code: string | null;
+  /** Wallet plans: when it was paid, and how long the route said it takes. */
+  way: { at: number; seconds: number } | null;
   /** Wallet plans: the address the owner says is paid, while nobody has seen the payment yet. */
   unseen: string | null;
   /** Wallet plans: a wallet window was opened for this sale and has not answered. */

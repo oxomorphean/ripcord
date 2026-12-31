@@ -65,6 +65,8 @@ test("a payment can still be announced once its address has gone stale", async (
   await expect(page.getByRole("button", { name: "New address" })).toBeVisible();
   await page.getByRole("button", { name: "I have sent it" }).click();
   await expect(page.locator(".sale")).toContainText("Looking for your payment");
+  await page.clock.fastForward(3 * 60_000);
+  await expect(page.locator(".sale")).toContainText(/, 3 (of about \d+ min|min so far)/);
   // Stopping now keeps following it, and leaves nothing to press by mistake.
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.clock.runFor(6_000);
@@ -95,6 +97,23 @@ test("saying no in the wallet sends nothing and can be tried again", async ({ pa
   await expect(page.getByRole("button", { name: "Sell with NoirWallet" })).toBeEnabled();
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(page.locator(".state")).toContainText("Finished");
+});
+
+test("opened again, the page asks for the click that lets it ring", async ({ page, context }) => {
+  await hold(page);
+  await expect(page.getByText("Click anywhere once")).toHaveCount(0);
+  await page.close();
+  // Playwright counts as a visitor's touch whenever it looks at a page, so this one says it had none.
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, "userActivation", { value: { hasBeenActive: false } });
+  });
+  const next = await context.newPage();
+  await next.goto("/");
+  await expect(next.locator(".state")).toContainText("Watching");
+  const hint = next.getByText("Click anywhere once");
+  await expect(hint).toBeVisible();
+  await next.locator(".chart").click();
+  await expect(hint).toHaveCount(0);
 });
 
 test("a reload while the wallet is asking does not ask twice", async ({ page }) => {

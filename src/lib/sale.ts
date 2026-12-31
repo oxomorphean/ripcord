@@ -171,6 +171,7 @@ export function viewOf(record: PlanRecord): PlanView {
       block: sale.block,
       landedAt: sale.landedAt,
       code: sale.code,
+      way: wayOf(sale),
       unseen:
         sale.stage === "paying" && sale.paid && !sale.paid.tx && !sale.paid.seen
           ? sale.paid.address
@@ -208,6 +209,11 @@ export function viewOf(record: PlanRecord): PlanView {
       null,
     ),
   };
+}
+
+function wayOf({ stage, paid, offers }: Sale) {
+  const offer = stage === "paying" && offers.find((x) => x.address === paid?.address);
+  return offer ? { at: paid!.at, seconds: offer.seconds } : null;
 }
 
 function offerView(offer: Offer, into: keyof typeof DOLLARS) {

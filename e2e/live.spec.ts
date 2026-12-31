@@ -50,6 +50,18 @@ test("one signature arms a live plan, and stopping sends the ZEC home", async ({
   });
   await expect(page.locator(".state")).toContainText("Watching", { timeout: 25_000 });
   await expect(page.getByRole("button", { name: "Drop the price" })).toHaveCount(0);
+
+  // A plan that cannot be reached for a moment comes back by itself.
+  let missed = 0;
+  await page.route("**/api/plans/*", (route) => {
+    missed += 1;
+    return route.fulfill({ status: 503, json: { error: "other" } });
+  });
+  await page.reload();
+  await expect.poll(() => missed).toBeGreaterThan(0);
+  await page.unroute("**/api/plans/*");
+  await expect(page.locator(".state")).toContainText("Watching", { timeout: 10_000 });
+  errors.length = 0;
   await page.getByRole("button", { name: "Stop and return ZEC" }).click();
   await expect(page.locator(".state")).toContainText("Finished", { timeout: 25_000 });
   expect(errors).toEqual([]);

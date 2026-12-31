@@ -841,8 +841,13 @@ footer {
   opacity: 0.4;
 }
 
-.sale ol li[data-done] {
+.sale ol li[data-done],
+.sale ol li[data-now] {
   opacity: 1;
+}
+
+.sale ol li[data-now] span {
+  color: var(--orange-ink);
 }
 
 .sale ol b {

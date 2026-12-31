@@ -3,6 +3,19 @@
 import { useEffect, useState } from "react";
 import type { Words } from "@/lib/words";
 
+/** Browsers keep a page silent until somebody has touched it, also after a restart. */
+export function Ringable({ words }: { words: Words }) {
+  const [silent, setSilent] = useState(() => navigator.userActivation?.hasBeenActive === false);
+  useEffect(() => {
+    if (!silent) return;
+    const heard = () => setSilent(false);
+    const signs = ["pointerup", "keydown"] as const;
+    signs.forEach((sign) => window.addEventListener(sign, heard));
+    return () => signs.forEach((sign) => window.removeEventListener(sign, heard));
+  }, [silent]);
+  return silent && <b>{words.touchToRing}</b>;
+}
+
 /** A plan kept in this browser stops watching when the device sleeps, so the owner can keep it up. */
 export function Awake({ words }: { words: Words }) {
   const [on, setOn] = useState(false);

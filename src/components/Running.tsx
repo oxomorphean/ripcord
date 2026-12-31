@@ -5,7 +5,7 @@ import { shorten } from "@/lib/address";
 import { WATCH_RULES } from "@/lib/engine";
 import { worth, type MarketView, type PlanView, type SaleView } from "@/lib/view";
 import { formatMoney, formatPrice, formatZec, type Words } from "@/lib/words";
-import { Awake } from "./Awake";
+import { Awake, Ringable } from "./Awake";
 import { Approve, Deposit, type PayDesk } from "./Pay";
 
 const time = (at: number) =>
@@ -102,7 +102,7 @@ export function Running({
         </p>
         {view.wallet && view.life === "watching" && !view.sales.length && (
           <p className="hint">
-            {words.keepOpen} <Awake words={words} />
+            {words.keepOpen} <Ringable words={words} /> <Awake words={words} />
           </p>
         )}
         {late && <p className="hint">{words.late}</p>}
@@ -178,7 +178,7 @@ export function Running({
         <ol className="sales">
           {view.sales.map((sale) => (
             <li key={`${sale.exit}-${sale.firedAt}`}>
-              <Sale sale={sale} view={view} cost={cost} words={words} />
+              <Sale sale={sale} view={view} cost={cost} words={words} now={now} />
               {sale.unseen && (
                 <button
                   className="link"
@@ -201,20 +201,25 @@ function Sale({
   view,
   cost,
   words,
+  now,
 }: {
   sale: SaleView;
   view: PlanView;
   cost: number;
   words: Words;
+  now: number;
 }) {
   const sold = sale.dollars !== null;
   const landed = sale.stage === "landed";
   const said = sale.code ? (words.errors[sale.code] ?? sale.code) : "";
+  const minutes = sale.way ? Math.floor((now - sale.way.at) / 60_000) : 0;
+  const soFar =
+    sale.way && minutes > 0 ? words.soFar(minutes, Math.round(sale.way.seconds / 60)) : "";
   const waiting =
     sale.stage === "ask"
       ? ""
       : view.wallet
-        ? said || (sale.unseen ? words.looking : words.onItsWay)
+        ? said || (sale.unseen ? words.looking : words.onItsWay) + soFar
         : said;
   const steps = [
     {
@@ -246,7 +251,11 @@ function Sale({
       </strong>
       <ol>
         {steps.map((step) => (
-          <li key={step.name} data-done={step.done || undefined}>
+          <li
+            key={step.name}
+            data-done={step.done || undefined}
+            data-now={(!step.done && step.note !== "") || undefined}
+          >
             <b>{step.name}</b>
             <span>{step.note}</span>
           </li>

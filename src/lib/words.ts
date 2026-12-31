@@ -126,6 +126,7 @@ const en = {
   until: (at: number) =>
     `until ${new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`,
   keepOpen: "This page is the watcher. Keep it open and this device awake.",
+  touchToRing: "Click anywhere once, so it may ring.",
   keepAwake: "Keep the screen on",
   awake: "Screen stays on",
   practiceSale: "Practice says yes for you. With real ZEC your wallet asks you first.",
@@ -146,6 +147,8 @@ const en = {
   notSent: "I have not sent it",
   looking: "Looking for your payment",
   onItsWay: "On its way",
+  soFar: (spent: number, usual: number) =>
+    spent <= usual ? `, ${spent} of about ${usual} min` : `, ${spent} min so far`,
   minutes: (n: number) => `about ${n} min`,
   refunded: "The swap did not go through. Your ZEC was sent back to your return address.",
   askTitle: "Approve",
@@ -325,6 +328,7 @@ const vi: Words = {
     "Lệnh cắt lỗ không bảo đảm đúng giá: Zcash cần vài phút để xác nhận, trong lúc đó giá vẫn chạy.",
   until: (at) => `đến ${new Date(at).getDate()}/${new Date(at).getMonth() + 1}`,
   keepOpen: "Chính trang này canh giá. Hãy để trang mở và máy đừng ngủ.",
+  touchToRing: "Bấm một lần vào trang để trang được phép kêu.",
   keepAwake: "Giữ màn hình sáng",
   awake: "Đang giữ màn hình sáng",
   practiceSale: "Chạy thử tự duyệt thay bạn. Với ZEC thật, ví sẽ hỏi bạn trước.",
@@ -345,6 +349,8 @@ const vi: Words = {
   notSent: "Tôi chưa gửi",
   looking: "Đang tìm khoản trả của bạn",
   onItsWay: "Đang trên đường",
+  soFar: (spent, usual) =>
+    spent <= usual ? `, ${spent} trên khoảng ${usual} phút` : `, đã ${spent} phút`,
   minutes: (n) => `khoảng ${n} phút`,
   refunded: "Lần đổi không thành. ZEC đã được trả về địa chỉ của bạn.",
   askTitle: "Duyệt bán",
