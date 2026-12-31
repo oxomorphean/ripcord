@@ -478,6 +478,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
             value={text}
             spans={spans}
             label={words.sentence}
+            room={typing ? words.example : undefined}
             locked={mode.at === "rehearsal" || mode.at === "arm"}
             onFocus={takeOver}
             onChange={(next) => {
@@ -529,7 +530,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
           onMove={move}
         />
       ) : (
-        <div className="chart waiting" />
+        <div className="chart" />
       )}
 
       <section className="under">
@@ -604,10 +605,11 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
         ) : (
           <>
             <dl className="facts">
-              {past && (
-                <div>
+              {(past || typing) && (
+                // Unseen until it is counted, but its place is kept.
+                <div data-later={!past || undefined}>
                   <dt>{words.touched}</dt>
-                  <dd>{words.touchedBody(past.exits.length, past.returned)}</dd>
+                  <dd>{words.touchedBody(past?.exits.length ?? 1, past?.returned ?? 1)}</dd>
                 </div>
               )}
               <div>

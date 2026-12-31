@@ -113,6 +113,7 @@ header {
 }
 
 .sentence {
+  display: grid;
   position: relative;
   font-size: clamp(25px, 3.35vw, 42px);
   font-weight: 520;
@@ -133,6 +134,15 @@ header {
 }
 
 .sentence-ink {
+  grid-area: 1 / 1;
+}
+
+/* Takes the room the example will need, so the page does not move while it types itself. */
+.sentence-ink[data-room] {
+  visibility: hidden;
+}
+
+.sentence-ink:not([data-room]) {
   color: #97948b;
   transition: opacity 0.35s var(--ease);
 }
@@ -244,12 +254,10 @@ header {
 .chart {
   position: relative;
   width: 100%;
+  /* The size it takes once it knows its width, so that nothing below it jumps. */
+  height: 430px;
   margin-top: 8px;
   overflow: hidden;
-}
-
-.chart.waiting {
-  height: 430px;
 }
 
 .chart svg {
@@ -1025,8 +1033,6 @@ footer {
   .chart {
     margin: 4px -18px 0;
     width: calc(100% + 36px);
-  }
-  .chart.waiting {
     height: 340px;
   }
   .chart .level-money {

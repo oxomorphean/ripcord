@@ -99,7 +99,7 @@ export function RehearsalChart({
     <div
       ref={box}
       className="chart rehearsal"
-      style={{ height }}
+      style={width ? { height } : undefined}
       data-bar={bar}
       data-done={bar === total - 1 || undefined}
     >

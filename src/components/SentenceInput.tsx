@@ -11,6 +11,7 @@ export function SentenceInput({
   value,
   spans,
   label,
+  room,
   locked,
   onChange,
   onFocus,
@@ -18,6 +19,8 @@ export function SentenceInput({
   value: string;
   spans: Span[];
   label: string;
+  /** Text that is still to come, which the field keeps free space for. */
+  room?: string;
   locked: boolean;
   onChange: (value: string) => void;
   onFocus?: () => void;
@@ -56,6 +59,11 @@ export function SentenceInput({
         {pieces}
         {"\u200b"}
       </div>
+      {room && (
+        <div className="sentence-ink" data-room aria-hidden="true">
+          {room}
+        </div>
+      )}
       <textarea
         ref={field}
         value={value}

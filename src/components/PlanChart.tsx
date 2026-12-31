@@ -165,7 +165,7 @@ export function PlanChart({
       className="chart"
       data-outside={outside || undefined}
       data-dragging={dragging !== null || undefined}
-      style={{ height }}
+      style={width ? { height } : undefined}
     >
       {width > 0 && (
         <svg width={width} height={height} role="group" aria-label="ZEC">

@@ -135,9 +135,13 @@ it("sells the other plans while one waits for an answer that never comes", async
   const [slow, fine] = [await armed(service), await armed(service)];
   const agents = [...mock.agents.keys()];
   for (const agent of agents) mock.fund(agent, "1000000000");
-  // A busy computer may need more rounds than an idle one.
+  // A round in which every plan is still busy ends at once, so counting rounds would not wait at all.
   const until = async (ready: () => boolean) => {
-    for (let i = 0; i < 200 && !ready(); i += 1) await pass(service, 1);
+    const giveUp = Date.now() + 4_000;
+    while (!ready() && Date.now() < giveUp) {
+      await pass(service, 1);
+      await new Promise((done) => setTimeout(done, 5));
+    }
   };
   await until(() => [slow, fine].every(({ id }) => service.read(id).life === "watching"));
   stuck = agents[0];
