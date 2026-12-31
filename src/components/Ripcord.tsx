@@ -8,7 +8,7 @@ import { problems, triggerPrice } from "@/lib/plan";
 import { chime } from "@/lib/chime";
 import { Refusal } from "@/lib/refusal";
 import { asDistances, rehearse } from "@/lib/rehearse";
-import { readSentence, rewrite, writeSentence } from "@/lib/sentence";
+import { means, readSentence, rewrite, writeSentence } from "@/lib/sentence";
 import { DAYS, merge, toCandles, type Day, type Series } from "@/lib/series";
 import { worth, type MarketView, type PlanView } from "@/lib/view";
 import { formatMoney, formatPrice, formatZec, WORDS, type Locale, type Words } from "@/lib/words";
@@ -21,6 +21,8 @@ import { SentenceInput } from "./SentenceInput";
 
 /** What a route usually keeps, until a live quote says otherwise. */
 const USUAL_COST = 0.8;
+/** The words an armed plan was written in. They stay in this browser, like the plan. */
+const SAID = "ripcord.words";
 
 async function file<T>(path: string): Promise<T> {
   const response = await fetch(path);
@@ -41,6 +43,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   const [recent, setRecent] = useState<Candle[]>([]);
   const [route, setRoute] = useState<{ cost: number } | null>(null);
   const [mode, setMode] = useState<Mode>({ at: "plan" });
+  const [said, setSaid] = useState("");
   const [played, setPlayed] = useState<Played>("before");
   const [outside, setOutside] = useState(false);
   const [keeper, setKeeper] = useState<Keeper | null>(null);
@@ -132,6 +135,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
         touched.current = true;
         setTyping(false);
         setKeeper(known);
+        setSaid(localStorage.getItem(SAID) ?? "");
         setView(next);
         setPoints(next.priceAt > next.createdAt ? [[next.priceAt, next.price]] : []);
       })
@@ -329,6 +333,8 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   const keep = (next: Keeper, first: PlanView) => {
     setKeeper(next);
     setView(first);
+    setSaid(text);
+    localStorage.setItem(SAID, text);
     setPoints([]);
     setMode({ at: "plan" });
     setError(null);
@@ -372,12 +378,19 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   };
 
   const running = view !== null;
-  // The words of an armed plan come from the plan itself, not from what was typed.
-  const written = view ? writeSentence(view.plan, locale) : "";
+  // An armed plan keeps its owner's words only while they still read as that very plan.
+  const written = !view
+    ? ""
+    : means(said, view.plan, view.reference)
+      ? said
+      : writeSentence(view.plan, locale);
   const hidden = outside && mode.at !== "rehearsal";
 
   return (
     <main data-ready={price !== null || undefined}>
+      <p className="spoken" role="status">
+        {(asking || landed) && title}
+      </p>
       <header>
         <button
           className="brand"
@@ -510,6 +523,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
             onDrill={() => act(localDesk().drill())}
             onNew={() => {
               keeper?.forget();
+              localStorage.removeItem(SAID);
               setKeeper(null);
               setView(null);
               setError(null);

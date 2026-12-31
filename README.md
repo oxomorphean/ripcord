@@ -1,5 +1,7 @@
 # Ripcord
 
+![The sentence "Keep 12 ZEC, sell if it drops 15%" above the ZEC price](src/app/opengraph-image.png)
+
 A private stop-loss for ZEC. Write one sentence, and when the price breaks your level your shielded
 ZEC becomes USDT or USDC on BNB Chain.
 

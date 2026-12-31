@@ -562,3 +562,10 @@ export function writeSentence(plan: Plan, locale: "en" | "vi"): string {
     plan.days === DEFAULT_DAYS ? "" : vi ? `, trong ${plan.days} ngày` : `, for ${plan.days} days`;
   return `${amount}${parts.join(", ")}, ${vi ? "sang" : "into"} ${plan.into}${days}`;
 }
+
+/** Whether these words still mean exactly this plan. Where the dollars go is not part of them. */
+export function means(typed: string, plan: Plan, price: number): boolean {
+  const terms = ({ amount, exits, into, days }: Plan) =>
+    JSON.stringify([amount, exits, into, days]);
+  return terms(readSentence(typed, price).plan) === terms(plan);
+}

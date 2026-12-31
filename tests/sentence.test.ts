@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fold, readNumber, readSentence, rewrite, writeSentence } from "@/lib/sentence";
+import { fold, means, readNumber, readSentence, rewrite, writeSentence } from "@/lib/sentence";
 import { planSchema, type Exit } from "@/lib/plan";
 
 const PRICE = 1038;
@@ -197,6 +197,17 @@ describe("sentences that could cost money when misread", () => {
     const { plan } = readSentence("2 ZEC, stop 900, for 2 weeks", 1000);
     expect(writeSentence(plan, "en")).toBe("2 ZEC, stop 900, into USDT, for 14 days");
     expect(readSentence(writeSentence(plan, "vi"), 1000).plan).toEqual(plan);
+  });
+  it("knows when the owner's words still mean the armed plan", () => {
+    const said = "Keep 12 ZEC, sell half at -10%, the rest at -20%";
+    const { plan } = readSentence(said, 1000);
+    expect(means(said, { ...plan, address: "0x1" }, 1000)).toBe(true);
+    expect(means("Keep 12 ZEC, sell half at -10%", plan, 1000)).toBe(false);
+    expect(means("", plan, 1000)).toBe(false);
+    // The same words can turn into a target once the price has moved below the number.
+    const level = readSentence("2 ZEC at 900", 1000).plan;
+    expect(means("2 ZEC at 900", level, 1000)).toBe(true);
+    expect(means("2 ZEC at 900", level, 800)).toBe(false);
   });
   it("survives 5,000 jumbled sentences", () => {
     const words =

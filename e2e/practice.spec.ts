@@ -106,8 +106,11 @@ test("a practice plan sells, pays out and survives a reload", async ({ page }) =
   await page.getByRole("button", { name: "Arm in practice" }).click();
   await expect(page.locator(".state")).toContainText("Watching");
   await expect(page.locator(".state")).toContainText("Practice");
+  await expect(page.getByLabel("Your plan")).toHaveValue(EXAMPLE);
   await page.reload();
   await expect(page.locator(".state")).toContainText("Watching");
+  // The owner's own words come back with the plan.
+  await expect(page.getByLabel("Your plan")).toHaveValue(EXAMPLE);
   await page.getByRole("button", { name: "Drop the price" }).click();
   await expect(page.getByText("Made-up price")).toBeVisible();
   await expect(page.getByText(/Past the level/)).toBeVisible({ timeout: 15_000 });
@@ -122,11 +125,15 @@ test("a practice plan sells, pays out and survives a reload", async ({ page }) =
 });
 
 test("says so when the price stops coming", async ({ page }) => {
+  await page.clock.install();
   await ready(page);
   await page.getByRole("button", { name: "Arm in practice" }).click();
   await expect(page.locator(".state")).toContainText("price sources");
   await page.route("**/api/market", (route) => route.abort());
-  await expect(page.getByText(/Not watching: no price for \d+ s/)).toBeVisible({ timeout: 60_000 });
+  await page.clock.fastForward(40_000);
+  await expect(page.locator(".state")).toContainText("price sources");
+  await page.clock.fastForward(12_000);
+  await expect(page.getByText(/Not watching: no price for \d+ s/)).toBeVisible();
   await page.unroute("**/api/market");
   await expect(page.locator(".state")).toContainText("price sources", { timeout: 15_000 });
 });

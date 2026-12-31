@@ -3,6 +3,8 @@
   --soft: #6f6d66;
   --line: #e7e5de;
   --orange: #f26100;
+  /* The same orange for small words, dark enough to read. */
+  --orange-ink: #b34500;
   --gold: #ffc21a;
   --gold-ink: #8a5a00;
   --paper: #ffffff;
@@ -48,6 +50,16 @@ button:disabled {
   outline: 2px solid var(--orange);
   outline-offset: 3px;
   border-radius: 6px;
+}
+
+/* For screen readers only. */
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 main {
@@ -329,7 +341,7 @@ header {
 }
 
 .level-distance {
-  fill: var(--orange);
+  fill: var(--orange-ink);
   font-weight: 620;
 }
 
@@ -387,7 +399,7 @@ header {
 
 .chart .tick {
   font-size: 12px;
-  fill: #9a978e;
+  fill: #77746b;
 }
 
 .sold-dot {
@@ -402,7 +414,7 @@ header {
 
 .out-mark text {
   font-weight: 620;
-  fill: var(--orange);
+  fill: var(--orange-ink);
   paint-order: stroke;
   stroke: var(--paper);
   stroke-width: 5px;
@@ -599,7 +611,7 @@ header {
 }
 
 .outside [data-nowhere] dt {
-  color: var(--orange);
+  color: var(--orange-ink);
 }
 
 .outside > p {
@@ -766,7 +778,7 @@ footer {
 }
 
 .checking {
-  color: var(--orange);
+  color: var(--orange-ink);
   font-variant-numeric: tabular-nums;
 }
 

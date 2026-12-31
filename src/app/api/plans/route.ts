@@ -18,7 +18,7 @@ export function POST(request: Request) {
     const returnTo = z.string().max(400).safeParse(body.returnTo);
     if (!owner.success || !returnTo.success) throw new Refusal("bad_request");
     // The site's own address goes into the passkey owner, never one the browser claims.
-    const origin = process.env.RIPCORD_ORIGIN ?? new URL(request.url).origin;
+    const origin = process.env.RIPCORD_ORIGIN?.trim() || new URL(request.url).origin;
     const prepared = await agents().prepare({
       plan: body.plan,
       returnTo: returnTo.data.trim(),
