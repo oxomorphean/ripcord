@@ -127,6 +127,8 @@ header {
 
 .sentence {
   display: grid;
+  /* An address is one long word, and must not make the page wider than a phone. */
+  grid-template-columns: minmax(0, 1fr);
   position: relative;
   font-size: clamp(25px, 3.35vw, 42px);
   font-weight: 520;
@@ -334,6 +336,7 @@ header {
 
 .chart[data-outside] .plan-layer {
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
 }
 

@@ -52,19 +52,25 @@ test("the field is exactly as tall as its words", async ({ page }) => {
   await page.goto("/");
   const field = page.getByLabel("Your plan");
   await expect(field).toHaveValue(/into USDT$/);
-  for (const text of ["2 ZEC", "12 ZEC, sell half at -10%, the rest at -20%, ".repeat(4), ""])
+  const long = "12 ZEC, sell half at -10%, the rest at -20%, ".repeat(4);
+  for (const text of ["2 ZEC", long, `2 ZEC, stop 90, to 0x${"8894E0a0c9".repeat(4)}`, ""])
     for (const width of [340, 390, 768, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       await field.fill(text);
-      const [own, needed, ink] = await field.evaluate((node: HTMLTextAreaElement) => {
-        const [ink] = node.parentElement!.getElementsByClassName("sentence-ink");
-        return [node.offsetHeight, node.scrollHeight, (ink as HTMLElement).offsetHeight];
-      });
-      // Taller, it would lie over the buttons. Shorter, the caret would leave the words.
-      const label = `${text.length} letters at ${width}`;
-      expect(own, label).toBe(ink);
-      // A pixel is lost to rounding.
-      expect(Math.abs(needed - ink), label).toBeLessThanOrEqual(1);
+      const measure = () =>
+        field.evaluate((node: HTMLTextAreaElement) => {
+          const [ink] = node.parentElement!.getElementsByClassName("sentence-ink");
+          const { offsetHeight, scrollHeight } = node;
+          const { scrollWidth } = document.documentElement;
+          // A pixel is lost to rounding.
+          const near = Math.abs(scrollHeight - (ink as HTMLElement).offsetHeight) <= 1;
+          return { near, over: offsetHeight - (ink as HTMLElement).offsetHeight, scrollWidth };
+        });
+      // Taller, it would lie over the buttons. Shorter, the caret would leave the words. The letters
+      // take their new size a frame after the window does.
+      await expect
+        .poll(measure, `${text.length} letters at ${width}`)
+        .toEqual({ near: true, over: 0, scrollWidth: width });
     }
 });
 
@@ -118,6 +124,12 @@ test("other people see neither the words nor the level", async ({ page }) => {
   await expect(page.locator(".redacted")).toBeVisible();
   await expect(page.locator(".plan-layer").first()).toHaveCSS("opacity", "0");
   await expect(page.getByText("The swap itself is public on NEAR")).toBeVisible();
+  // Nor can the keyboard reach what is blacked out.
+  for (let i = 0; i < 12; i += 1) {
+    await page.keyboard.press("Tab");
+    const on = page.locator(":focus").and(page.locator(".top *, .plan-layer *"));
+    await expect(on).toHaveCount(0);
+  }
   const drawn = await line.getAttribute("d");
   await page.getByRole("button", { name: "You", exact: true }).click();
   await page.getByLabel("Your plan").fill("40 ZEC, stop 300, take profit 1900");

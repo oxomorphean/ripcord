@@ -467,7 +467,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
         </div>
       </header>
 
-      <section className="top">
+      <section className="top" inert={hidden}>
         {running ? (
           <SentenceInput
             value={written}
