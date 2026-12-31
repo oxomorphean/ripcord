@@ -2,7 +2,7 @@ import { api, type Ticket } from "./client";
 import type { SwapStatus } from "./hold";
 import { LocalDesk } from "./local";
 import { Refusal } from "./refusal";
-import { canCheck, isSigned, readOffer, type SignedQuote } from "./signed";
+import { canCheck, isRecent, isSigned, readOffer, type SignedQuote } from "./signed";
 import type { PlanView } from "./view";
 
 /**
@@ -34,6 +34,7 @@ export function localDesk(): LocalDesk {
       const { signed } = await api.quote(zec, into);
       // If NEAR signs with a new key one day, this page would refuse every sale from then on.
       if (!(await isSigned(signed))) throw new Refusal("signature_changed");
+      if (!isRecent(signed)) throw new Refusal("clock_wrong");
     },
     swaps: {
       firm: async (amount, into, pair, room) =>

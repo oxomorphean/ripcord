@@ -249,6 +249,7 @@ const en = {
     signature_changed:
       "NEAR's signature does not check out right now, so this page could not sell for you. Nothing was armed.",
     old_browser: "This browser is too old to check NEAR's signature. Update it first.",
+    clock_wrong: "This device's clock is wrong. Set it right first.",
     refunded: "ZEC came back",
     swap_failed: "Swap failed",
     payment_seen: "Your payment was seen. It is on its way.",
@@ -490,6 +491,7 @@ const vi: Words = {
     signature_changed:
       "Lúc này chữ ký của NEAR không khớp, nên trang sẽ không bán giúp bạn được. Chưa đặt lệnh nào.",
     old_browser: "Trình duyệt này quá cũ, không kiểm được chữ ký của NEAR. Hãy cập nhật trước.",
+    clock_wrong: "Đồng hồ của thiết bị này đang sai. Hãy chỉnh lại trước.",
     refunded: "ZEC đã quay lại",
     swap_failed: "Đổi thất bại",
     payment_seen: "Đã thấy khoản trả của bạn. Tiền đang trên đường.",

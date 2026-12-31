@@ -175,6 +175,13 @@ test("does not arm when quotes are signed by anybody but NEAR", async ({ page })
   await expect(page.locator(".state")).toHaveCount(0);
 });
 
+test("does not arm on a device with the wrong time", async ({ page }) => {
+  await page.clock.install({ time: new Date(Date.now() - 5 * 3_600_000) });
+  await trustStandIn(page);
+  await tryToArm(page);
+  await expect(page.getByText("This device's clock is wrong")).toBeVisible();
+});
+
 test("does not arm in a browser that cannot check NEAR's signature", async ({ page }) => {
   await page.addInitScript(() => {
     crypto.subtle.importKey = () => Promise.reject(new Error("unknown algorithm"));
@@ -384,13 +391,13 @@ test("a connection that hangs does not stop the watch", async ({ page }) => {
 });
 
 test("says when nobody was watching", async ({ page }) => {
-  await page.clock.install({ time: new Date(2026, 11, 30, 23, 10) });
+  await page.clock.install();
   await hold(page);
   await expect(page.getByText("Nobody watched")).toHaveCount(0);
-  await page.clock.fastForward(8 * 3_600_000);
-  await expect(page.getByText(/Nobody watched on 30 Dec, 23:1\d – 31 Dec, 07:1\d/)).toBeVisible({
-    timeout: 15_000,
-  });
+  await page.clock.fastForward(24 * 3_600_000);
+  await expect(
+    page.getByText(/Nobody watched on \d+ \w{3}, \d\d:\d\d – \d+ \w{3}, \d\d:\d\d/),
+  ).toBeVisible({ timeout: 15_000 });
 });
 
 test("the screen stays on until the last step of a plan is sold", async ({ page }) => {

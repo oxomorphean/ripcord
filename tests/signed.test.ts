@@ -18,14 +18,16 @@ const ask: Ask = {
   },
   room: 10,
 };
-const refused = (answer: SignedQuote, to: Ask = ask) =>
-  expect(readOffer(answer, to)).rejects.toThrow("not_signed");
+/** A minute after NEAR gave it. */
+const then = Date.parse("2026-12-31T10:47:56Z");
+const refused = (answer: SignedQuote, to: Ask = ask, now = then) =>
+  expect(readOffer(answer, to, undefined, now)).rejects.toThrow("not_signed");
 
 describe("the signature of NEAR", () => {
   it("holds for a real quote, and gives the address in it", async () => {
     const answer = real();
     expect(await isSigned(answer)).toBe(true);
-    expect(await readOffer(answer, ask)).toMatchObject({
+    expect(await readOffer(answer, ask, undefined, then)).toMatchObject({
       address: answer.quote.depositAddress,
       amountOut: answer.quote.amountOut,
       minOut: answer.quote.minAmountOut,
@@ -60,6 +62,25 @@ describe("the signature of NEAR", () => {
     await refused(real(), { ...ask, room: 3 });
     await refused(real(), { ...ask, pair: { ...ask.pair, to: `0x${"1".repeat(40)}` } });
     await refused(real(), { ...ask, pair: { ...ask.pair, home: freshAddress() } });
+  });
+  it("does not accept an old quote, however well it is signed", async () => {
+    await readOffer(real(), ask, undefined, then + 3_000_000);
+    await refused(real(), ask, then + 4_000_000);
+    await refused(real(), ask, then - 4_000_000);
+  });
+  it("breaks when any signed field is changed, dropped or made up", async () => {
+    // Told about, but neither signed nor used by the page.
+    const free = ["depositMode", "confidentiality", "insured", "appFees", "quoteWaitingTimeMs"];
+    for (const part of ["quote", "quoteRequest"] as const)
+      for (const name of Object.keys(real()[part])) {
+        // The quote has a deadline of its own, and that is the one NEAR signs.
+        if (free.includes(name) || (part === "quoteRequest" && name === "deadline")) continue;
+        for (const value of [undefined, "", 0, null, "1", `${String(real()[part][name])} `]) {
+          const answer = real();
+          answer[part][name] = value;
+          expect(await isSigned(answer), `${part}.${name} = ${String(value)}`).toBe(false);
+        }
+      }
   });
   it("does not accept a signature of anybody else", async () => {
     const mock = await startNearMock({ price: () => 1000 });

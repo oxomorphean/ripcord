@@ -32,8 +32,6 @@ export interface FirmOffer {
   /** Atomic dollars. */
   amountOut: string;
   minOut: string;
-  /** After this a payment is refunded instead of swapped. */
-  deadline: number;
   seconds: number;
   /** The quote with NEAR's signature, already checked. */
   proof: SignedQuote;
@@ -164,7 +162,6 @@ export async function takeOffer(
     at: now,
     out: firm.amountOut,
     minOut: firm.minOut,
-    deadline: firm.deadline,
     seconds: firm.seconds,
     proof: firm.proof,
   });

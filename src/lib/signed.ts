@@ -76,6 +76,10 @@ export async function isSigned(answer: SignedQuote, key = NEAR_KEY): Promise<boo
   }
 }
 
+/** An old quote keeps its signature, but NEAR sends back what is paid to it. */
+export const isRecent = ({ timestamp }: SignedQuote, now = Date.now()) =>
+  Math.abs(now - Date.parse(timestamp)) <= 3_600_000;
+
 export interface Ask {
   amount: bigint;
   into: Dollar;
@@ -108,14 +112,19 @@ function answers({ quoteRequest: asked, quote }: SignedQuote, ask: Ask): boolean
 }
 
 /** Turns NEAR's answer into an address to pay, or refuses it. */
-export async function readOffer(answer: SignedQuote, ask: Ask, key?: string): Promise<FirmOffer> {
-  if (!(await isSigned(answer, key)) || !answers(answer, ask)) throw new Refusal("not_signed", 502);
-  const { quote, quoteRequest } = answer;
+export async function readOffer(
+  answer: SignedQuote,
+  ask: Ask,
+  key?: string,
+  now?: number,
+): Promise<FirmOffer> {
+  if (!(await isSigned(answer, key)) || !answers(answer, ask) || !isRecent(answer, now))
+    throw new Refusal("not_signed", 502);
+  const { quote } = answer;
   return {
     address: String(quote.depositAddress ?? ""),
     amountOut: String(quote.amountOut),
     minOut: String(quote.minAmountOut),
-    deadline: Date.parse(String(quoteRequest.deadline)),
     seconds: Number(quote.timeEstimate ?? 0),
     proof: answer,
   };

@@ -31,7 +31,6 @@ export interface Offer {
   at: number;
   out: string;
   minOut: string;
-  deadline: number;
   seconds: number;
   /** NEAR's signed quote, for a dispute. */
   proof?: SignedQuote;
