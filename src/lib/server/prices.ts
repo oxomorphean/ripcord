@@ -71,6 +71,9 @@ export const SOURCES: Source[] = [
   },
 ];
 
+/** A source slower than this is not waited for, as long as the others agree on a price. */
+const PATIENCE_MS = 1_500;
+
 /** Keeps the last quote of each source and refreshes only what is due. */
 export class PriceFeed {
   private quotes = new Map<string, Quote>();
@@ -80,6 +83,7 @@ export class PriceFeed {
   constructor(
     private readonly sources = SOURCES,
     private readonly clock: () => number = Date.now,
+    private readonly patienceMs = PATIENCE_MS,
   ) {}
 
   read(): Promise<Reading> {
@@ -89,23 +93,29 @@ export class PriceFeed {
 
   private async refresh(): Promise<Reading> {
     const now = this.clock();
-    await Promise.all(
+    const all = Promise.all(
       this.sources.map(async (source) => {
         if (now - (this.asked.get(source.name) ?? -Infinity) < source.every) return;
         this.asked.set(source.name, now);
         try {
           const { price, at } = await source.read(now);
           // A clock ahead of ours must not make a price look fresh for longer.
-          this.quotes.set(source.name, {
-            source: source.name,
-            price,
-            at: Math.min(at, this.clock()),
-          });
+          const quote = { source: source.name, price, at: Math.min(at, this.clock()) };
+          // An answer that was overtaken by a newer one says nothing about now.
+          if (quote.at >= (this.quotes.get(source.name)?.at ?? 0))
+            this.quotes.set(source.name, quote);
         } catch {
           // The last quote stays until it goes stale.
         }
       }),
     );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const enough = new Promise((done) => (timer = setTimeout(done, this.patienceMs)));
+    await Promise.race([all, enough]);
+    clearTimeout(timer);
+    const soon = combine([...this.quotes.values()], this.clock());
+    if (soon.price !== null) return soon;
+    await all;
     return combine([...this.quotes.values()], this.clock());
   }
 }
