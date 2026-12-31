@@ -36,7 +36,8 @@ your browser              Ripcord server        NEAR Intents 1Click      BNB Cha
 holds the plan
 asks the price     ─────▶ price of 4 sources
 level breaks, 20 s
-asks for a swap    ─────▶ passes it on   ─────▶ one-time Zcash address
+asks for a swap    ─────▶ passes it on   ─────▶ one-time Zcash address, signed
+checks NEAR's signature
 you approve in NoirWallet: shielded ZEC ──────▶ swaps
                                                 pays out          ─────▶ USDT at your address
 reads the payout   ─────▶ asks a BNB Chain node ───────────────────────▶ block number
@@ -44,8 +45,12 @@ reads the payout   ─────▶ asks a BNB Chain node ──────�
 
 - A price counts only when at least two fresh sources agree within 2%, and it has to stay past the
   level for 20 seconds. One wrong print on one exchange sells nothing.
+- **The browser checks NEAR's signature itself** before it shows an address, and that NEAR signed it
+  for this amount, your two addresses and this token. If anything between NEAR and the page changes
+  the address, our own server included, the page refuses it. [The check](src/lib/signed.ts) needs no
+  library, and [its test](tests/signed.test.ts) uses a real quote.
 - If the swap fails, NEAR sends the ZEC back to your own transparent address. The page rings and offers
-  to sell it again.
+  to sell it again. The signed quote stays in the browser as proof, in case the ZEC does not come back.
 - "On BNB Chain" appears after the transfer was read back from the chain, not when NEAR reports it.
 
 ### Plans that sell on their own
@@ -88,6 +93,8 @@ yours tells them who, so use a new one.
   what the route will not take, so large plans have to sell in steps.
 - For wallet plans the page is the watcher, so it has to stay open on a device that is awake.
 - NEAR pays ZEC to transparent addresses only, so ZEC that comes back needs shielding again.
+- The signature protects what passes through the server, not the page itself. A server that sends you
+  another page can drop the check. If you do not want to trust one, run your own copy.
 - No sale with real ZEC has been made with this code yet. The payment steps are tested against a
   stand-in that checks every request against NEAR's published schemas.
 
@@ -103,7 +110,8 @@ npm run test:e2e
 
 `verify` runs the types, the linter, the unit tests and the build. Two unit tests play thousands of
 random runs of lost answers, reloads, forgetful owners and restarts, one for sales from the wallet and
-one for sales on their own. They check that no coin is lost, sold twice or asked for twice.
+one for sales on their own. They check that no coin is lost, sold twice or asked for twice, also when
+NEAR fails a swap or sends the ZEC back.
 `test:e2e` needs `npm run build` first and uses the installed Chrome.
 
 ## Where things are
@@ -114,6 +122,7 @@ one for sales on their own. They check that no coin is lost, sold twice or asked
 | `src/lib/engine.ts`    | Decides which prices to trust and when a level has broken    |
 | `src/lib/local.ts`     | Plans that live in the browser                               |
 | `src/lib/hold.ts`      | Selling from the owner's wallet                              |
+| `src/lib/signed.ts`    | Checks NEAR's signature on every quote, in the browser       |
 | `src/lib/runner.ts`    | Selling on its own, safe to repeat after any failure         |
 | `src/lib/server/`      | Prices, the swap relay, the Agent API, encrypted storage     |
 | `scripts/near-mock.ts` | The stand-in for NEAR used by the tests                      |

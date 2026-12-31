@@ -122,6 +122,7 @@ test("hands over NEAR's signed quote when a swap failed", async ({ page, context
   await page.getByRole("button", { name: "Sell now" }).click();
   await expect(page.getByText("has not sent the ZEC back yet")).toBeVisible({ timeout: 30_000 });
   await expect(page).toHaveTitle(/Swap failed/);
+  await expect(page.locator(".state")).toContainText("Needs you");
   await expect(page.getByRole("button", { name: "Sell again" })).toHaveCount(0);
   await page.getByRole("button", { name: "Copy the signed quote" }).click();
   await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();

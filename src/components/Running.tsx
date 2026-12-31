@@ -74,9 +74,11 @@ export function Running({
           <b>
             {view.sales.some((sale) => sale.stage === "ask")
               ? words.askTitle
-              : view.life === "watching" && view.sales.some(open)
-                ? words.selling
-                : words.running[view.life]}
+              : view.sales.some(unsold)
+                ? words.running.review
+                : view.life === "watching" && view.sales.some(open)
+                  ? words.selling
+                  : words.running[view.life]}
           </b>
           <span>
             {view.practice
