@@ -29,6 +29,19 @@ Open http://127.0.0.1:3601. It needs Node 24 or newer and no keys.
    other Zcash wallet can scan the same one-time address.
 5. **Everyone else** shows what an outsider can see.
 
+Some sentences to try, in English or Vietnamese:
+
+```
+12 ZEC, sell half at -10%, the rest at -20%
+sell 5 of my 10 ZEC if it drops $100, for 2 weeks
+12 ZEC, trail 12%, into USDC
+12 ZEC, stop 880, take profit 1300
+Giữ 12 ZEC, giảm 15% thì bán
+```
+
+What it understood is on the chart before anything is armed. When a sentence does not say clearly how
+much to sell, or when, Ripcord does not arm it.
+
 ## How a sale runs
 
 ```
