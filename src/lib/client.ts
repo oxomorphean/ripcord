@@ -62,8 +62,21 @@ export function roundSize(zec: number): number {
   return Number((step * base).toPrecision(1));
 }
 
+/** The header and the plan both want the price. One question answers both. */
+const SAME_PRICE_MS = 1_500;
+let asked: { at: number; answer: Promise<MarketView> } | null = null;
+function market(): Promise<MarketView> {
+  if (!asked || Date.now() - asked.at > SAME_PRICE_MS || Date.now() < asked.at) {
+    const answer = call<MarketView>("/api/market");
+    asked = { at: Date.now(), answer };
+    // A failure is not worth sharing.
+    answer.catch(() => (asked = null));
+  }
+  return asked.answer;
+}
+
 export const api = {
-  market: () => call<MarketView>("/api/market"),
+  market,
   /** Asks for a round size near the real one: the cost hardly changes, and the size stays private. */
   quote: (zec: number, into: string) =>
     call<RouteQuote>(`/api/quote?zec=${roundSize(zec)}&into=${into}`),

@@ -102,6 +102,9 @@ export function Running({
           </p>
         )}
         {late && <p className="hint">{words.late}</p>}
+        {view.practice && view.sales.length > 0 && !market?.live && (
+          <p className="hint">{words.practiceSale}</p>
+        )}
         {view.life === "done" && view.stray && (
           <p className="hint">
             {words.stray(shorten(view.stray), shorten(view.plan.address ?? ""))}

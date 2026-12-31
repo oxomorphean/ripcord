@@ -11,7 +11,7 @@ import { Refusal } from "@/lib/refusal";
 import { asDistances, rehearse } from "@/lib/rehearse";
 import { means, readSentence, rewrite, writeSentence } from "@/lib/sentence";
 import { DAYS, merge, toCandles, type Day, type Series } from "@/lib/series";
-import { worth, type MarketView, type PlanView } from "@/lib/view";
+import { pace, worth, type MarketView, type PlanView } from "@/lib/view";
 import { formatMoney, formatPrice, formatZec, WORDS, type Locale, type Words } from "@/lib/words";
 import { Arm } from "./Arm";
 import { PlanChart, type ChartLevel, type Trace } from "./PlanChart";
@@ -22,6 +22,7 @@ import { SentenceInput } from "./SentenceInput";
 
 /** What a route usually keeps, until a live quote says otherwise. */
 const USUAL_COST = 0.8;
+const YEAR_HOURS = 365 * 24;
 /** The words an armed plan was written in. They stay in this browser, like the plan. */
 const SAID = "ripcord.words";
 
@@ -149,7 +150,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   }, []);
 
   const life = view?.life;
-  const quick = view?.drill ?? false;
+  const every = view ? pace(view) : 0;
   const follow = useCallback((next: PlanView) => {
     setView(next);
     setPoints((known) =>
@@ -159,10 +160,10 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
     );
   }, []);
   useEffect(() => {
-    if (!keeper || life === "done" || life === "review") return;
+    if (!keeper || !every || life === "done" || life === "review") return;
     let gone = false;
     let busy = false;
-    const stop = beat(quick ? 1_000 : 2_500, () => {
+    const stop = beat(every, () => {
       if (busy) return;
       busy = true;
       void keeper
@@ -175,7 +176,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
       gone = true;
       stop();
     };
-  }, [keeper, life, quick, follow]);
+  }, [keeper, life, every, follow]);
 
   /** One step of a sale from the wallet, shown as soon as it is written down. */
   const pay = useMemo<PayDesk>(() => {
@@ -308,7 +309,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
 
   const past = useMemo(() => {
     if (!candles.length || price === null || !plan.exits.length) return null;
-    return replayYear(asDistances(plan, price), candles);
+    return replayYear(asDistances(plan, price), candles.slice(-YEAR_HOURS));
   }, [candles, plan, price]);
 
   const blockers = price === null ? [] : problems(plan, price);
