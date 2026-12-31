@@ -360,6 +360,14 @@ describe("sentences that could cost money when misread", () => {
     const [now] = readSentence(part, 1060).spans.filter((x) => x.kind === "level");
     expect(rewrite(part, now, 12)).toBe("10 ZEC, stop at -12%");
   });
+  it.each(["cắt lỗ động 8%", "bám giá 8%", "tụt 8% từ đỉnh thì bán", "8% trailing stop"])(
+    "follows the price: %s",
+    (words) => {
+      expect(readSentence(`10 ZEC, ${words}`, 1060).plan.exits).toEqual([
+        { side: "fall", level: { unit: "percent", value: 8 }, share: 100, trailing: true },
+      ]);
+    },
+  );
   it("watches for as long as it is told", () => {
     const days = (text: string) => readSentence(`2 ZEC, stop 900 ${text}`, 1000).plan.days;
     expect(["14d", "for 48 hours", "36h", "trong 12 giờ", "for 2 weeks"].map(days)).toEqual([

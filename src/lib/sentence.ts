@@ -192,8 +192,10 @@ const TOUCH: Lexicon = {
 };
 const TRAIL: Lexicon = {
   pattern:
-    /\b(?:trail(?:s|ing)?|from (?:the |its )?(?:top|peak|high(?:est)?)|below (?:the |its )?(?:top|peak|high)|follow(?:s|ing)?(?: (?:it|the price))?(?: up)?|tu dinh|so voi dinh|bam (?:theo )?(?:gia|dinh)|theo (?:gia|dinh)|duoi theo)\b/,
+    /\b(?:trail(?:s|ing)?|from (?:the |its )?(?:top|peak|high(?:est)?)|below (?:the |its )?(?:top|peak|high)|follow(?:s|ing)?(?: (?:it|the price))?(?: up)?|tu dinh|so voi dinh|bam (?:theo )?(?:gia|dinh)|theo (?:gia|dinh)|duoi theo|(?<=\b(?:cat lo|dung lo) )dong)\b/,
   accents: {
+    // What Vietnamese exchanges call a trailing stop.
+    dong: ["động"],
     "tu dinh": ["từ đỉnh"],
     "so voi dinh": ["so với đỉnh"],
     "theo gia": ["theo giá"],
@@ -397,8 +399,10 @@ export function readSentence(
     const unit = daysMatch[2];
     const scales = { w: 7, tu: 7, m: 30, th: 30, h: 1 / 24, g: 1 / 24 };
     const [, scale] = Object.entries(scales).find(([start]) => unit.startsWith(start)) ?? ["", 1];
-    const value = Math.ceil(readNumber(daysMatch[1]) * scale);
-    if (value >= 1) {
+    const exact = readNumber(daysMatch[1]) * scale;
+    const value = Math.ceil(exact);
+    // "below 900 for an hour" is about the price and not about the plan.
+    if (exact >= 0.5) {
       days = Math.min(MAX_DAYS, value);
       const end = daysMatch.index + daysMatch[0].length;
       spans.push({ kind: "days", start: daysMatch.index, end });

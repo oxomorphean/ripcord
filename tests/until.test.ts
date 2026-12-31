@@ -41,6 +41,10 @@ describe("the day a plan ends", () => {
       1,
     );
   });
+  it("does not end a plan after an hour that was about the price", () => {
+    expect(read("if it stays there for 1 hour").days).toBe(30);
+    expect(read("for 12 hours").days).toBe(1);
+  });
   it("still means the same plan on a later day", () => {
     const text = "2 ZEC, stop 900 until January 15";
     const { plan } = readSentence(text, 1000, now);
