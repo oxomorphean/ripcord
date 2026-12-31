@@ -15,6 +15,7 @@ const NAMES = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "o
 
 const LEAD = String.raw`\b(?:until|till|through|by|den|toi|het)\s+(?:the\s+|het\s+|ngay\s+)*`;
 const DATE = [
+  String.raw`(?<iso>\d{4}-\d{2}-\d{2})`,
   String.raw`(?<tomorrow>tomorrow|mai)`,
   String.raw`(?:end of (?:the |this )?month|(?:cuoi )?thang(?: nay)?(?!\s*\d))`,
   String.raw`(?:end of (?:the |this )?week|(?:cuoi )?tuan(?: nay)?)`,
@@ -23,10 +24,16 @@ const DATE = [
   String.raw`(?<name>${MONTHS})\s+(?<day>\d{1,2})(?:st|nd|rd|th)?`,
   String.raw`(?<bare>${MONTHS})(?!\s+\d)`,
   String.raw`(?<day2>\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?<name2>${MONTHS})`,
-  String.raw`(?<day3>\d{1,2})\s?(?:/|thang)\s?(?<number>\d{1,2})`,
+  String.raw`(?<day3>\d{1,2})\s?(?:/|thang)\s?(?<number>\d{1,2})(?:/(?<year>\d{4}))?`,
+  // "the 15th", "ngày 15".
+  String.raw`(?<only>\d{1,2})(?:st|nd|rd|th)`,
+  String.raw`(?<=\bngay\s+)(?<onlyDay>\d{1,2})(?!\s*(?:thang|tuan|ngay|gio)\b)`,
   String.raw`(?:next\s+)?(?<weekday>${Object.keys(WEEKDAYS).join("|")})`,
 ].join("|");
 const UNTIL = new RegExp(String.raw`${LEAD}(?:${DATE})(?![\w/]|[.,]\d)`);
+
+/** Ends with the week, without a word for until. */
+const THIS_WEEK = /\b(?:this week|tuan nay|(?:for|over|through) the weekend)\b/;
 
 /** "don't sell until Friday" is about when to begin. */
 const NOT = /(?:n['’]?t|\bnot|\bnever|\bkhong|\bdung|\bchua)\s+(?:\w+\s+){0,3}$/;
@@ -41,11 +48,11 @@ export interface Until {
 }
 
 export function readUntil(text: string, now: Date): Until | null {
-  const match = UNTIL.exec(text);
+  const match = UNTIL.exec(text) ?? THIS_WEEK.exec(text);
   if (!match || NOT.test(text.slice(0, match.index))) return null;
   const today = midnight(now);
   const year = today.getFullYear();
-  const said = match.groups!;
+  const said = match.groups ?? {};
   const monthOf = (name: string) => NAMES.indexOf(name.slice(0, 3));
   /** This year, or the next one when that day has passed. */
   const next = (month: number, day: number) => {
@@ -55,8 +62,18 @@ export function readUntil(text: string, now: Date): Until | null {
   };
 
   let date: Date | null;
+  const only = Number(said.only ?? said.onlyDay ?? 0);
   if (said.tomorrow) date = new Date(year, today.getMonth(), today.getDate() + 1);
-  else if (said.weekday) {
+  else if (said.iso) {
+    const [y, m, d] = said.iso.split("-").map(Number);
+    date = new Date(y, m - 1, d);
+    if (date.getMonth() !== m - 1 || date < today) return null;
+  } else if (only) {
+    // This month, or the next one when that day has passed or does not exist.
+    const at = (month: number) => new Date(year, month, only);
+    const month = today.getMonth();
+    date = [at(month), at(month + 1)].find((day) => day >= today && day.getDate() === only) ?? null;
+  } else if (said.weekday) {
     const [, wanted] = Object.entries(WEEKDAYS).find(([names]) =>
       new RegExp(`^(?:${names})$`).test(said.weekday),
     )!;
@@ -77,6 +94,7 @@ export function readUntil(text: string, now: Date): Until | null {
     }
     if (month < 1 || month > 12) return null;
     date = said.number ? next(month - 1, day) : next(month, 0);
+    if (said.year && date?.getFullYear() !== Number(said.year)) return null;
   } else if (/week|tuan/.test(match[0]))
     date = new Date(year, today.getMonth(), today.getDate() + ((7 - today.getDay()) % 7));
   else date = new Date(year, today.getMonth() + 1, 0);

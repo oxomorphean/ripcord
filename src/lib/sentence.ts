@@ -113,6 +113,11 @@ const LOSS = new RegExp(
     String.raw`(?:\s+(?:of|over|more than|about|qua|hon|khoang|toi da))*\s*[:=]?\s*(?:\$\s*${NUMBER}k?|${NUMBER}\s*k?\s*${MONEY})(?!\s*%)`,
   "g",
 );
+/** "for two weeks", "trong một tháng". */
+const COUNTS = ["a|an|one|mot", "two|hai", "three|ba", "four|bon", "five|nam", "six|sau"];
+const SPOKEN_DAYS = new RegExp(
+  String.raw`\b(?:for|within|next|trong(?: vong)?)\s+(?:the next\s+)?(${COUNTS.join("|")})\s+(days?|weeks?|months?|ngay|tuan|thang)\b(?!\s+nay\b)`,
+);
 const TARGETS =
   /\b(?:tp|take[- ]?profits?|targets?|chot loi|chot)\s*(?:at|o|:)?\s*\$?\d+(?:[.,]\d+)?%?(?:\s*\/\s*\$?\d+(?:[.,]\d+)?%?)+/g;
 /** "15% below my entry" depends on a price that is nowhere in the sentence. */
@@ -463,8 +468,9 @@ function readPlain(input: string, price: number | null, now: number): Reading {
     claim(until.start, until.end);
   }
   // "for 30 days", "trong 2 tuan".
+  const spoken = SPOKEN_DAYS.exec(text);
   const daysMatch = new RegExp(
-    `(?<![\\w.,$])(${NUMBER})\\s*(d|days?|weeks?|months?|h|hours?|ngay|tuan|thang|gio)\\b`,
+    `(?<![\\w.,$])(${NUMBER})\\s*(d|days?|weeks?|months?|h|hours?|ngay|tuan|thang|gio)\\b(?!\\s+nay\\b)`,
   ).exec(text);
   // "900đ" is money and not 900 days.
   if (
@@ -484,6 +490,14 @@ function readPlain(input: string, price: number | null, now: number): Reading {
       spans.push({ kind: "days", start: daysMatch.index, end });
       claim(daysMatch.index, end);
     }
+  }
+  if (spoken && !spans.some((span) => span.kind === "days")) {
+    const count = 1 + COUNTS.findIndex((names) => names.split("|").includes(spoken[1]));
+    const unit = /^(?:w|tu)/.test(spoken[2]) ? 7 : /^(?:m|th)/.test(spoken[2]) ? 30 : 1;
+    days = count * unit;
+    const end = spoken.index + spoken[0].length;
+    spans.push({ kind: "days", start: spoken.index, end });
+    claim(spoken.index, end);
   }
   // Figures that are no level: where a move starts, ZEC counted in dollars, and what must not happen.
   const starts: number[] = [];

@@ -29,13 +29,36 @@ describe("the day a plan ends", () => {
     ["đến 15 tháng 1", 15],
     ["đến hết tháng 1", 31],
     ["đến cuối tuần", 3],
+    ["until 2027-01-15", 15],
+    ["until 1/15/2027", 15],
+    ["đến 15/1/2027", 15],
+    ["until the 15th", 15],
+    ["until the 31st", 1],
+    ["đến ngày 15", 15],
+    ["this week", 3],
+    ["tuần này", 3],
+    ["for the weekend", 3],
+    ["for a week", 7],
+    ["for two weeks", 14],
+    ["within three days", 3],
+    ["trong một tuần", 7],
+    ["trong vòng hai tuần", 14],
+    ["trong ba tháng", 90],
   ])("2 ZEC, stop 900 %s", (end, days) => {
     const plan = read(end);
     expect(plan.days).toBe(days);
     expect(plan.exits.map((exit) => exit.level.value)).toEqual([900]);
   });
   it("leaves alone what is no date, or could be two", () => {
-    for (const end of ["", "until 1/5", "until 31/31", "until February 30", "until it rains"])
+    for (const end of [
+      "",
+      "until 1/5",
+      "until 31/31",
+      "until 1/5/2027",
+      "until 2027-15-40",
+      "until February 30",
+      "until it rains",
+    ])
       expect(read(end).days, end).toBe(30);
     const later = readSentence("2 ZEC, don't sell until Friday, stop 900", 1000, now);
     expect(later.plan.days).toBe(30);
