@@ -53,14 +53,14 @@ const NOT = /(?:n['’]?t|\bnot|\bnever|\bkhong|\bdung|\bchua)\s+(?:\w+\s+){0,3}
 
 const midnight = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
 
-export interface Until {
+interface Until {
   start: number;
   end: number;
   /** Whole days from now, never past the day that was named. */
   days: number;
 }
 
-export function readUntil(text: string, now: Date): Until | null {
+function readUntil(text: string, now: Date): Until | null {
   const match = UNTIL.exec(text) ?? THIS_WEEK.exec(text);
   if (!match || NOT.test(text.slice(0, match.index))) return null;
   const today = midnight(now);
