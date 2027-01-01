@@ -16,7 +16,7 @@ import { readUntil } from "./until";
  * the exact price the app promises to keep private.
  */
 
-export type SpanKind = "amount" | "level" | "share" | "into" | "days" | "address" | "trailing";
+type SpanKind = "amount" | "level" | "share" | "into" | "days" | "address" | "trailing";
 export interface Span {
   kind: SpanKind;
   start: number;

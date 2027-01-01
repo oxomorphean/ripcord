@@ -40,14 +40,14 @@ export const MAX_DAYS = 360;
 export const MOST_PERCENT = { fall: 95, rise: 1_000 } as const;
 
 /** A level is a price in dollars or a distance from the price when the plan was armed. */
-export const levelSchema = z.discriminatedUnion("unit", [
+const levelSchema = z.discriminatedUnion("unit", [
   z.object({ unit: z.literal("percent"), value: z.number().gt(0).max(MOST_PERCENT.rise) }),
   z.object({ unit: z.literal("price"), value: z.number().gt(0).max(1_000_000) }),
 ]);
 export type Level = z.infer<typeof levelSchema>;
 
 /** `fall` sells when the price drops to the level, `rise` when it climbs to it. */
-export const exitSchema = z.object({
+const exitSchema = z.object({
   side: z.enum(["fall", "rise"]),
   level: levelSchema,
   /** Percent of the ZEC this exit sells. Shares on one side never add up to more than 100. */

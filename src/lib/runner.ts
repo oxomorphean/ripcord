@@ -12,7 +12,7 @@ import { confirmPayouts, leg, proven, settled, soldOut, type Confirm } from "./s
  * 3. When neither can be shown, the plan stops and asks a person to look.
  */
 
-export interface RunContext {
+interface RunContext {
   desk: Desk;
   now: number;
   /** Persists the record. Called before every request that could move money. */

@@ -8,7 +8,7 @@ import type { Series } from "./series";
  * a live quote: what counts is the price when the ZEC arrives, not when the level broke.
  */
 
-export interface RehearsedExit {
+interface RehearsedExit {
   exit: number;
   /** When and at what price it was sold, some minutes after the level broke. */
   bar: number;

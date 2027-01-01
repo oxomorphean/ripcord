@@ -5,7 +5,7 @@ import type { Dollar } from "./plan";
  * API; the practice desk prices with live public quotes and moves nothing.
  */
 
-export type OperationStatus =
+type OperationStatus =
   | "waiting"
   /** Sent, or maybe sent. Only ever followed, never repeated. */
   | "unknown"

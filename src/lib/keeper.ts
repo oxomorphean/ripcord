@@ -1,4 +1,4 @@
-import { api, LEAST_QUOTE, roundSize, type Ticket } from "./client";
+import { api, LEAST_QUOTE, roundSize, USUAL, type Ticket } from "./client";
 import type { SwapStatus } from "./hold";
 import { LocalDesk } from "./local";
 import { Refusal } from "./refusal";
@@ -36,7 +36,7 @@ export function localDesk(): LocalDesk {
     lock: (work) => navigator.locks.request("ripcord.local", work) as ReturnType<typeof work>,
     price: async () => (await api.market()).price,
     cost: async (amount, into) =>
-      (await api.quote(Number(amount) / 1e8, into).catch(() => ({ cost: 0.8 }))).cost,
+      (await api.quote(Number(amount) / 1e8, into).catch(() => USUAL)).cost,
     check: async (zec, into) => {
       // Found out now, and not when the ZEC has to be sold.
       if (!(await canCheck())) throw new Refusal("old_browser");

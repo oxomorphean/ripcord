@@ -182,6 +182,10 @@ test("a practice plan sells, pays out and survives a reload", async ({ page }) =
   await expect(page.locator(".state")).toContainText("Watching");
   // The owner's own words come back with the plan.
   await expect(page.getByLabel("Your plan")).toHaveValue(EXAMPLE);
+  // Everyone else sees bars for it, and not an empty page.
+  await page.getByRole("button", { name: "Everyone else" }).click();
+  await expect(page.locator(".redacted i")).toHaveCount(6);
+  await page.getByRole("button", { name: "You", exact: true }).click();
   await page.getByRole("button", { name: "Drop the price" }).click();
   await expect(page.getByText("Made-up price")).toBeVisible();
   await expect(page.getByText(/Past the level/)).toBeVisible({ timeout: 15_000 });
@@ -191,7 +195,9 @@ test("a practice plan sells, pays out and survives a reload", async ({ page }) =
   // Nothing exists on a chain, so nothing may look as if it did.
   await expect(page.getByRole("link", { name: "See on BscScan" })).toHaveCount(0);
   await page.getByRole("button", { name: "New plan" }).click();
-  await expect(page.getByRole("button", { name: "Arm in practice" })).toBeVisible();
+  // And the next one starts from a whole sentence, not from where the reload cut the example.
+  await expect(page.getByLabel("Your plan")).toHaveValue(EXAMPLE);
+  await expect(page.getByRole("button", { name: "Arm in practice" })).toBeEnabled();
   expect(errors).toEqual([]);
 });
 

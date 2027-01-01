@@ -1,9 +1,6 @@
 import { DOLLARS, type Dollar } from "./plan";
 import type { Desk, Operation, PayRequest, SwapRequest } from "./desk";
 
-/** What the public route kept on a 10 ZEC quote on 31 December 2026, used when no quote answers. */
-export const USUAL_COST = 0.7;
-
 export interface PracticeBook {
   zec: bigint;
   dollars: bigint;
@@ -19,8 +16,8 @@ export class PracticeDesk implements Desk {
   constructor(
     private readonly book: PracticeBook,
     private readonly save: (book: PracticeBook) => void,
-    private readonly cost: (amount: bigint, into: Dollar) => Promise<number> = async () =>
-      USUAL_COST,
+    /** What the route would keep, in percent. */
+    private readonly cost: (amount: bigint, into: Dollar) => Promise<number>,
     private readonly clock: () => number = Date.now,
   ) {}
 

@@ -3,7 +3,7 @@ import { triggerPrice, type Plan } from "./plan";
 /** One candle: open time in ms, high, low, close. */
 export type Candle = [at: number, high: number, low: number, close: number];
 
-export interface PastExit {
+interface PastExit {
   armedAt: number;
   firedAt: number;
   level: number;

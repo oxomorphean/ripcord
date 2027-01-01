@@ -28,7 +28,7 @@ import type { PlanView } from "./view";
 
 const KEY = "ripcord.local";
 
-export interface LocalParts {
+interface LocalParts {
   storage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   /** Runs one change at a time, also across tabs. */
   lock<T>(work: () => Promise<T>): Promise<T>;

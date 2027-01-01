@@ -6,11 +6,13 @@ import { chime } from "@/lib/chime";
 import { api, type Prepared } from "@/lib/client";
 import { localDesk, localKeeper, serverKeeper, type Keeper } from "@/lib/keeper";
 import { hasNoir, hasNoirDollars, noirAddress, noirDollars, noirKnown, noirMost } from "@/lib/noir";
-import { createPasskey, hasPasskeys, signIntent } from "@/lib/passkey";
+import { createPasskey, hasPasskeys } from "@/lib/passkey";
 import { addressProblem, whole, type Plan } from "@/lib/plan";
 import { Refusal } from "@/lib/refusal";
 import { traces, type PlanView } from "@/lib/view";
 import { formatZec, type Words } from "@/lib/words";
+import { Problem } from "./Bits";
+import { Rules, Sign } from "./Sign";
 
 /** Every further payment of a plan costs the wallet's fee again. */
 const STEP_FEE = 0.0002;
@@ -41,13 +43,10 @@ export function Arm({
   const [returnTo, setReturnTo] = useState("");
   const [by, setBy] = useState<"wallet" | "watcher">(live ? "watcher" : "wallet");
   const [prepared, setPrepared] = useState<Prepared | null>(null);
-  const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const seen = traces(plan, null, [], 0, true);
-  const until = new Date();
-  until.setDate(until.getDate() + plan.days);
   const fail = (code: string) => setError(words.errors[code] ?? words.errors.other);
 
   /** The most NoirWallet can send. Whoever holds 12 ZEC cannot sell 12: the wallet's fee is missing. */
@@ -111,84 +110,18 @@ export function Arm({
     }
   }
 
-  async function sign() {
-    if (!prepared) return;
-    setError(null);
-    setBusy(true);
-    try {
-      const ticket = { id: prepared.view.id, token: prepared.token };
-      const signed = await signIntent(prepared.intent.intent);
-      const view = await api.sign(ticket, signed);
-      onArmed(serverKeeper(ticket), view);
-    } catch (problem) {
-      fail(problem instanceof Refusal ? problem.code : "passkey_cancelled");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   const target = address.trim().length === 42 ? shorten(address.trim()) : "0x…";
-  const rules = (
-    <ul>
-      <li>{words.ruleSell(formatZec(plan.amount ?? 0), plan.into)}</li>
-      <li>{words.rulePay(target)}</li>
-      <li>{words.ruleReturn}</li>
-      <li>
-        {words.ruleUntil(
-          until.toLocaleDateString("en-GB", { day: "numeric", month: "numeric", year: "numeric" }),
-        )}
-      </li>
-    </ul>
-  );
+  const rules = <Rules plan={plan} target={target} words={words} />;
 
   if (prepared)
     return (
-      <div className="arm">
-        <div className="arm-rules">
-          <p>{words.rules}</p>
-          {rules}
-        </div>
-        <div className="arm-rules">
-          {prepared.summary && (
-            <figure>
-              <figcaption>{words.nearSays}</figcaption>
-              <blockquote lang="en">{prepared.summary}</blockquote>
-            </figure>
-          )}
-          {prepared.terms.length > 0 && (
-            <p className="terms">
-              {prepared.terms.map(({ name, url }) => (
-                <a key={url} href={url} target="_blank" rel="noreferrer">
-                  {name}
-                </a>
-              ))}
-            </p>
-          )}
-          <label className="accept">
-            <input
-              type="checkbox"
-              checked={accepted}
-              onChange={(event) => setAccepted(event.target.checked)}
-            />
-            <span>
-              {words.risk} <b>{words.accept}</b>
-            </span>
-          </label>
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="actions">
-            <button type="button" className="quiet" onClick={onBack} disabled={busy}>
-              {words.back}
-            </button>
-            <button className="solid" onClick={() => void sign()} disabled={busy || !accepted}>
-              {busy ? words.signing : words.sign}
-            </button>
-          </div>
-        </div>
-      </div>
+      <Sign
+        prepared={prepared}
+        rules={rules}
+        words={words}
+        onSigned={(ticket, view) => onArmed(serverKeeper(ticket), view)}
+        onBack={onBack}
+      />
     );
 
   return (
@@ -297,11 +230,7 @@ export function Arm({
             {rules}
           </>
         )}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
+        <Problem>{error}</Problem>
         <div className="actions">
           <button type="button" className="quiet" onClick={onBack} disabled={busy}>
             {words.back}

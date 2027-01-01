@@ -10,22 +10,9 @@ import {
 } from "react";
 import type { Candle } from "@/lib/backtest";
 import { placeBeside, placeLabels } from "@/lib/labels";
+import type { ChartLevel } from "@/lib/levels";
 import { formatMoney, formatPrice, type Words } from "@/lib/words";
 import { useWidth } from "./useSize";
-
-export interface ChartLevel {
-  index: number;
-  side: "fall" | "rise";
-  price: number;
-  trailing: boolean;
-  /** Signed distance from the current price, in percent. */
-  distance: number;
-  /** Dollars this exit would bring in, or did, or null without an amount. */
-  dollars: number | null;
-  /** `manual`: the owner sold here, so no level was crossed and none is drawn. */
-  /** `back`: the ZEC was returned unsold, so no money stands here. */
-  fired?: { at: number; price: number; name: string; manual: boolean; back: boolean };
-}
 
 /** What happened since the plan was armed. */
 export interface Trace {

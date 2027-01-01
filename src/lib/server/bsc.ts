@@ -23,12 +23,12 @@ const receiptBody = z.looseObject({
     .optional(),
 });
 
-export interface Payout {
+interface Payout {
   block: number;
   amount: bigint;
 }
 
-export function payoutIn(receipt: unknown, into: Dollar, recipient: string): Payout | null {
+function payoutIn(receipt: unknown, into: Dollar, recipient: string): Payout | null {
   const { result } = receiptBody.parse(receipt);
   if (!result || result.status !== "0x1") return null;
   const to = `0x${recipient.slice(2).toLowerCase().padStart(64, "0")}`;

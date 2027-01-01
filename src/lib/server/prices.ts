@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { combine, type Quote, type Reading } from "../engine";
-import { DOLLARS, ZEC } from "../plan";
+import { ZEC } from "../plan";
 import { getJson } from "./fetch";
 
 /** Four public sources, none of which needs a key. */
@@ -22,7 +22,7 @@ async function body(url: string): Promise<unknown> {
   return body;
 }
 
-export const SOURCES: Source[] = [
+const SOURCES: Source[] = [
   {
     name: "Binance",
     every: 4_000,
@@ -119,5 +119,3 @@ export class PriceFeed {
     return combine([...this.quotes.values()], this.clock());
   }
 }
-
-export const ASSETS = { zec: ZEC, dollars: DOLLARS };

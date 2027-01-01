@@ -49,6 +49,8 @@ export interface Prepared {
   terms: { name: string; url: string }[];
   intent: { intent: { standard: string; payload: unknown } };
 }
+/** What the route keeps, in percent, and how long it takes, when no live quote says so. */
+export const USUAL = { cost: 0.8, seconds: 460 };
 export interface RouteQuote {
   cost: number;
   seconds: number;

@@ -10,10 +10,10 @@ export interface Series {
 }
 
 /** One of the files with prices that come with the page. */
-export async function file<T = Series>(path: string): Promise<T> {
+export async function file(path: string): Promise<Series> {
   const response = await fetch(path);
   if (!response.ok) throw new Error(path);
-  return (await response.json()) as T;
+  return (await response.json()) as Series;
 }
 
 export function toCandles(series: Series): Candle[] {

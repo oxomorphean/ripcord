@@ -8,7 +8,7 @@ import type { SignedQuote } from "./signed";
  * owner's browser for the rest.
  */
 
-export type Stage =
+type Stage =
   /** Wallet plans: waiting for the owner to pay an offer. */
   | "ask"
   | "sell"
@@ -93,7 +93,7 @@ export interface GoingBack {
   code: string | null;
 }
 
-export type Life = "signing" | "funding" | "watching" | "returning" | "done" | "review";
+type Life = "signing" | "funding" | "watching" | "returning" | "done" | "review";
 
 export interface PlanRecord {
   v: 1;

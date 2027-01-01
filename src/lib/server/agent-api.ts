@@ -49,7 +49,7 @@ const statusSchema = z.looseObject({
     })
     .nullish(),
 });
-export type ApiStatus = z.infer<typeof statusSchema>;
+type ApiStatus = z.infer<typeof statusSchema>;
 
 export interface PasskeyOwner {
   type: "passkey";
@@ -59,7 +59,7 @@ export interface PasskeyOwner {
   origin: string;
 }
 
-export interface AgentPolicy {
+interface AgentPolicy {
   frozen: boolean;
   actions: ("swap" | "withdraw")[];
   confidential: true;
@@ -107,7 +107,7 @@ export function policyFor(plan: Plan, returnTo: string): AgentPolicy {
 }
 
 /** The withdraw call takes at most 128 characters, and long unified addresses are over that. */
-export const LONGEST_RECIPIENT = 128;
+const LONGEST_RECIPIENT = 128;
 
 /** Creates the agent and its one grant with a single owner signature. */
 export function createAgentRequest(input: {
@@ -222,7 +222,7 @@ export class AgentApi {
 
 const WAITING = new Set(["PROCESSING", "QUEUED", "PENDING_APPROVAL", "PENDING_DEPOSIT"]);
 
-export function toOperation(status: ApiStatus): Operation {
+function toOperation(status: ApiStatus): Operation {
   const details = status.details ?? {};
   const base = {
     id: status.correlation_id,

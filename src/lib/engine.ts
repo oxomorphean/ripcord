@@ -21,7 +21,7 @@ export interface Reading {
   dropped: { source: string; why: "stale" | "outlier" }[];
 }
 
-export interface ReadingRules {
+interface ReadingRules {
   /** A quote older than this is ignored. */
   maxAgeMs: number;
   /** A quote further than this from the median is ignored, in percent. */
@@ -29,7 +29,7 @@ export interface ReadingRules {
   /** How many sources have to agree. */
   minSources: number;
 }
-export const READING_RULES: ReadingRules = { maxAgeMs: 90_000, maxSpread: 2, minSources: 2 };
+const READING_RULES: ReadingRules = { maxAgeMs: 90_000, maxSpread: 2, minSources: 2 };
 
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
@@ -89,7 +89,7 @@ export interface WatchState {
   unwatched?: { from: number; to: number };
 }
 
-export interface WatchRules {
+interface WatchRules {
   /** The price has to stay past the level this long before anything is sold. */
   holdMs: number;
   /** With no trusted price for this long, a crossing starts counting again from zero. */
@@ -113,7 +113,7 @@ export function levelNow(exit: Exit, state: WatchState): number {
   return triggerPrice(exit, state.reference, state.peak);
 }
 
-export interface Fired {
+interface Fired {
   exit: number;
   price: number;
   level: number;

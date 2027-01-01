@@ -3,11 +3,11 @@ import { keccak256 } from "./keccak";
 
 /** Address checks that catch a mistyped character before any money is sent to it. */
 
-export type EvmCheck = "ok" | "invalid" | "checksum" | "contract";
+type EvmCheck = "ok" | "invalid" | "checksum" | "contract";
 
 const encoder = new TextEncoder();
 
-export function checksumAddress(address: string): string {
+function checksumAddress(address: string): string {
   const bare = address.toLowerCase().replace(/^0x/, "");
   const hash = keccak256(encoder.encode(bare));
   return (
@@ -27,7 +27,7 @@ export function checkEvm(address: string, contracts: readonly string[] = []): Ev
   return "ok";
 }
 
-export type ZcashKind = "unified" | "sapling" | "transparent";
+type ZcashKind = "unified" | "sapling" | "transparent";
 
 const BECH32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 

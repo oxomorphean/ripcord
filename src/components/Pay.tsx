@@ -7,6 +7,7 @@ import { Refusal } from "@/lib/refusal";
 import { whole } from "@/lib/plan";
 import type { PlanView, SaleView } from "@/lib/view";
 import { formatMoney, type Words } from "@/lib/words";
+import { Copy, Problem } from "./Bits";
 import { QrCode } from "./QrCode";
 
 /** The steps of a sale from the wallet. Each is written down before the next one starts. */
@@ -44,25 +45,13 @@ function PayPanel({
   buttons?: ReactNode;
   children?: ReactNode;
 }) {
-  const [copied, setCopied] = useState(false);
   return (
     <div className="deposit">
       <QrCode text={zcashUri(address, zec)} label={words.scan} />
       <div className="deposit-body">
         <p>{title}</p>
         <p className="pay-to">
-          <code>{address}</code>{" "}
-          <button
-            className="link"
-            onClick={() =>
-              navigator.clipboard.writeText(address).then(
-                () => setCopied(true),
-                () => setCopied(false),
-              )
-            }
-          >
-            {copied ? words.copied : words.copy}
-          </button>{" "}
+          <code>{address}</code> <Copy text={address} name={words.copy} words={words} />{" "}
           <a className="link" href={zcashUri(address, zec)}>
             {words.openWallet}
           </a>
@@ -114,11 +103,7 @@ export function Deposit({ view, words }: { view: PlanView; words: Words }) {
         )
       }
     >
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
+      <Problem>{error}</Problem>
       {rest < all && <p className="hint">{words.partCame(view.zec, String(all))}</p>}
       <p className="hint">{words.risk}</p>
     </PayPanel>
@@ -222,11 +207,7 @@ export function Approve({
   const { offer } = sale;
   const left = offer ? Math.round((offer.until - now) / 1000) : 0;
   const note = error ?? (unsure ? words.checkWallet : sale.code ? words.errors[sale.code] : null);
-  const problem = note && (
-    <p className="error" role="alert">
-      {note}
-    </p>
-  );
+  const problem = <Problem>{note}</Problem>;
   const part = most && (
     <button
       className="solid"

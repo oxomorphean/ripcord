@@ -7,7 +7,7 @@ export default defineConfig([
   ...nextTypescript,
   {
     // This code also runs in the browser, where Node's modules fail only once they are called.
-    files: ["src/lib/*.ts", "src/components/**/*.tsx"],
+    files: ["src/lib/*.ts", "src/components/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": [
         "error",

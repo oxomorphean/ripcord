@@ -152,7 +152,7 @@ export class Store {
   }
 }
 
-export function isOpen(record: PlanRecord): boolean {
+function isOpen(record: PlanRecord): boolean {
   if (record.life === "done") return false;
   return true;
 }

@@ -65,7 +65,7 @@ export interface Swaps {
   submit(address: string, tx: string): Promise<void>;
 }
 
-export interface HoldContext {
+interface HoldContext {
   swaps: Swaps;
   now: number;
   confirm?: Confirm;
