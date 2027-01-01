@@ -86,8 +86,38 @@ export const IGNORED = [
     asks: "only_price",
     pattern: regex(
       String.raw`(?<=%\s*)(?:in|within|trong(?: vong)?)\s+(?:less than\s+)?(?:(?:an?|one|mot|\d)\s*(?:days?|ngay)|(?:an?|one|mot|${NUMBER})\s*(?:hours?|h|m|min(?:ute)?s?|gio|phut|tieng))\b(?!\s+toi\b)`,
-      String.raw`|(?<=\b(?:stays?|closes?|below|under|above|duoi|tren)\b(?:(?![,.;]).)*)(?:for|trong)\s+(?:an?|mot|${NUMBER})\s*(?:days?|hours?|h|min(?:ute)?s?|ngay|gio|phut|tieng)\b(?=[^.;]*\b(?:sell|ban|cat|chot)\b)`,
+      String.raw`|(?<=\b(?:stays?|closes?|below|under|above|duoi|tren)\b(?:(?![,.;]).)*)(?:for|trong)\s+(?:an?|one|mot|${NUMBER})\s*(?:days?|hours?|h|min(?:ute)?s?|ngay|gio|phut|tieng)\b(?=[^.;]*\b(?:sell|ban|cat|chot)\b)`,
+      String.raw`|(?<=\b(?:stays?|closes?|below|under|above|duoi|tren)\b(?:(?![,.;]).)*)(?:for|trong)\s+(?:more than|at least|over|hon|it nhat)\s+(?:an?|one|mot|${NUMBER})\s*(?:days?|hours?|h|min(?:ute)?s?|ngay|gio|phut|tieng)\b`,
       String.raw`|${NUMBER}\s*(?:days|ngay|hours|gio|phien)\s+(?:in a row|lien tiep|straight)\b|\bafter\s+(?:an?|${NUMBER})\s*(?:days?|weeks?|months?)\b`,
+    ),
+  },
+  {
+    // An order here is armed at once and stays armed. "Until tomorrow" is its end, and that is fine.
+    name: "only on some days",
+    example: "sell tomorrow if it is below 900",
+    asks: "only_price",
+    pattern: regex(
+      String.raw`(?<!\b(?:until|till|through|by|before|den|toi|het|truoc)\s+(?:het\s+)?)\b(?:tomorrow|ngay mai)\b`,
+      String.raw`|(?<!\bexpires? )\bon\s+(?:week(?:days|ends?)|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b`,
+    ),
+  },
+  {
+    name: "a fall that lasts",
+    example: "sell if it loses 900 and does not recover",
+    asks: "only_price",
+    pattern: regex(
+      String.raw`\b(?:(?:do|does|did)(?:n['’]?t| not)|fails? to) (?:recover|bounce|reclaim|come back|go back)\b`,
+      String.raw`|\b(?:ma|van) (?:van )?(?:chua|khong) (?:len|hoi|bat|quay) lai\b`,
+    ),
+  },
+  {
+    // How much that is depends on a cost that the plan does not know.
+    name: "only the cost",
+    example: "take out my initial at 1300",
+    asks: "no_share",
+    pattern: regex(
+      String.raw`\b(?:take|pull|get|sell) (?:out |back )?(?:my |the )?(?:initials?|principal|cost)\b(?! basis)`,
+      String.raw`|\b(?:chot|rut|thu hoi|lay lai|ban)(?: lai)? (?:goc|von)\b`,
     ),
   },
   {
@@ -131,7 +161,7 @@ export const IGNORED = [
     example: "I'm up 40%",
     pattern: regex(
       String.raw`\b(?:held|owned|holding)\s+(?:it\s+|them\s+)?for\s+(?:an?|${NUMBER})\s*(?:days?|weeks?|months?|years?)\b|`,
-      String.raw`\b(?:i['’]?m|i am|already|currently|right now|yesterday|last (?:night|week|month|year)|it (?:was|fell|rose)|dang|hom qua|(?:tuan|thang|nam) truoc|hien tai|luc nay|price (?:is )?now|now|(?:zec|price) is at)\b`,
+      String.raw`\b(?:i['’]?m|i am|already|currently|right now|yesterday|last (?:night|week|month|year)|it (?:was|fell|rose)|dang|hom qua|(?:tuan|thang|nam) truoc|hien tai|luc nay|gia (?:zec )?(?:bay gio|hien gio)|price (?:is )?now|now|(?:zec|price) is at)\b`,
       String.raw`(?:(?![,.;](?:\s|$)|\b(?:sell|stop|if|when|sl|tp|target|khi|neu|thi|ban|cat|chot|giu|hold|have|and|va)\b).)*?`,
       String.raw`\$?(?<![\w.,/])${NUMBER}(?![\d.,]*\d|k|\s*(?:zec|zcash))\s*(?:%|${MONEY})?`,
     ),
@@ -168,7 +198,7 @@ export const IGNORED = [
     name: "what stays",
     example: "keep the rest",
     pattern:
-      /\b(?:keep|hold|leave|giu)(?: lai)? (?:the )?(?:rest|remaining|remainder|other half|phan con lai|nua con lai|con lai|nua kia)\b|\b(?:(?:phan |nua )?con lai (?:thi )?(?:giu|de)|(?:the )?rest (?:stays|is kept|runs|i (?:keep|hold)))\b/g,
+      /\b(?:keep|hold|leave|giu)(?: lai)? (?:the )?(?:rest|remaining|remainder|other half|phan con lai|nua con lai|con lai|nua kia)\b|\b(?:(?:phan |nua )?con lai (?:thi )?(?:(?:toi|minh|em) )?(?:van )?(?:giu|de)|(?:the )?rest (?:stays|is kept|runs|i (?:keep|hold)))\b/g,
   },
   {
     // This page sells at the market, so the limit has nothing to say.
@@ -202,10 +232,13 @@ export type Ignored = (typeof IGNORED)[number]["name"];
 
 /** "Do not sell under 900" must never sell at 900. "Not until" and "not unless" do mean a level. */
 const SELLING = new RegExp(
-  String.raw`^\s+(?:(?:to|ever|want|going|the|my|any|duoc|muon|co|nen|lenh|dat)\s+)*(?:sell(?:ing)?|stop(?:[- ]?loss)?|take[- ]?profit|sl|tp|ban|cat(?: lo)?|chot(?: loi)?)\b` +
+  String.raw`^\s+(?:(?:to|ever|want|going|the|my|any|duoc|muon|co|nen|lenh|dat)\s+)*(?:sell(?:ing)?|stop(?:[- ]?loss)?|take[- ]?profit|sl|tp|ban|cat(?: lo)?|chot(?: loi)?|(?:go )?(?:below|under)|(?:lower|less) than|above|over(?! ${NUMBER}\s*%)|duoi|thap hon)\b` +
     String.raw`(?!(?:(?![,.;](?:\s|$)).)*\b(?:until|till|unless|except|before|tru khi|(?:cho |cho toi |cho den )khi|truoc khi)\b)` +
     until("but|and|nhung|va|ma"),
 );
+
+/** "No stop on 5 of them" is about a part, and that part is not in the plan. */
+const PART_OF_IT = new RegExp(String.raw`${NUMBER}\s+of\s+(?:them|it|those|my)\b`);
 
 /** Takes these figures out of the sentence. */
 export function ignore(text: Text): { named: (name: Ignored) => Word[]; asks: Problem[] } {
@@ -217,13 +250,16 @@ export function ignore(text: Text): { named: (name: Ignored) => Word[]; asks: Pr
     });
     return { rule: rule as Rule, words };
   });
+  const asks = found.flatMap(({ rule, words }) => (rule.asks && words.length ? [rule.asks] : []));
   for (const { words } of found) words.forEach(text.claim);
   for (const not of text.find(NOT)) {
     const selling = SELLING.exec(text.after(not.end));
-    if (selling) text.claim({ start: not.start, end: not.end + selling[0].length });
+    if (!selling) continue;
+    text.claim({ start: not.start, end: not.end + selling[0].length });
+    if (PART_OF_IT.test(selling[0])) asks.push("no_share");
   }
   return {
     named: (name) => found.find(({ rule }) => rule.name === name)!.words,
-    asks: found.flatMap(({ rule, words }) => (rule.asks && words.length ? [rule.asks] : [])),
+    asks,
   };
 }

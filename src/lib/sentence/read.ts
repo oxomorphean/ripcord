@@ -1,7 +1,7 @@
 import { DEFAULT_DAYS, type Exit, type Plan, type Problem } from "../plan";
 import { findUnreadEnd, readDays } from "../until";
 import { findAmounts, settleAmounts } from "./amounts";
-import { findHints } from "./hints";
+import { ABOUT_HOW_MUCH, findHints } from "./hints";
 import { ignore } from "./ignore";
 import { findFigures, sortFigures } from "./levels";
 import { NUMBER, readNumber } from "./numbers";
@@ -111,7 +111,9 @@ function readPlain(text: Text, price: number | null, now: Date): Reading {
   if (whole && !pieces.some((piece) => piece.start === whole.start)) mark("amount", whole);
 
   const said = [...named, ...shares, ...shareOut(amounts, hints)];
-  const exits = toExits(text, points, said, hints.trails).map((draft, exit): Exit => {
+  const drafts = toExits(text, points, said, hints.trails);
+  if (!drafts) asks.push("no_share");
+  const exits = (drafts ?? []).map((draft, exit): Exit => {
     const { side, level, share, trailing, as, tail } = draft;
     mark("level", draft, { exit, ...(as === undefined ? {} : { as, tail }) });
     if (draft.said) mark("share", draft.said, { exit });
@@ -119,18 +121,24 @@ function readPlain(text: Text, price: number | null, now: Date): Reading {
     return { side, level, share, trailing };
   });
   spans.sort((a, b) => a.start - b.start);
-  if (isVague(text) || (whole && pieces.some((piece) => piece.value > whole.value)))
-    asks.push("no_share");
-
-  // A figure that looks like a level and was not understood may be half of the plan.
-  const read = [...points, ...said];
-  const missed = text
+  if (isVague(text)) asks.push("no_share");
+  // A figure that was not understood may be half of the plan, as a level or as how much to sell.
+  const read = [...points, ...said, ...pieces];
+  const left = text
     .matches(LEVEL_LIKE)
-    .some(
+    .filter(
       (word) =>
-        text.free(word) && !read.some((known) => overlaps(known, word)) && isLikely(word, price),
+        text.free(word) &&
+        !/^100\s*%$/.test(word.text) &&
+        !read.some((known) => overlaps(known, word)),
     );
-  if (missed) asks.push("no_exit");
+  const told = (word: Word) =>
+    hints.sells.some(
+      (w) => w.end <= word.start && ABOUT_HOW_MUCH.test(text.between(w.end, word.start)),
+    );
+  if (left.some((word) => isLikely(word, price))) asks.push("no_exit");
+  const tooMany = whole && pieces.some((piece) => piece.value > whole.value);
+  if (tooMany || left.some(told)) asks.push("no_share");
 
   const plan: Plan = {
     amount: whole && Math.round(whole.value * 1e8) / 1e8,
@@ -158,9 +166,9 @@ function isVague(text: Text): boolean {
 }
 
 const LEVEL_LIKE = new RegExp(String.raw`(?<![\w.,/$])\$?${NUMBER}(?:\s*%|(?![\w.,/]*\d))`, "g");
-/** Near enough to the price to be a level, and not all of it as in "100%". */
+/** Near enough to the price to be a level. */
 function isLikely({ text }: Word, price: number | null): boolean {
-  if (text.endsWith("%")) return !/^100\s*%$/.test(text);
+  if (text.endsWith("%")) return true;
   const value = readNumber(text.replace("$", ""), price);
   return price !== null && value > price / 2 && value < price * 2;
 }

@@ -1,4 +1,4 @@
-import { FALL, HOW_FAR, KEEP, RISE, SELL, TOUCH, TRAIL } from "./lexicon";
+import { BEYOND_A_FALL, FALL, HOW_FAR, MOVES, KEEP, RISE, SELL, TOUCH, TRAIL } from "./lexicon";
 import { NUMBER } from "./numbers";
 import { overlaps, type Text, type Word } from "./text";
 
@@ -22,16 +22,19 @@ const PERCENT_NEXT = new RegExp(
 
 export function findHints(text: Text): Hints {
   const trails = text.find(TRAIL);
-  const ways = [...text.find(FALL), ...text.find(RISE)];
-  const leads = (word: Word) =>
-    !HOW_FAR.test(word.text) ||
-    !PERCENT_NEXT.test(text.after(word.end)) ||
-    !ways.some(
+  const down = text.find(FALL);
+  const ways = [...down, ...text.find(RISE)];
+  const moved = down.filter((word) => MOVES.test(word.text));
+  const behind = (word: Word, others: Word[]) =>
+    others.some(
       (w) =>
         w.end <= word.start &&
         /^\s*(?:(?:by|is|are|go|goes|la)\s+)?$/.test(text.between(w.end, word.start)),
     );
-  const falls = text.find(FALL).filter(leads);
+  const leads = (word: Word) =>
+    !(HOW_FAR.test(word.text) && PERCENT_NEXT.test(text.after(word.end)) && behind(word, ways)) &&
+    !(BEYOND_A_FALL.test(word.text) && behind(word, moved));
+  const falls = down.filter(leads);
   const trailing = (word: Word) => trails.some((trail) => overlaps(trail, word));
   return {
     // "bám đỉnh 15%" names no direction, but a stop that follows the top sells on the way down.

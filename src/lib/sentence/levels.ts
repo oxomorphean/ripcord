@@ -1,6 +1,6 @@
 import { MOST_PERCENT, type Level } from "../plan";
 import type { Hints } from "./hints";
-import { ENGLISH, EVENT, LOST, MOVES, type Side } from "./lexicon";
+import { ENGLISH, EVENT, LOST, MOVES, ROUGHLY, type Side } from "./lexicon";
 import { NUMBER, cents, readNumber } from "./numbers";
 import type { Share } from "./shares";
 import type { Place, Text, Word } from "./text";
@@ -31,7 +31,7 @@ const OF_PRICE =
   /^\s*(?:of\s+)?(?:the\s+|its\s+)?(?:(?:current|today['’]?s|present|market)\s+)*(?:price|value|gia(?:\s+hien\s+tai)?)\b/;
 /** "when it doubles", "at 2x". Not "2x leverage" or "2x my entry". */
 const TIMES =
-  /\b(?:(doubles|gap doi|nhan doi)|(triples|gap ba|nhan ba))\b|(?<=(?:\b(?:at|to|it|hits?|reach(?:es)?|goes|does|up|tang|len|khi|neu)|,)\s+)(?:(2x|x2)|(3x|x3)|([1-9]\d?(?:[.,]\d{1,2})?)x)\b(?!\s*(?:lev|long|short|margin|don bay|tai khoan))(?!\s+(?:my|the|gia|so)\s+(?:entry|cost|buy|purchase|von|mua|voi))/g;
+  /\b(?:(doubles|gap doi|nhan doi)|(triples|gap ba|nhan ba))\b|(?<=(?:\b(?:at|to|it|hits?|reach(?:es)?|goes|does|up|tang|len|khi|neu)|,)\s+)(?:(2x|x2)|(3x|x3)|([1-9]\d?(?:[.,]\d{1,2})?)x|x([1-9][.,]\d{1,2}))\b(?!\s*(?:lev|long|short|margin|don bay|tai khoan))(?!\s+(?:my|the|gia|so)\s+(?:entry|cost|buy|purchase|von|mua|voi))/g;
 /** "at 10% profit", "10% loss". Not "stop 10% profit 20%", where the word starts the next level. */
 const RESULT = /^\s*(?:of\s+)?(profit|gain|loss|loi|lai|lo)\b(?!\s*(?:at|o|:)?\s*[-+$]?\d)/;
 const RESULT_WORDS = new Set(["profit", "gain", "loss", "lời", "lãi", "lỗ", "loi", "lo"]);
@@ -96,6 +96,11 @@ function readPercent(text: Text, place: Signed, value: number): Figure | null {
   return value > MOST_PERCENT.rise ? null : { ...place, level: { unit: "percent", value } };
 }
 
+/** Between a move and its figure, these make the figure a price. */
+const ARRIVES = /\b(?:to|towards?|at|past|hits?|con|xuong|ve|toi|den|cham|muc|gia)\b/;
+/** Between a move and its figure, these make the figure a distance. */
+const DISTANCE = new RegExp(`^${ROUGHLY}$`);
+
 interface Around {
   last: Figure | undefined;
   price: number | null;
@@ -156,10 +161,7 @@ function readPrice(
   }
   // "drops $100" is a hundred less than now, while "drops to 100" and "drops 900" name a price.
   const moved = ways.find(
-    (w) =>
-      MOVES.test(w.text) &&
-      w.end < start &&
-      /^\s*(?:by|mat|them|khoang|about)?\s*$/.test(text.between(w.end, start)),
+    (w) => MOVES.test(w.text) && w.end < start && DISTANCE.test(text.between(w.end, start)),
   );
   if (moved && small) {
     const down = falls.includes(moved);
@@ -167,6 +169,16 @@ function readPrice(
     const as = ENGLISH.test(moved.text) ? "to " : down ? "còn " : "đến ";
     return { start: moved.end + 1, end, level, sign, as };
   }
+  // "Drops well beyond 100" may be either, and a stop that far away would never sell.
+  const nearest = ways.filter((w) => w.end < start).sort((a, b) => b.end - a.end)[0];
+  const unclear =
+    small &&
+    !sign &&
+    nearest &&
+    MOVES.test(nearest.text) &&
+    text.clauseOf(nearest.start) === text.clauseOf(start) &&
+    !ARRIVES.test(text.between(nearest.end, start));
+  if (unclear) return null;
   return { start, end, level: { unit: "price", value }, sign };
 }
 
@@ -178,7 +190,8 @@ function findMultiples(text: Text): Figure[] {
     // "gấp đôi" is twice, "gặp đội" is meeting a team.
     const other = vietnamese && !/^(?:gấp|gap|nhân|nhan) (?:đôi|doi|ba)$/.test(said);
     if (other || !text.free({ start, end })) return [];
-    const times = match[5] ? readNumber(match[5], 1) : match[1] || match[3] ? 2 : 3;
+    const factor = match[5] ?? match[6];
+    const times = factor ? readNumber(factor, 1) : match[1] || match[3] ? 2 : 3;
     if (times <= 1 || times > 11) return [];
     const level: Level = { unit: "percent", value: cents((times - 1) * 100) };
     const rising = /\b(?:up|tang|len)\s+$/.test(text.before(start));
@@ -187,8 +200,10 @@ function findMultiples(text: Text): Figure[] {
   });
 }
 
-const HALVES =
-  /\b(?:halves|(?:drops?|falls?|loses|giam|mat) (?:by )?(?:half|mot nua|nua)(?! of (?:it|my)))\b/g;
+const HALVES = new RegExp(
+  String.raw`\b(?:halves|(?:drops?|falls?|loses|giam|mat|rot)\s${ROUGHLY}(?:half|(?:mot |1 )?nua)(?! of (?:it|my)))\b`,
+  "g",
+);
 
 /** "Sell if it halves", and then the half is not how much. */
 function findHalving(text: Text): Figure[] {
@@ -202,6 +217,8 @@ function findHalving(text: Text): Figure[] {
     });
 }
 
+/** "TP1 1150", up to the figure. */
+const NAMED_TARGET = /\b(?:tp\d?|take[- ]?profit|target)\s*[@:]?\s*$/;
 /** "Chốt 25%" is a target, but "chạm 1250 thì chốt 25%" sells a quarter there. */
 function sellsAPart(text: Text, word: Word, figures: Figure[], sells: Word[]): boolean {
   if (word.text !== "chot") return false;
@@ -215,6 +232,8 @@ function sellsAPart(text: Text, word: Word, figures: Figure[], sells: Word[]): b
     !sells.some((w) => text.clauseOf(w.start) === clause - 1);
   return figures.some((figure) => {
     const at = text.clauseOf(figure.start);
+    if (at === clause && figure.end <= word.start && NAMED_TARGET.test(text.before(figure.start)))
+      return true;
     const event = figure !== own && EVENT.test(text.before(figure.start));
     return event && (at === clause || (asked && at === clause - 1));
   });
@@ -279,7 +298,7 @@ export function sortFigures(
         !trails.some((w) => text.clauseOf(w.start) === clause) &&
         figures.some(
           (f) =>
-            f.level.unit === "price" &&
+            (f.level.unit === "price" || (f.sign && f.start >= end)) &&
             (f.start >= end
               ? /^\s*(?:at|@|o|tai)\s*(?:gia\s*|muc\s*)*$/.test(text.between(end, f.start))
               : f.end <= start && /^\s*[(:]?\s*$/.test(text.between(f.end, start))),
@@ -293,13 +312,14 @@ export function sortFigures(
     // "All of it" is a hundred percent too, so as a level it has to stand right behind a rise.
     const risen =
       sign === "+" ||
-      led(rises, /^\s*(?:by|of|at|:|them|khoang|about)?\s*$/) ||
+      led(rises, DISTANCE) ||
+      led(rises, /^\s*(?:of|at|:)?\s*$/) ||
       /^\s*(?:of\s+)?(?:profit|gain|loi|lai)\b/.test(text.after(end));
     if (percent && level.value === 100 && !risen) continue;
     // "bought at 800, take profit 20%": of 800 or of today's price? Better to ask.
     const moved = led(
       ways.filter((w) => MOVES.test(w.text)),
-      /^\s*(?:by|about|khoang|another|them|more than|hon)?\s*$/,
+      DISTANCE,
     );
     if (bought && percent && !moved) continue;
 

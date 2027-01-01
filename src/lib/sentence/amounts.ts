@@ -34,9 +34,9 @@ const OUT_OF = new RegExp(
 const OF_IT = new RegExp(
   String.raw`(?<![\w.,$/])(${NUMBER})\s*(?:(?:zec|zcash)\s+)?(?:out of|of|trong|tren)\s+(?:(?:my|the|tong|so)\s+)*$`,
 );
-/** "sell 3 at 900 and 7 at 800", "at 900 sell 3". */
+/** "sell 3 at 900 and 7 at 800", "at 900 sell 3", "3 @900 7 @800". */
 const BARE = new RegExp(
-  String.raw`(?<![\w.,$/%-])(${NUMBER})(?=\s+(?:at|if|when|once|o|khi|neu|tai)\b|(\s*(?:$|[,.;!?](?:\s|$)|\s(?:and|then|va|roi)\b)))`,
+  String.raw`(?<![\w.,$/%-])(${NUMBER})(?=(?<sign>\s*@)|\s+(?:at|if|when|once|off|below|under|above|over|o|khi|neu|tai|duoi|tren)\b|(?<ends>\s*(?:$|[,.;!?](?:\s|$)|\s(?:and|then|va|roi)\b)))`,
   "g",
 );
 
@@ -129,12 +129,13 @@ export function settleAmounts(
     const part = { value: readAmount(match[1], text), start, end: start + match[0].length };
     const clause = text.clauses()[text.clauseOf(start)];
     if (!clause || !text.free(part)) continue;
-    const ends = match[2] !== undefined;
-    const opens = !ends && !text.between(clause.start, start).trim();
-    if (!told(part, clause.start) && !opens) continue;
-    // More than there is will be asked about, and "sell 900" alone is more likely a price.
-    if (ends && part.value > whole.value) continue;
-    if ((ends || placed(part)) && !points.some((point) => overlaps(point, part))) pieces.push(part);
+    const { sign, ends } = match.groups!;
+    const opens = ends === undefined && !text.between(clause.start, start).trim();
+    if (!sign && !told(part, clause.start) && !opens) continue;
+    // "Sell 900" alone is more likely a price, and whatever it is, it will be asked about.
+    if (ends !== undefined && part.value > whole.value) continue;
+    if ((ends !== undefined || placed(part)) && !points.some((point) => overlaps(point, part)))
+      pieces.push(part);
   }
   return { whole, pieces };
 }

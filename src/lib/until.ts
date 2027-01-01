@@ -20,7 +20,7 @@ const NAMES = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "o
 const MONTHS_VI = ["gieng|mot", "hai", "ba", "tu", "nam", "sau", "bay", "tam", "chin", "muoi"];
 
 const LEAD =
-  String.raw`\b(?:until|till|through|by|before|expires?(?: on)?|den|toi|het)\s+(?:the\s+|het\s+|ngay\s+)*` +
+  String.raw`\b(?:until|till|through|by|before|expires?(?: on)?|den|toi|het|truoc)\s+(?:the\s+|het\s+|ngay\s+)*` +
   // "Friday, January 15" is that day, whatever its name.
   String.raw`(?:(?:${Object.keys(WEEKDAYS).join("|")}),?\s+(?:ngay\s+)?(?=\d|(?:${MONTHS})\b))?`;
 const DATE = [

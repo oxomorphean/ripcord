@@ -517,6 +517,28 @@ const ENGLISH: Case[] = [
   ["20 ZEC, if neither 900 nor 1300 is hit by Friday, sell", "no_exit"],
   ["20 ZEC, sell half at 1100 then half of the rest at 1200", "no_share"],
   ["20 ZEC, sell 10 percent at 1100 and 20 percent at 1200", "20 | +1100$@10 +1200$@20"],
+  // A third look, by what went wrong
+  ["12 ZEC, sell everything below 900 except 2 ZEC", "12 | -900$@83.33"],
+  ["12 ZEC, sell everything below 900 but keep 2", "12 | -900$@83.33"],
+  ["12 ZEC, stop 905 on all but 3", "12 | -905$@75"],
+  ["12 ZEC, sell if it drops more than $100", "12 | -900$"],
+  ["12 ZEC, sell if it is up over $100", "12 | +1100$"],
+  ["12 ZEC, sell if it goes below 890 before 20 January", "12 | -890$ | 19d"],
+  ["12 ZEC, sell 6 at 1100 but never below 900", "12 | +1100$@50"],
+  ["12 ZEC, don't let it fall below 900", "12 | -900$"],
+  ["12 ZEC, limit sell 1200, stop 900", "12 | +1200$ -900$"],
+  ["12 ZEC, out if < 905", "12 | -905$"],
+  ["12 ZEC: tp 50% @ +15%, 50% @ +35%, sl -9%", "12 | +15%@50 +35%@50 -9%"],
+  ["12 ZEC, take 25% off at 1200, rest at 1400", "12 | +1200$@25 +1400$@75"],
+  ["12 ZEC, sell 3 below 900", "12 | -900$@25"],
+  ["12 ZEC, sell 6 @1100 2 @1200 4 @1350", "12 | +1100$@50 +1200$@16.67 +1350$@33.33"],
+  ["12 ZEC, take 30 off at 1150", "no_share"],
+  ["12 ZEC, stop 905, no stop on 5 of them", "no_share"],
+  ["12 ZEC, take out my initial at 1300", "no_share"],
+  ["12 ZEC, sell tomorrow if the price is below 900", "only_price"],
+  ["12 ZEC, stop 900 but only on weekdays", "only_price"],
+  ["12 ZEC, sell if it is under 900 for more than one hour", "only_price"],
+  ["12 ZEC, stop 900, good until tomorrow", "12 | -900$ | 1d"],
 ];
 
 const VIETNAMESE: Case[] = [
@@ -894,6 +916,22 @@ const VIETNAMESE: Case[] = [
   ["20 ZEC, trượt 10% từ đỉnh bán", "20 | -10%~"],
   ["20 ZEC, giữ 5 con, còn lại bán khi về 900", "no_share"],
   ["20 ZEC bán 30% mỗi khi tăng 10%", "only_price"],
+  // A third look, by what went wrong
+  ["12 ZEC, bán hết khi về 900 trừ 2 ZEC", "12 | -900$@83.33"],
+  ["12 ZEC, bán nếu giảm hơn 100 đô", "12 | -900$"],
+  ["12 ZEC, bán nếu tăng hơn 100 đô", "12 | +1100$"],
+  ["bán giúp tôi 8 ZEC nếu giá xuống dưới 890 trước 20/1", "8 | -890$ | 19d"],
+  ["12 ZEC, 3 tháng trước mua 500, cắt lỗ 900", "12 | -900$"],
+  ["12 ZEC, chốt 1300, không bán dưới 900", "12 | +1300$"],
+  ["12 ZEC giảm 1 nửa thì bán", "12 | -50%"],
+  ["12 ZEC, âm 12% cắt, dương 30% chốt", "12 | -12% +30%"],
+  ["12 ZEC, TP 1200 chốt 30%, SL 900", "12 | +1200$@30 -900$"],
+  ["12 ZEC, tăng 25% thì bán một nửa, phần còn lại mình giữ", "12 | +25%@50"],
+  ["12 ZEC, giá bây giờ khoảng 1000 đô, nếu xuống còn 900 đô thì bán", "12 | -900$"],
+  ["12 ZEC, lãi 30% chốt gốc, còn lại để lời chạy", "no_share"],
+  ["12 ZEC, ngày mai giá dưới 900 thì bán", "only_price"],
+  ["12 ZEC, tụt khỏi 900 mà vẫn chưa lên lại thì bán", "only_price"],
+  ["12 ZEC, cắt lỗ 900 đến hết ngày mai", "12 | -900$ | 1d"],
 ];
 
 function read(text: string): string {

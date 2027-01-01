@@ -61,16 +61,24 @@ export function shareOut({ whole, pieces }: Amounts, hints: Hints): Share[] {
     });
 }
 
-/** Gives every level its share of the ZEC. */
-export function toExits(text: Text, points: Point[], said: Share[], trails: Word[]): Draft[] {
-  const shares = [...said];
-  // "keep 40%, sell the rest at 900": the rest is what is not kept.
-  const stays = shares.findIndex((share) => share.held);
-  const rest = shares.find((share) => share.value === "rest");
-  if (stays >= 0 && rest) rest.value = shares.splice(stays, 1)[0].value;
+/**
+ * Gives every level its share of the ZEC, or null if they would sell what should stay. What stays is
+ * said for the whole plan, unless a level among others stands right beside it.
+ */
+export function toExits(
+  text: Text,
+  points: Point[],
+  said: Share[],
+  trails: Word[],
+): Draft[] | null {
+  const beside = (share: Share) =>
+    points.length > 1 &&
+    points.some((point) => text.clauseOf(point.start) === text.clauseOf(share.start));
+  const kept = said.filter((share) => share.held && !beside(share));
+  const most = Math.min(100, ...kept.map((share) => share.value as number));
 
-  const given = new Map<Point, { value: number | "rest"; said?: Place }>();
-  for (const { value, start, end } of shares) {
+  const given = new Map<Point, { value?: number | "rest"; said?: Place }>();
+  for (const { value, start, end } of said.filter((share) => !kept.includes(share))) {
     // A share belongs to the level in its own clause, or to the nearest one after it.
     const open = points.filter((point) => !given.has(point));
     const target =
@@ -83,32 +91,39 @@ export function toExits(text: Text, points: Point[], said: Share[], trails: Word
     if (each && value !== "rest")
       for (const point of points) if (!given.has(point)) given.set(point, { value });
   }
+  for (const { start, end } of kept) {
+    const target = points.find((point) => !given.has(point));
+    if (target) given.set(target, { said: { start, end } });
+  }
 
+  const sums = { fall: 0, rise: 0 };
+  const open = { fall: 0, rise: 0 };
+  for (const point of points) {
+    const value = given.get(point)?.value;
+    if (typeof value === "number") sums[point.side] += value;
+    else open[point.side] += 1;
+  }
+  if (kept.length && Math.max(sums.fall, sums.rise) > most + 0.1) return null;
   const drafts = points.map((point): Draft => {
-    const own = points.filter((other) => other.side === point.side);
-    const numbers = own
-      .map((other) => given.get(other)?.value)
-      .filter((x) => typeof x === "number");
-    const mine = given.get(point);
+    const { value, said } = given.get(point) ?? {};
     // Several levels with no shares split evenly; whatever was not said for takes what is left.
-    const left = 100 - numbers.reduce((sum, value) => sum + value, 0);
-    const even = Math.max(0, Math.round((left / (own.length - numbers.length)) * 100) / 100);
-    const share = typeof mine?.value === "number" ? mine.value : even;
-    return { ...point, share, trailing: false, said: mine?.said };
+    const left = Math.max(0, most - sums[point.side]) / open[point.side];
+    const share = typeof value === "number" ? value : Math.round(left * 100) / 100;
+    return { ...point, share, trailing: false, said };
   });
 
   // One more than a plan may have, so that the page can say so instead of leaving one out.
-  const kept = drafts.filter((draft) => draft.share > 0).slice(0, MOST_EXITS + 1);
+  const sold = drafts.filter((draft) => draft.share > 0).slice(0, MOST_EXITS + 1);
   for (const trail of trails) {
-    const near = kept
+    const near = sold
       .filter((draft) => draft.side === "fall" && draft.level.unit === "percent")
       .sort((a, b) => Math.abs(a.start - trail.start) - Math.abs(b.start - trail.start))[0];
     if (near && !near.trailing) Object.assign(near, { trailing: true, trail });
   }
   const left = { fall: 100, rise: 100 };
-  for (const draft of kept) {
+  for (const draft of sold) {
     draft.share = Math.min(draft.share, left[draft.side]);
     left[draft.side] = Math.round((left[draft.side] - draft.share) * 100) / 100;
   }
-  return kept.filter((draft) => draft.share > 0);
+  return sold.filter((draft) => draft.share > 0);
 }

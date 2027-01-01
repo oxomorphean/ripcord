@@ -44,7 +44,7 @@ const vi = (word: string, ...written: string[]): Entry => ({ word, vi: written }
 
 /** "ZEC/USDT < 900". */
 const sign = (signs: string) =>
-  String.raw`|(?<=\b(?:zec|zcash|price|gia)\s*(?:[/-]?\s*(?:usdt|usdc|usd)\s*)?)${signs}(?=\s*\$?\d[\d.,]*(?![\d.,]*\s*%))`;
+  String.raw`|(?<=\b(?:zec|zcash|price|gia|if|when|khi|neu)\s*(?:[/-]?\s*(?:usdt|usdc|usd)\s*)?)${signs}(?=\s*\$?\d[\d.,]*(?![\d.,]*\s*%))`;
 const than = (words: string) => String.raw`(?:${words}) than(?!\s*\$?[\d.,]+\s*%)`;
 
 const FALLS: Direction[] = [
@@ -82,6 +82,7 @@ const FALLS: Direction[] = [
   { word: "loss(?:es)?", names: true },
   { word: "risk", names: true },
   { word: "floor", names: true },
+  { word: "invalidation", names: true },
   { word: String.raw`sl\d?`, names: true },
   { word: "trail(?:s|ing)?", names: true },
   { word: "giam", vi: ["giảm"], moves: true },
@@ -128,6 +129,7 @@ const RISES: Direction[] = [
   { word: String.raw`tp\d?`, names: true },
   { word: "tang", vi: ["tăng"], moves: true },
   { word: "len", vi: ["lên"], moves: true },
+  { word: "duong", vi: ["dương"], strict: true, moves: true },
   { word: "tren", vi: ["trên"] },
   { word: "vuot", vi: ["vượt"] },
   { word: "lai", vi: ["lãi"], strict: true },
@@ -153,6 +155,7 @@ const TOUCHES: Direction[] = [
   { word: "min(?:imum)?(?: price)?", names: true },
   { word: "for", next: String.raw`\s+(?:at least\s+)?\$?\d`, names: true },
   { word: "(?:scale|ladder) out", names: true },
+  { word: "limit sell|sell limit", names: true },
   { word: "cham", vi: ["chạm"] },
   { word: "dat", vi: ["đạt"] },
   { word: "ve", vi: ["về"] },
@@ -173,12 +176,16 @@ const MOVING = [...FALLS, ...RISES].filter((entry) => entry.moves);
 /** Words that can say by how much the price moves. "Stop 100" cannot. */
 export const MOVES = new RegExp(`^(?:${union(MOVING)})$`);
 export const ENGLISH = new RegExp(`^(?:${union(MOVING.filter((entry) => !entry.vi))})$`);
+/** What may stand between such a word and how much: "drops by more than 10%", "giảm quá 100 đô". */
+export const ROUGHLY = String.raw`\s*(?:(?:by|about|around|roughly|nearly|almost|another|a further|more than|over|above|at least|mat|them|di|duoc|khoang|tam|co|chung|hon|qua|tren|it nhat|toi thieu)\s+)*`;
 /** "Loses 10% of its value". */
 export const LOST = new RegExp(
-  String.raw`\b(?:${union(FALLS.filter((entry) => entry.moves))}|lost)\s+(?:by |about |over |more than |hon |qua |khoang )*$`,
+  String.raw`\b(?:${union(FALLS.filter((entry) => entry.moves))}|lost)\s${ROUGHLY}$`,
 );
 /** "drops over 15%", "giảm trên 15%": behind another direction these say how far, and not which way. */
 export const HOW_FAR = /^(?:over|above|up|below|under|tren|duoi|len|tang)$/;
+/** Nothing falls over a price, so "drops over $100" is a distance as well. */
+export const BEYOND_A_FALL = /^(?:over|above|tren)$/;
 
 const HAPPENS = [...FALLS, ...RISES, ...TOUCHES].filter((entry) => !entry.names);
 /** Words for something that happens to the price, unlike "cắt lỗ 15%", which names a level. */
@@ -218,7 +225,15 @@ export const REST = lexicon([
 ]);
 /** Parts of the ZEC, in percent. */
 export const PARTS: [Lexicon, number][] = [
-  [lexicon([english("half|1/2"), vi("mot nua", "một nửa"), vi("nua", "nửa")]), 50],
+  [
+    lexicon([
+      english("half|1/2"),
+      vi("mot nua", "một nửa"),
+      vi("1 nua", "1 nửa"),
+      vi("nua", "nửa"),
+    ]),
+    50,
+  ],
   [lexicon([english("a third|one third|1/3"), vi("mot phan ba", "một phần ba")]), 33.33],
   [lexicon([english("a quarter|one quarter|1/4"), vi("mot phan tu", "một phần tư")]), 25],
   [lexicon([english("two thirds"), vi("hai phan ba", "hai phần ba")]), 66.67],
@@ -228,7 +243,7 @@ export const PARTS: [Lexicon, number][] = [
 ];
 
 const LEFT_OVER: Entry[] = [
-  english("leave|(?:all|everything) (?:but|except)"),
+  english("leave|(?:all|everything) but|except(?: for)?|excluding"),
   vi("chua lai", "chừa lại"),
   vi("de lai", "để lại"),
   vi("chua", "chừa"),
@@ -244,6 +259,7 @@ export const SELL = lexicon([
   english(
     "sell|swap|exit|move|convert|turn|cash out|dump(?!\\s+\\d[\\d.,]*\\s*%\\s*thi\\b)|liquidate|unload|offload|keep",
   ),
+  { word: "take", next: String.raw`\s+\d[\d.,]*\s*%?\s+off\b` },
   vi("ban", "bán"),
   vi("doi", "đổi"),
   { word: "cat", vi: ["cắt"], next: "(?! lo)" },
@@ -271,7 +287,7 @@ export const NOT = lexicon([
 /** Where one instruction ends and the next begins. */
 export const CUT: Lexicon = {
   pattern:
-    /(?:[;.!?](?=\s|$)|,(?=\s)|\n|\b(?:and|then|but|or|va|roi|nhung|hoac|con(?!\s+(?:lai\b|\$?\d)))\b)/g,
+    /(?:[;.!?](?=\s|$)|,(?=\s)|\n|\b(?:and|then|(?<!\b(?:all|everything) )but|or|va|roi|nhung|hoac|con(?!\s+(?:lai\b|\$?\d)))\b)/g,
   accents: new Map(
     [
       vi("va", "và"),
