@@ -71,13 +71,9 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   const now = at === null ? 0 : traces(shown, null, [], 0, true).zec * at * (1 - cost / 100);
   // The newest candle stands for today, as rendering must not read the clock.
   const today = candles.at(-1)?.[0];
-  const ends = view
-    ? view.life === "watching" && Number(view.left) > 0
-      ? view.expiresAt
-      : null
-    : today && plan.exits.length
-      ? today + plan.days * DAY
-      : null;
+  const plannedEnd = today && plan.exits.length ? today + plan.days * DAY : null;
+  const armedEnd = view?.life === "watching" && Number(view.left) > 0 ? view.expiresAt : null;
+  const ends = view ? armedEnd : plannedEnd;
 
   const year = useMemo(() => candles.slice(-YEAR_HOURS), [candles]);
   const past = useMemo(

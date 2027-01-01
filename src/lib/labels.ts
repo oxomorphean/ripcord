@@ -1,6 +1,7 @@
 /**
  * Finds a place for each level's label. A label hangs under its line, or stands on it when `up` says
- * so, on the side where the ZEC has become dollars. It moves further only when it has to: never over another label, and over a line only when nothing is free.
+ * so, on the side where the ZEC has become dollars. It moves further only when it has to: never over
+ * another label, and over a line only when nothing is free.
  *
  * `lines` are heights in pixels, each label takes `size`, and all of them stay between `top` and
  * `bottom`. Returns the top edge of every label.
