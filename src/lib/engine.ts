@@ -21,20 +21,14 @@ export interface Reading {
   dropped: { source: string; why: "stale" | "outlier" }[];
 }
 
-interface ReadingRules {
+const READING_RULES = {
   /** A quote older than this is ignored. */
-  maxAgeMs: number;
-  /** A quote further than this from the median is ignored, in percent. */
-  maxSpread: number;
-  /** How many sources have to agree. */
-  minSources: number;
-  /** One of them has to be this new. Shorter than `holdMs`, or one print could break a level alone. */
-  newestMs: number;
-}
-const READING_RULES: ReadingRules = {
   maxAgeMs: 90_000,
+  /** A quote further than this from the others is ignored, in percent. */
   maxSpread: 2,
+  /** How many sources have to agree. */
   minSources: 2,
+  /** One of them has to be this new. Shorter than `holdMs`, or one print could break a level alone. */
   newestMs: 18_000,
 };
 
@@ -48,10 +42,11 @@ function median(values: number[]): number {
  * One exchange printing a wrong price must not sell anybody's ZEC. A price counts only when at least
  * two fresh sources agree on it.
  */
-export function combine(quotes: Quote[], now: number, rules = READING_RULES): Reading {
+export function combine(quotes: Quote[], now: number): Reading {
+  const { maxAgeMs, maxSpread, minSources, newestMs } = READING_RULES;
   const dropped: Reading["dropped"] = [];
   const fresh = quotes.filter((quote) => {
-    const ok = Number.isFinite(quote.price) && quote.price > 0 && now - quote.at <= rules.maxAgeMs;
+    const ok = Number.isFinite(quote.price) && quote.price > 0 && now - quote.at <= maxAgeMs;
     if (!ok) dropped.push({ source: quote.source, why: "stale" });
     return ok;
   });
@@ -60,7 +55,7 @@ export function combine(quotes: Quote[], now: number, rules = READING_RULES): Re
   let bestWidth = Infinity;
   for (const anchor of fresh) {
     const group = fresh.filter(
-      (q) => (Math.abs(q.price - anchor.price) / anchor.price) * 100 <= rules.maxSpread,
+      (q) => (Math.abs(q.price - anchor.price) / anchor.price) * 100 <= maxSpread,
     );
     const prices = group.map((q) => q.price);
     const width = Math.max(...prices) - Math.min(...prices);
@@ -74,9 +69,9 @@ export function combine(quotes: Quote[], now: number, rules = READING_RULES): Re
   // Two pairs that disagree with each other prove nothing about which one is right.
   const rivals = fresh.length - best.length;
   const enough =
-    best.length >= rules.minSources &&
+    best.length >= minSources &&
     best.length > rivals &&
-    best.some((quote) => now - quote.at <= rules.newestMs);
+    best.some((quote) => now - quote.at <= newestMs);
   return {
     at: now,
     price: enough ? median(best.map((q) => q.price)) : null,
@@ -88,7 +83,6 @@ export function combine(quotes: Quote[], now: number, rules = READING_RULES): Re
 export interface WatchState {
   reference: number;
   peak: number;
-  peakAt: number;
   /** Per exit: when the price first sat past the level without coming back, or null. */
   crossedSince: (number | null)[];
   /** Per exit: when it fired and at what price, or null. */
@@ -99,19 +93,17 @@ export interface WatchState {
   unwatched?: { from: number; to: number };
 }
 
-interface WatchRules {
+export const WATCH_RULES = {
   /** The price has to stay past the level this long before anything is sold. */
-  holdMs: number;
+  holdMs: 20_000,
   /** With no trusted price for this long, a crossing starts counting again from zero. */
-  gapMs: number;
-}
-export const WATCH_RULES: WatchRules = { holdMs: 20_000, gapMs: 120_000 };
+  gapMs: 120_000,
+};
 
 export function arm(plan: Plan, price: number, at: number): WatchState {
   return {
     reference: price,
     peak: price,
-    peakAt: at,
     crossedSince: plan.exits.map(() => null),
     fired: plan.exits.map(() => null),
     lastPrice: price,
@@ -136,11 +128,11 @@ export function step(
   state: WatchState,
   price: number,
   at: number,
-  rules = WATCH_RULES,
 ): { state: WatchState; fired: Fired[] } {
+  const { holdMs, gapMs } = WATCH_RULES;
   // A little back is an answer that came late. A lot is a device whose clock was put right.
-  if (at < state.lastAt && state.lastAt - at <= rules.gapMs) return { state, fired: [] };
-  const gap = Math.abs(at - state.lastAt) > rules.gapMs;
+  if (at < state.lastAt && state.lastAt - at <= gapMs) return { state, fired: [] };
+  const gap = Math.abs(at - state.lastAt) > gapMs;
   const next: WatchState = {
     ...state,
     crossedSince: [...state.crossedSince],
@@ -162,16 +154,13 @@ export function step(
     }
     const since = gap ? at : (next.crossedSince[index] ?? at);
     next.crossedSince[index] = since;
-    if (at - since >= rules.holdMs) {
+    if (at - since >= holdMs) {
       const event = { at, price, level };
       next.fired[index] = event;
       fired.push({ exit: index, ...event });
     }
   });
-  if (price > next.peak) {
-    next.peak = price;
-    next.peakAt = at;
-  }
+  if (price > next.peak) next.peak = price;
   return { state: next, fired };
 }
 

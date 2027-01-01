@@ -62,13 +62,13 @@ export function open(request: Request, id: string): Service {
 
 const seen = new Map<string, { count: number; until: number }>();
 
-/** A plain per-address limit for the calls that create something or reach another service. */
-export function limit(request: Request, name: string, most: number, perMs = 60_000) {
+/** A plain limit per address and minute for the calls that create something or reach another service. */
+export function limit(request: Request, name: string, most: number) {
   const who = request.headers.get("x-forwarded-for")?.split(",").at(-1)!.trim() ?? "local";
   const now = Date.now();
   if (seen.size > 5_000) for (const [key, entry] of seen) if (entry.until < now) seen.delete(key);
   const key = `${name}:${who}`;
   const entry = seen.get(key);
-  if (!entry || entry.until < now) seen.set(key, { count: 1, until: now + perMs });
+  if (!entry || entry.until < now) seen.set(key, { count: 1, until: now + 60_000 });
   else if ((entry.count += 1) > most) throw new Refusal("slow_down", 429);
 }

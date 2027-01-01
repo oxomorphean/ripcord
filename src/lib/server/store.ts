@@ -29,6 +29,7 @@ function loadKey(directory: string): Buffer {
   return key;
 }
 
+const isOpen = (record: PlanRecord) => record.life !== "done";
 const hash = (token: string) => createHash("sha256").update(token, "utf8").digest();
 
 export class Store {
@@ -40,7 +41,7 @@ export class Store {
     this.key = loadKey(directory);
     const file = join(directory, "ripcord.db");
     this.db = new DatabaseSync(file);
-    if (file !== ":memory:") chmodSync(file, 0o600);
+    chmodSync(file, 0o600);
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = FULL;
@@ -150,9 +151,4 @@ export class Store {
       .run(owner, now + forMs, now);
     return Number(done.changes) === 1;
   }
-}
-
-function isOpen(record: PlanRecord): boolean {
-  if (record.life === "done") return false;
-  return true;
 }

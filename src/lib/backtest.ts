@@ -4,10 +4,8 @@ import { triggerPrice, type Plan } from "./plan";
 export type Candle = [at: number, high: number, low: number, close: number];
 
 interface PastExit {
-  armedAt: number;
   firedAt: number;
   level: number;
-  exit: number;
   /** Hours until the price was back above the level it was sold at, or null inside the window. */
   backAfterHours: number | null;
   /** The lowest price in the window after the sale, as a percent below the level. */
@@ -23,21 +21,21 @@ export interface Past {
 }
 
 const HOUR = 3_600_000;
+/** How long after a sale the price is followed. */
+const WINDOW = 30 * 24 * HOUR;
 
 /**
  * What the first stop in this plan would have done over the past year: arm, wait, sell, wait a day,
  * arm again. It shows the uncomfortable half of a stop too, the times the price came straight back.
  */
-export function replayYear(plan: Plan, candles: Candle[], windowHours = 30 * 24): Past | null {
-  const index = plan.exits.findIndex((x) => x.side === "fall" && x.level.unit === "percent");
+export function replayYear(plan: Plan, candles: Candle[]): Past | null {
+  const exit = plan.exits.find((x) => x.side === "fall" && x.level.unit === "percent");
   const first = candles[0];
   const last = candles.at(-1);
-  if (index < 0 || !first || !last || candles.length < 48) return null;
-  const exit = plan.exits[index];
+  if (!exit || !first || !last || candles.length < 48) return null;
   const exits: PastExit[] = [];
   let i = 0;
   while (i < candles.length - 1) {
-    const armedAt = candles[i][0];
     const reference = candles[i][3];
     let peak = reference;
     let j = i + 1;
@@ -51,20 +49,14 @@ export function replayYear(plan: Plan, candles: Candle[], windowHours = 30 * 24)
     const firedAt = candles[j][0];
     let backAfterHours: number | null = null;
     let lowest = candles[j][2];
-    for (
-      let k = j + 1;
-      k < candles.length && candles[k][0] - firedAt <= windowHours * HOUR;
-      k += 1
-    ) {
+    for (let k = j + 1; k < candles.length && candles[k][0] - firedAt <= WINDOW; k += 1) {
       lowest = Math.min(lowest, candles[k][2]);
       if (backAfterHours === null && candles[k][3] > level)
         backAfterHours = Math.round((candles[k][0] - firedAt) / HOUR);
     }
     exits.push({
-      armedAt,
       firedAt,
       level,
-      exit: index,
       backAfterHours,
       furtherFall: Math.max(0, (1 - lowest / level) * 100),
     });

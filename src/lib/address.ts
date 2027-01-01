@@ -17,7 +17,7 @@ function checksumAddress(address: string): string {
 }
 
 /** A mixed-case address carries its own checksum. One in a single case has none to check. */
-export function checkEvm(address: string, contracts: readonly string[] = []): EvmCheck {
+export function checkEvm(address: string, contracts: readonly string[]): EvmCheck {
   if (!/^0x[0-9a-fA-F]{40}$/.test(address) || /^0x0{40}$/.test(address)) return "invalid";
   const bare = address.slice(2);
   const mixed = bare !== bare.toLowerCase() && bare !== bare.toUpperCase();
@@ -79,11 +79,8 @@ export async function checkZcash(address: string): Promise<ZcashKind | null> {
   return null;
 }
 
-export function shorten(address: string, head = 6, tail = 4): string {
-  return address.length <= head + tail + 1
-    ? address
-    : `${address.slice(0, head)}…${address.slice(-tail)}`;
-}
+export const shorten = (address: string) =>
+  address.length <= 11 ? address : `${address.slice(0, 6)}…${address.slice(-4)}`;
 
 /** ZIP-321 payment link, opened by any Zcash wallet. */
 export function zcashUri(address: string, amount: string): string {
