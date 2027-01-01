@@ -28,8 +28,15 @@ interface ReadingRules {
   maxSpread: number;
   /** How many sources have to agree. */
   minSources: number;
+  /** One of them has to be this new. Shorter than `holdMs`, or one print could break a level alone. */
+  newestMs: number;
 }
-const READING_RULES: ReadingRules = { maxAgeMs: 90_000, maxSpread: 2, minSources: 2 };
+const READING_RULES: ReadingRules = {
+  maxAgeMs: 90_000,
+  maxSpread: 2,
+  minSources: 2,
+  newestMs: 12_000,
+};
 
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
@@ -66,7 +73,10 @@ export function combine(quotes: Quote[], now: number, rules = READING_RULES): Re
     if (!best.includes(quote)) dropped.push({ source: quote.source, why: "outlier" });
   // Two pairs that disagree with each other prove nothing about which one is right.
   const rivals = fresh.length - best.length;
-  const enough = best.length >= rules.minSources && best.length > rivals;
+  const enough =
+    best.length >= rules.minSources &&
+    best.length > rivals &&
+    best.some((quote) => now - quote.at <= rules.newestMs);
   return {
     at: now,
     price: enough ? median(best.map((q) => q.price)) : null,

@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState } from "react";
-import type { Rehearsal } from "@/lib/rehearse";
-import { formatMoney, formatPrice, type Words } from "@/lib/words";
-import { useWidth } from "./useSize";
+import { gained, type Rehearsal } from "@/lib/rehearse";
+import { formatGain, formatMoney, formatPrice, type Words } from "@/lib/words";
+import { useSize } from "./useSize";
 
 const PLAY_MS = 8_000;
 
@@ -19,6 +19,7 @@ export function RehearsalChart({
   at,
   step,
   name,
+  into,
   words,
   onPart,
 }: {
@@ -28,10 +29,11 @@ export function RehearsalChart({
   step: number;
   /** Which day it is. */
   name: string;
+  into: string;
   words: Words;
   onPart: (part: Played) => void;
 }) {
-  const [box, width] = useWidth<HTMLDivElement>();
+  const [box, { width, height }] = useSize<HTMLDivElement>();
   const between = useId();
   const total = run.closes.length;
   const [bar, setBar] = useState(0);
@@ -54,7 +56,6 @@ export function RehearsalChart({
   useEffect(() => onPart(part), [part, onPart]);
 
   const narrow = width < 640;
-  const height = narrow ? 340 : 430;
   const top = 30;
   const bottom = height - 34;
   const right = narrow ? 84 : 128;
@@ -97,12 +98,13 @@ export function RehearsalChart({
     });
   const valueNow = run.value[bar];
   const priceNow = run.closes[bar];
+  const gain = gained(run);
+  const [held, fell] = [y(valueNow), y(priceNow)];
 
   return (
     <div
       ref={box}
       className="chart rehearsal"
-      style={width ? { height } : undefined}
       data-bar={bar}
       data-done={bar === total - 1 || undefined}
     >
@@ -156,6 +158,16 @@ export function RehearsalChart({
               y={y(valueNow) + (valueNow >= priceNow ? -6 : 24)}
             >
               {formatMoney(valueNow * zec)}
+              {!narrow && (
+                <tspan className="level-into" dx="5">
+                  {into}
+                </tspan>
+              )}
+            </text>
+          )}
+          {!narrow && part === "end" && gain !== null && gain > 0 && fell - held > 40 && (
+            <text className="gap-gain" x={x(bar) - 14} y={held + 26} textAnchor="end">
+              {formatGain(gain * zec, into)}
             </text>
           )}
         </svg>

@@ -15,8 +15,16 @@ export interface ChartLevel {
   /**
    * `manual`: the owner sold here, so no level was crossed and none is drawn.
    * `back`: the ZEC was returned unsold, so no money stands here.
+   * `asking`: its owner has yet to approve, so the money is still a guess.
    */
-  fired?: { at: number; price: number; name: string; manual: boolean; back: boolean };
+  fired?: {
+    at: number;
+    price: number;
+    name: string;
+    manual: boolean;
+    back: boolean;
+    asking: boolean;
+  };
 }
 
 const nameOf = (sale: SaleView, words: Words) => {
@@ -39,7 +47,8 @@ export function chartLevels(
   const byHand = view?.sales.some((sale) => sale.manual);
   return plan.exits.flatMap((exit, index) => {
     const sale = view?.sales.find((sold) => sold.exit === index);
-    if (byHand && !sale) return [];
+    // Neither do those of a plan that is over.
+    if (!sale && (byHand || view?.life === "done")) return [];
     // Sold by hand, the money stands where it was sold and not at the level that never broke.
     const level = sale?.manual ? sale.price : (view?.levels[index] ?? triggerPrice(exit, price));
     const from = view ? (exit.trailing ? view.peak : view.reference) : price;
@@ -56,6 +65,7 @@ export function chartLevels(
         price: sale.price,
         manual: sale.manual,
         back: unsold(sale),
+        asking: sale.stage === "ask",
         name: nameOf(sale, words),
       },
     };

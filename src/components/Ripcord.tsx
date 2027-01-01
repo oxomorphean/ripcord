@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { replayYear } from "@/lib/backtest";
 import { USUAL } from "@/lib/client";
 import { hardestSale } from "@/lib/engine";
@@ -28,6 +28,7 @@ import { useAlarm } from "./useAlarm";
 import { useArmed } from "./useArmed";
 import { useMarket } from "./useMarket";
 import { useOpening } from "./useOpening";
+import { usePeek } from "./usePeek";
 import { useRoute } from "./useRoute";
 import { Verdict } from "./Verdict";
 
@@ -112,6 +113,16 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
     opening.write(rewrite(text, span, value));
   };
 
+  // Whatever was pressed is gone by then, and a screen reader would be left nowhere.
+  const under = useRef<HTMLElement>(null);
+  const place = view ? view.life : mode.at;
+  const placed = useRef(place);
+  useEffect(() => {
+    if (placed.current !== place && document.activeElement === document.body)
+      under.current?.focus({ preventScroll: true });
+    placed.current = place;
+  }, [place]);
+
   const home = () => setMode({ at: "plan" });
   const say = (problem: unknown) =>
     setError(
@@ -177,6 +188,8 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   const sealed = Boolean(market?.sealed || (market?.live && !view?.wallet));
   const kept = view ? !view.deposit && view.life !== "signing" && !keeper?.link : !market?.live;
   const hidden = outside && mode.at !== "rehearsal";
+  const peeking = usePeek(!typing && !view && mode.at === "plan" && levels.length > 0);
+  const covered = hidden || peeking;
   const real = view && !view.practice ? view.sales : [];
 
   const hint =
@@ -203,7 +216,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
       <Header
         words={words}
         locale={locale}
-        outside={mode.at === "rehearsal" || mode.at === "arm" ? null : outside}
+        outside={mode.at === "rehearsal" || mode.at === "arm" ? null : covered}
         onOutside={setOutside}
         onLocale={changeLocale}
         onHome={() => {
@@ -232,9 +245,10 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
             onChange={opening.write}
           />
         )}
-        {hidden && <Redacted />}
-        {!view && mode.at === "plan" && (
-          <div className="others" data-hidden={hidden || undefined}>
+        {covered && <Redacted />}
+        {!view && mode.at !== "arm" && (
+          // Out of sight its row stays, so that the chart does not jump.
+          <div className="others" data-hidden={covered || mode.at !== "plan" || undefined}>
             {words.others.map(([name, sentence]) => (
               <button key={name} onClick={() => opening.write(sentence)}>
                 {name}
@@ -252,6 +266,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
           at={mode.series.at}
           step={mode.series.step}
           name={words.dayNames[mode.day][0]}
+          into={plan.into}
           words={words}
           onPart={setPlayed}
         />
@@ -266,7 +281,12 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
           ends={ends}
           words={words}
           into={shown.into}
-          outside={hidden}
+          outside={covered}
+          secret={kept}
+          compact={
+            levels.length < 3 &&
+            (mode.at === "arm" || Boolean(view?.sales.some((sale) => sale.stage === "ask")))
+          }
           locked={view !== null || mode.at !== "plan"}
           onMove={move}
         />
@@ -274,7 +294,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
         <div className="chart" />
       )}
 
-      <section className="under">
+      <section className="under" ref={under} tabIndex={-1}>
         {mode.at === "rehearsal" && run ? (
           <Verdict
             run={run}
@@ -323,8 +343,15 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
             onArmed={start}
             onBack={home}
           />
-        ) : mode.at === "days" ? (
-          <Days words={words} onDay={(day) => void openDay(day)} onBack={home} />
+        ) : mode.at === "days" && price !== null ? (
+          <Days
+            plan={asDistances(plan, price)}
+            cost={cost}
+            minutes={minutes}
+            words={words}
+            onDay={(day) => void openDay(day)}
+            onBack={home}
+          />
         ) : (
           <Ready
             words={words}

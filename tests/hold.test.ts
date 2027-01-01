@@ -81,7 +81,7 @@ async function run(seed: number) {
         lost();
         return price;
       },
-      check: async () => {},
+      check: async () => ({ cost: 0.5 }),
       cost: async () => 0.5,
       swaps: click,
       confirm: async (tx, { sales }) => {

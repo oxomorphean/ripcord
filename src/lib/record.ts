@@ -34,6 +34,8 @@ export interface Offer {
   out: string;
   minOut: string;
   seconds: number;
+  /** The page told NEAR which transaction pays it. */
+  told?: boolean;
   /** NEAR's signed quote, for a dispute. */
   proof?: SignedQuote;
 }

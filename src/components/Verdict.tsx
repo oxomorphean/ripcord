@@ -1,5 +1,5 @@
-import type { rehearse } from "@/lib/rehearse";
-import { formatMoney, formatPrice, type Words } from "@/lib/words";
+import { gained, type Rehearsal } from "@/lib/rehearse";
+import { formatGain, formatPrice, type Words } from "@/lib/words";
 import type { Played } from "./RehearsalChart";
 
 /** How the plan did on a day that really happened. */
@@ -13,7 +13,7 @@ export function Verdict({
   onDays,
   onClose,
 }: {
-  run: NonNullable<ReturnType<typeof rehearse>>;
+  run: Rehearsal;
   /** From the broken level to the sale. */
   minutes: number;
   /** How far the day has played: the answer is not given away before it happens. */
@@ -26,7 +26,7 @@ export function Verdict({
 }) {
   const first = run.exits[0];
   const after = first ? Math.min(...run.closes.slice(first.bar)) : null;
-  const gain = (run.end.value - run.end.price) * zec;
+  const gain = (gained(run) ?? 0) * zec;
   const under = run.levels.some((row, bar) =>
     row.some((level) => level !== null && run.closes[bar] < level),
   );
@@ -51,10 +51,7 @@ export function Verdict({
               data-tone={gain >= 0 ? "gold" : undefined}
             >
               <dt>{words.versusHold}</dt>
-              <dd>
-                {gain >= 0 ? "+" : "−"}
-                {formatMoney(Math.abs(gain))} {into}
-              </dd>
+              <dd>{formatGain(gain, into)}</dd>
             </div>
           </>
         ) : (
@@ -71,7 +68,7 @@ export function Verdict({
         )}
       </dl>
       <div className="go">
-        <p className="hint">{words.replay(minutes)}</p>
+        <p className="hint">{words.replay(first ? minutes : 0)}</p>
         <div className="actions">
           <button className="quiet" onClick={onDays}>
             {words.another}

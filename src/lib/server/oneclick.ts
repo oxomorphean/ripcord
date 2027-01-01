@@ -141,7 +141,7 @@ export class OneClick {
     );
     const states = {
       PENDING_DEPOSIT: "unpaid",
-      KNOWN_DEPOSIT_TX: "moving",
+      KNOWN_DEPOSIT_TX: "known",
       PROCESSING: "moving",
       INCOMPLETE_DEPOSIT: "short",
       SUCCESS: "done",

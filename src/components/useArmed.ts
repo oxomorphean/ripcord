@@ -123,7 +123,7 @@ export function useArmed(onAsk: () => void) {
       localStorage.setItem(SAID, text);
     },
     forget() {
-      keeper?.forget();
+      keeper?.forget(view?.id);
       localStorage.removeItem(SAID);
       setKeeper(null);
       setView(null);

@@ -27,6 +27,8 @@ export const RUN_RULES = {
   thin: 3,
   /** For at most this long: a stop that never sells protects nobody. */
   patienceMs: 120_000,
+  /** But never this far under the market, in percent. */
+  worst: 25,
   /** About three quarters of an hour. Routes fail most on the days a stop is for. */
   tries: 20,
   /** For a refusal that the signed rules or the request itself cause. Waiting changes nothing. */
@@ -38,11 +40,14 @@ export const RUN_RULES = {
   dust: 100_000n,
 };
 
-const HOPELESS = /^(policy_transaction_limit_exceeded|policy_\w+_denied|validation_\w+)$/;
+const HOPELESS =
+  /^(agent_grant_required|policy_transaction_limit_exceeded|policy_\w+_denied|validation_\w+)$/;
 /** The signed rules count actions per hour. Nothing was recorded, so the same request goes again. */
 const LATER = new Set(["policy_action_limit_exceeded", "policy_limit_exceeded"]);
-const spent = (tries: number, code: string) =>
-  tries >= (HOPELESS.test(code) ? RUN_RULES.hopelessTries : RUN_RULES.tries);
+const hopeless = (tries: number, code: string) =>
+  HOPELESS.test(code) && tries >= RUN_RULES.hopelessTries;
+/** Only a sale is ever given up, since its ZEC still goes home. Money on its way out keeps trying. */
+const spent = (tries: number, code: string) => hopeless(tries, code) || tries >= RUN_RULES.tries;
 
 /** Somebody may still pay the deposit address of this plan, and that ZEC has to go home too. */
 const awaited = ({ agent }: PlanRecord) =>
@@ -139,7 +144,7 @@ async function advanceSale(record: PlanRecord, sale: Sale, context: RunContext):
     }
     if (!intact) return review(code);
     legNow.tries += 1;
-    if (spent(legNow.tries, code)) return review(code);
+    if ((part === "swap" ? spent : hopeless)(legNow.tries, code)) return review(code);
     legNow.key = null;
     legNow.id = null;
     sale.stage = part === "swap" ? "sell" : "pay";
@@ -154,8 +159,8 @@ async function advanceSale(record: PlanRecord, sale: Sale, context: RunContext):
       const fair =
         Number(fromAtomic(amount, ZEC.decimals)) *
         record.watch.lastPrice *
-        (1 - RUN_RULES.thin / 100);
-      if (patient && Number(fromAtomic(quoted, DOLLARS[into].decimals)) < fair)
+        (1 - (patient ? RUN_RULES.thin : RUN_RULES.worst) / 100);
+      if (Number(fromAtomic(quoted, DOLLARS[into].decimals)) < fair)
         return later(5_000, "thin_market");
       sale.swap.minOut = ((quoted * BigInt(100 - RUN_RULES.slippage)) / 100n).toString();
       sale.swap.key = `rip-swap-${crypto.randomUUID()}`;
@@ -273,7 +278,7 @@ async function advanceBack(
   };
   const again = (code: string) => {
     back.leg.tries += 1;
-    if (spent(back.leg.tries, code)) {
+    if (hopeless(back.leg.tries, code)) {
       back.stage = "review";
       back.code = code;
       return;
@@ -325,7 +330,9 @@ export async function advance(record: PlanRecord, context: RunContext): Promise<
   const moving = upNext(record.sales, now);
   if (moving && moving.nextAt <= now) await advanceSale(record, moving, context);
   await confirmPayouts(record, now, context.confirm);
-  if (record.back && !moving && record.back.nextAt <= now)
+  // A payout that waits for its route does not hold up the ZEC.
+  const resting = moving?.stage === "pay" && !moving.pay.key && moving.nextAt > now;
+  if (record.back && (!moving || resting) && record.back.nextAt <= now)
     await advanceBack(record, record.back, context);
 
   const closed = () => record.sales.every((sale) => proven(sale, now, context.confirm));

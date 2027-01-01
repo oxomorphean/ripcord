@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { zcashUri } from "@/lib/address";
-import { Declined, hasNoir, noirMost, noirPay, noirShield } from "@/lib/noir";
+import { Declined, hasNoir, noirLost, noirMost, noirPay, noirShield } from "@/lib/noir";
 import { Refusal } from "@/lib/refusal";
 import { whole } from "@/lib/plan";
 import type { PlanView, SaleView } from "@/lib/view";
@@ -27,7 +27,16 @@ export interface PayDesk {
 
 /** Why the wallet sent nothing, as one of our own codes. */
 const refusal = ({ why }: Declined) =>
-  why === "short" ? "wallet_short" : why === "busy" ? "wallet_busy" : "wallet_cancelled";
+  ({
+    said_no: "wallet_cancelled",
+    no_wallet: "wallet_cancelled",
+    late: "wallet_late",
+    short: "wallet_short",
+    busy: "wallet_busy",
+  })[why];
+
+/** What a payment leaves over can be spent again after three blocks. */
+const CHANGE_MS = 5 * 60_000;
 
 /** An address to pay, as a code to scan, text to copy and a link to open. */
 function PayPanel({
@@ -52,7 +61,7 @@ function PayPanel({
         <p>{title}</p>
         <p className="pay-to">
           <code>{address}</code> <Copy text={address} name={words.copy} words={words} />{" "}
-          <a className="link" href={zcashUri(address, zec)}>
+          <a className="link open-wallet" href={zcashUri(address, zec)}>
             {words.openWallet}
           </a>
         </p>
@@ -63,14 +72,18 @@ function PayPanel({
   );
 }
 
+/** The address that the wallet was asked to pay, so that a page opened again does not ask twice. */
+const FUNDED = "ripcord.funded";
+
 /** Funds an agent plan before it starts watching. */
 export function Deposit({ view, words }: { view: PlanView; words: Words }) {
-  const [error, setError] = useState<string | null>(null);
+  const address = view.deposit?.address ?? "";
+  const [asked] = useState(() => localStorage.getItem(FUNDED) === address);
+  const [error, setError] = useState<string | null>(asked ? words.checkWallet : null);
   const [paying, setPaying] = useState(false);
   const all = view.plan.amount ?? 0;
   const rest = Number((all - Number(view.zec)).toFixed(8));
   const zec = String(rest);
-  const address = view.deposit?.address ?? "";
   return (
     <PayPanel
       address={address}
@@ -84,17 +97,18 @@ export function Deposit({ view, words }: { view: PlanView; words: Words }) {
       buttons={
         hasNoir() && (
           <button
-            className="solid"
+            className={asked ? "quiet" : "solid"}
             disabled={paying}
             onClick={() => {
               setPaying(true);
               setError(null);
+              localStorage.setItem(FUNDED, address);
               // Stays off once paid: a second click would send the ZEC twice.
               noirPay(address, zec).catch((problem) => {
                 setPaying(false);
-                setError(
-                  problem instanceof Declined ? words.errors[refusal(problem)] : words.checkWallet,
-                );
+                if (!(problem instanceof Declined)) return setError(words.checkWallet);
+                localStorage.removeItem(FUNDED);
+                setError(words.errors[refusal(problem)]);
               });
             }}
           >
@@ -142,8 +156,14 @@ export function Approve({
       setUnsure(false);
       setMost(null);
       try {
+        if (withNoir && (await noirLost())) {
+          // A reload also silences the bell, so it waits for a click: then somebody is here.
+          if (byItself) throw new Refusal("wallet_updated");
+          return location.reload();
+        }
         // Another window may have moved on to the next sale, which has an amount of its own.
-        const asked = (await pay.offer()).sales.find((x) => x.stage === "ask");
+        const { sales } = await pay.offer();
+        const asked = sales.find((x) => x.stage === "ask");
         setNow(Date.now());
         if (!withNoir || !asked?.offer) return;
         if (asked.exit !== sale.exit || asked.firedAt !== sale.firedAt) return;
@@ -160,6 +180,9 @@ export function Approve({
           const back = returned > 0 ? await noirMost("transparent", offer.address) : 0;
           const zec = whole(Math.max(back ?? 0, (await noirMost("shielded", offer.address)) ?? 0));
           const part = zec > 0 && zec < Number(all);
+          const fresh = sales.some((x) => x.way && Date.now() - x.way.at < CHANGE_MS);
+          // Selling less would be for good, and the rest of it is only minutes away.
+          if (fresh && (part || problem.why === "short")) throw new Refusal("wallet_change");
           if (part) setMost(String(zec));
           throw new Refusal(part ? "wallet_short" : refusal(problem));
         }
@@ -230,9 +253,9 @@ export function Approve({
   );
 
   // Also offered once the address has gone stale: wallets take minutes, and it still works.
-  const sent = (quiet: boolean) => (
+  const sent = (
     <button
-      className={quiet ? "quiet" : "solid"}
+      className="quiet"
       disabled={busy}
       onClick={() =>
         void pay.paid(offer!.address, null).catch(() => setError(words.errors.nothing_to_pay))
@@ -264,7 +287,7 @@ export function Approve({
           <>
             {part}
             {noir}
-            {sent(Boolean(noir))}
+            {sent}
           </>
         }
       >
@@ -283,7 +306,7 @@ export function Approve({
         >
           {offer ? words.again : noir ? words.approveOther : words.approve}
         </button>
-        {offer && sent(true)}
+        {offer && sent}
       </div>
       {problem}
     </div>

@@ -232,9 +232,9 @@ export function viewOf(record: PlanRecord): PlanView {
   };
 }
 
-function wayOf({ stage, paid, offers }: Sale) {
-  const offer = stage === "paying" && offers.find((x) => x.address === paid?.address);
-  return offer ? { at: paid!.at, seconds: offer.seconds } : null;
+function wayOf({ paid, offers }: Sale) {
+  const offer = paid && offers.find((x) => x.address === paid.address);
+  return offer ? { at: paid.at, seconds: offer.seconds } : null;
 }
 
 /** What the address that was paid promised, or else the one on screen. */

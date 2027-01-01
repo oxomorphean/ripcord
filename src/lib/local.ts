@@ -9,6 +9,7 @@ import {
   sellLess,
   stopHold,
   takeOffer,
+  THIN,
   type Swaps,
 } from "./hold";
 import { ZEC, addressProblem, checkPlan, toAtomic, type Dollar } from "./plan";
@@ -35,7 +36,7 @@ interface LocalParts {
   price(): Promise<number | null>;
   cost(amount: bigint, into: Dollar): Promise<number>;
   /** Asks whether the route is open for about this much, without saying who asks or why. */
-  check(zec: number, into: Dollar): Promise<unknown>;
+  check(zec: number, into: Dollar): Promise<{ cost: number }>;
   swaps: Swaps;
   confirm: Confirm;
   clock(): number;
@@ -51,8 +52,11 @@ export class LocalDesk {
     return record && viewOf(record);
   }
 
-  drop() {
-    this.parts.storage.removeItem(KEY);
+  /** Clears one plan. Another tab may have armed a new one since. */
+  async drop(id?: string): Promise<void> {
+    await this.parts.lock(async () => {
+      if (this.load()?.id === id) this.parts.storage.removeItem(KEY);
+    });
   }
 
   async practise(input: unknown): Promise<PlanView> {
@@ -71,7 +75,9 @@ export class LocalDesk {
       const problem = await addressProblem(plan.address, returnTo ?? "");
       if (problem) throw new Refusal(problem);
       // Better to hear now than during a crash that this route is closed.
-      await this.parts.check(hardestSale(plan), plan.into);
+      const { cost } = await this.parts.check(hardestSale(plan), plan.into);
+      // `takeOffer` would turn down every quote of a route that keeps this much.
+      if (cost > (1 - THIN) * 100) throw new Refusal("route_refused");
     }
     const record = newRecord(this.parts.id(), plan, price, kind, this.parts.clock());
     record.returnTo = returnTo ?? null;
@@ -133,6 +139,8 @@ export class LocalDesk {
   async stop(): Promise<PlanView> {
     return this.change((record) => {
       if (record.wallet) stopHold(record, this.parts.clock());
+      // Practice has no ZEC to send home.
+      else if (record.sales.every((sale) => sale.stage === "landed")) record.life = "done";
       else sendBack(record, "stopped", this.parts.clock());
     });
   }

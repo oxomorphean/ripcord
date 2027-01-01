@@ -15,7 +15,8 @@ export interface Keeper {
   read(): Promise<PlanView>;
   sell(): Promise<PlanView>;
   stop(): Promise<PlanView>;
-  forget(): void;
+  /** Lets go of this plan only: another tab may look after a newer one by now. */
+  forget(id?: string): void;
 }
 
 const TICKET = "ripcord.plan";
@@ -41,10 +42,11 @@ export function localDesk(): LocalDesk {
       // Found out now, and not when the ZEC has to be sold.
       if (!(await canCheck())) throw new Refusal("old_browser");
       if (roundSize(zec) < LEAST_QUOTE) throw new Refusal("route_refused");
-      const { signed } = await api.quote(zec, into);
+      const { signed, cost } = await api.quote(zec, into);
       // If NEAR signs with a new key one day, this page would refuse every sale from then on.
       if (!(await isSigned(signed))) throw new Refusal("signature_changed");
       if (!isRecent(signed)) throw new Refusal("clock_wrong");
+      return { cost };
     },
     swaps: {
       firm: async (amount, into, pair, room) =>
@@ -79,18 +81,20 @@ export function localKeeper(): Keeper {
     read: () => own.read(),
     sell: () => own.sell(),
     stop: () => own.stop(),
-    forget: () => own.drop(),
+    forget: (id) => void own.drop(id),
   };
 }
 
-export function serverKeeper(ticket: Ticket): Keeper {
-  localStorage.setItem(TICKET, JSON.stringify(ticket));
+export function serverKeeper(ticket: Ticket, keep = true): Keeper {
+  if (keep) localStorage.setItem(TICKET, JSON.stringify(ticket));
   return {
     link: `${location.origin}/#plan=${ticket.id}.${ticket.token}`,
     read: () => api.read(ticket),
     sell: () => api.sell(ticket),
     stop: () => api.stop(ticket),
-    forget: () => localStorage.removeItem(TICKET),
+    forget: () => {
+      if (localStorage.getItem(TICKET) === JSON.stringify(ticket)) localStorage.removeItem(TICKET);
+    },
   };
 }
 
@@ -107,14 +111,13 @@ export function findKeeper(): Keeper | null {
 function lookForKeeper(): Keeper | null {
   // A private link carries the plan after the #, which browsers never send to a server.
   const [, id, token] = /^#plan=([\w-]{10,40})\.([\w-]{20,100})$/.exec(location.hash) ?? [];
-  if (id) {
-    localStorage.setItem(TICKET, JSON.stringify({ id, token }));
-    history.replaceState(null, "", location.pathname);
-  }
+  if (id) history.replaceState(null, "", location.pathname);
   // Real ZEC watched from this page comes first: nothing else watches it. A practice plan, or one that
   // is over, must not stand in front of a plan that a private link names.
   const own = localDesk().peek();
   if (own?.wallet && own.life === "watching") return localKeeper();
+  // The token kept here is the only way to its plan, so a link shows another one but never replaces it.
+  if (id) return serverKeeper({ id, token }, !localStorage.getItem(TICKET));
   try {
     const saved = localStorage.getItem(TICKET);
     if (saved) return serverKeeper(JSON.parse(saved) as Ticket);

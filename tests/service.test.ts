@@ -470,3 +470,92 @@ describe("what is on disk", () => {
     expect(store.hold("two", 1000, now + 202_000)).toBe(true);
   });
 });
+
+describe("a route that is closed for hours", () => {
+  /** A NEAR whose given desk call is refused until the clock reaches `until`. */
+  function troubled(part: "swap" | "pay", until: () => number, asset?: string) {
+    const api = new AgentApi("mock-key", mock.url);
+    const desk = api.desk.bind(api);
+    api.desk = (agent, grant) => {
+      const real = desk(agent, grant);
+      const go = real[part].bind(real) as (r: unknown) => Promise<never>;
+      real[part] = (async (request: { asset?: string }) => {
+        if (now < until() && (!asset || request.asset === asset))
+          throw new DeskError("route_unavailable", false);
+        return go(request);
+      }) as never;
+      return real;
+    };
+    return api;
+  }
+  const HOUR = 3_600_000;
+  const fund = (amount: string) => mock.fund([...mock.agents.keys()][0], amount);
+
+  it("dollars are paid out once the route is back after an hour", async () => {
+    const until = now + 2 * HOUR;
+    const service = build(troubled("pay", () => until, "USDT"));
+    const { id } = await armed(service);
+    fund("1000000000");
+    await pass(service, 3);
+    price = 840;
+    await pass(service, 200, 60); // over three hours
+    const end = service.read(id);
+    const held = [...[...mock.agents.values()][0].balances.values()].map(String);
+    expect({
+      life: end.life,
+      stage: end.sales[0].stage,
+      payouts: mock.payouts.length,
+      held,
+    }).toEqual({
+      life: "done",
+      stage: "landed",
+      payouts: 1,
+      held: ["0", "0"],
+    });
+  });
+
+  it("unsold ZEC goes home once the route is back after an hour", async () => {
+    const until = now + 2 * HOUR;
+    const service = build(troubled("pay", () => until, "ZEC"));
+    const { id } = await armed(service);
+    fund("1000000000");
+    await pass(service, 3);
+    await service.stop(id);
+    await pass(service, 200, 60);
+    await service.stop(id); // pressing it again changes nothing either
+    await pass(service, 20, 60);
+    expect(mock.payouts).toMatchObject([{ recipient: HOME, amount: "1000000000" }]);
+  });
+
+  it("never sells for a fraction of the market price", async () => {
+    const api = new AgentApi("mock-key", mock.url);
+    const desk = api.desk.bind(api);
+    api.desk = (agent, grant) => {
+      const real = desk(agent, grant);
+      const quote = real.quote.bind(real);
+      real.quote = async (...args) => (await quote(...args)) / 20n; // 5% of what it is worth
+      return real;
+    };
+    const service = build(api);
+    await armed(service);
+    fund("1000000000");
+    await pass(service, 3);
+    price = 840;
+    await pass(service, 60);
+    const sent = mock.calls.filter(({ path, key }) => path.endsWith("/swap") && key);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("does not show a deposit address that NEAR has closed", async () => {
+    const service = build();
+    const { id } = await armed(service);
+    fund("1000000"); // a small test payment first
+    await pass(service, 6);
+    const before = mock.calls.filter(({ path }) => path.endsWith("/deposit")).length;
+    expect(before).toBe(2);
+    mock.expireDeposits();
+    await pass(service, 24, 3600);
+    const asked = mock.calls.filter(({ path }) => path.endsWith("/deposit")).length;
+    expect(service.read(id).deposit === null || asked > before).toBe(true);
+  });
+});

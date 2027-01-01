@@ -12,7 +12,7 @@ import type { Candle } from "@/lib/backtest";
 import { placeBeside, placeLabels } from "@/lib/labels";
 import type { ChartLevel } from "@/lib/levels";
 import { formatMoney, formatPrice, type Words } from "@/lib/words";
-import { useWidth } from "./useSize";
+import { useSize } from "./useSize";
 
 /** What happened since the plan was armed. */
 export interface Trace {
@@ -47,6 +47,8 @@ export function PlanChart({
   words,
   into,
   outside,
+  secret,
+  compact,
   locked,
   onMove,
 }: {
@@ -63,14 +65,17 @@ export function PlanChart({
   words: Words;
   into: string;
   outside: boolean;
+  /** Nobody but the owner can know these levels, not even the server. */
+  secret: boolean;
+  /** Something below needs the room more. */
+  compact: boolean;
   locked: boolean;
   onMove: (level: ChartLevel, price: number) => void;
 }) {
-  const [box, width] = useWidth<HTMLDivElement>();
+  const [box, { width, height }] = useSize<HTMLDivElement>();
   const wash = useId();
   const [dragging, setDragging] = useState<number | null>(null);
   const narrow = width < 640;
-  const height = narrow ? 340 : 430;
   const running = trace !== null;
   const nowX = Math.round(width * (running ? (narrow ? 0.24 : 0.4) : narrow ? 0.46 : 0.62));
   const labelSize = narrow ? 56 : 66;
@@ -186,8 +191,8 @@ export function PlanChart({
       ref={box}
       className="chart"
       data-outside={outside || undefined}
+      data-compact={compact || undefined}
       data-dragging={dragging !== null || undefined}
-      style={width ? { height } : undefined}
     >
       {width > 0 && (
         <svg width={width} height={height} role="group" aria-label="ZEC">
@@ -201,7 +206,7 @@ export function PlanChart({
 
           <g className="plan-layer">
             {levels.map((level) => {
-              if (level.fired?.back) return null;
+              if (level.fired?.back || level.fired?.asking) return null;
               const at = y(level.price);
               const far = level.side === "fall" ? height : -height;
               const from = level.fired?.manual ? when(level.fired.at) : 0;
@@ -263,6 +268,7 @@ export function PlanChart({
                       {!level.fired.back && (
                         <line
                           className="held-line"
+                          data-asking={level.fired.asking || undefined}
                           x1={soldX}
                           x2={width}
                           y1={y(level.fired.price) - at}
@@ -294,14 +300,15 @@ export function PlanChart({
                     {!(narrow && level.fired) && (
                       <tspan dx="8">{formatPrice(level.fired?.price ?? level.price)}</tspan>
                     )}
-                    {level.trailing && !narrow && !running && (
+                    {!narrow && !running && (level.trailing || (secret && i === 0)) && (
                       <tspan className="level-note" dx="8">
-                        {words.follows}
+                        {level.trailing ? words.follows : words.onlyYou}
                       </tspan>
                     )}
                   </text>
                   {level.dollars !== null && (
                     <text className="level-money" x={labelX} y={off + (narrow ? 46 : 54)}>
+                      {level.fired?.asking && "≈ "}
                       {formatMoney(level.dollars)}
                       {!(narrow && running) && (
                         <tspan className="level-into" dx="6">
@@ -310,12 +317,20 @@ export function PlanChart({
                       )}
                     </text>
                   )}
+                  {narrow && !running && secret && levels.length === 1 && (
+                    <text className="level-note" x={labelX} y={off + 66}>
+                      {words.onlyYou}
+                    </text>
+                  )}
                   {!locked && (
                     <g
                       className="handle"
                       role="slider"
                       tabIndex={0}
-                      aria-label={level.side === "fall" ? words.atStop : words.atTarget}
+                      aria-label={
+                        (level.side === "fall" ? words.atStop : words.atTarget) +
+                        (levels.length > 1 ? ` ${i + 1}` : "")
+                      }
                       aria-orientation="vertical"
                       aria-valuemin={Math.round(
                         level.side === "fall" ? price * 0.06 : price * 1.01,

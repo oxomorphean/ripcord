@@ -1,5 +1,5 @@
 /** Stops reading at the limit, so a broken or hostile answer cannot fill the memory. */
-async function readUpTo(response: Response, maxBytes: number): Promise<string> {
+export async function readUpTo(response: Response | Request, maxBytes: number): Promise<string> {
   if (!response.body) return "";
   const reader = response.body.getReader();
   const decoder = new TextDecoder();

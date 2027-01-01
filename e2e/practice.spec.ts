@@ -9,7 +9,7 @@ async function ready(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await expect(page.getByLabel("Your plan")).toHaveValue(EXAMPLE);
-  await expect(page.getByText(/touched/)).toBeVisible();
+  await expect(page.getByText(/^hit \d+×/)).toBeVisible();
   return errors;
 }
 
@@ -22,6 +22,19 @@ test("types its own example, then hands the field over", async ({ page }) => {
   await field.fill("5 ZEC, stop at 700");
   await expect(page.getByRole("slider")).toHaveAttribute("aria-valuenow", "700");
   await expect(field).toHaveValue("5 ZEC, stop at 700");
+});
+
+test("shows by itself, once, what everyone else sees", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByLabel("Your plan")).toHaveValue(EXAMPLE, { timeout: 15_000 });
+  await expect(page.locator(".redacted i")).toHaveCount(6);
+  await expect(page.locator(".redacted i")).toHaveCount(0);
+  await expect(page.getByText("only you know")).toBeVisible();
+  // Not for somebody who has begun to do something.
+  await page.reload();
+  await page.getByRole("button", { name: "In steps" }).click();
+  await page.waitForTimeout(1_500);
+  await expect(page.locator(".redacted i")).toHaveCount(0);
 });
 
 test("the picture and the words move each other", async ({ page }) => {
@@ -43,7 +56,7 @@ test("the picture and the words move each other", async ({ page }) => {
   await page.getByRole("button", { name: "In steps" }).click();
   await expect(slider).toHaveCount(2);
   await page.getByRole("button", { name: "Stop and target" }).click();
-  await expect(page.getByRole("slider", { name: "at the target" })).toBeVisible();
+  await expect(page.getByRole("slider", { name: "Target" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -159,6 +172,9 @@ test("plays a real crash minute by minute", async ({ page }) => {
   await ready(page);
   await page.getByRole("button", { name: "Past crashes" }).click();
   await expect(page.locator('.day-shape path[d^="M"]')).toHaveCount(4);
+  // What the plan would have made of each day is there before any of them is played.
+  await expect(page.getByRole("button", { name: /5 Jun.*\+\d+ USDT/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /22 Aug.*not sold/ })).toBeVisible();
   await page.getByRole("button", { name: /5 Jun/ }).click();
   await expect(page.locator(".rehearsal[data-done]")).toBeVisible();
   // The level broke after 5 h 6 min. The sale lands as many minutes later as the route says.
@@ -166,7 +182,8 @@ test("plays a real crash minute by minute", async ({ page }) => {
   const minutes = Number(/sold (\d+)/.exec(await hint.innerText())![1]);
   expect(minutes).toBeGreaterThan(0);
   await expect(page.getByText(`after 5 h ${6 + minutes} min`)).toBeVisible();
-  await expect(page.getByText(/^\+\d+ USDT$/)).toBeVisible();
+  await expect(page.locator(".facts").getByText(/^\+\d+ USDT$/)).toBeVisible();
+  await expect(page.locator(".gap-gain")).toHaveText(/^\+\d+ USDT$/);
   await page.getByRole("button", { name: "Another day" }).click();
   await page.getByRole("button", { name: /22 Aug/ }).click();
   await expect(page.getByText("The stop never fired")).toBeVisible();
@@ -207,10 +224,13 @@ test("says so when the price stops coming", async ({ page }) => {
   await page.getByRole("button", { name: "Arm in practice" }).click();
   await expect(page.locator(".state")).toContainText("price sources");
   await page.route("**/api/market", (route) => route.abort());
+  // A few missing prices are not worth an alarm, but nothing vouches for the last one any more.
   await page.clock.fastForward(40_000);
-  await expect(page.locator(".state")).toContainText("price sources");
+  await expect(page.locator(".state")).not.toContainText("price sources");
+  await expect(page.locator(".state")).toContainText("Watching");
   await page.clock.fastForward(12_000);
-  await expect(page.getByText(/Not watching: no price for \d+ s/)).toBeVisible();
+  await expect(page.locator(".state")).toContainText("Not watching");
+  await expect(page.getByText(/^no price for \d+ s/)).toBeVisible();
   await page.unroute("**/api/market");
   await expect(page.locator(".state")).toContainText("price sources", { timeout: 15_000 });
 });

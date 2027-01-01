@@ -73,7 +73,7 @@ test("one signature arms a live plan, and stopping sends the ZEC home", async ({
   await expect(page.locator(".state")).toContainText("Watching", { timeout: 10_000 });
   errors.length = 0;
   await page.getByRole("button", { name: "Stop and return ZEC" }).click();
-  await expect(page.locator(".state")).toContainText("Finished", { timeout: 25_000 });
+  await expect(page.locator(".state")).toContainText("Stopped", { timeout: 25_000 });
   expect(errors).toEqual([]);
 });
 
@@ -93,7 +93,7 @@ test("a small payment first, then the rest at an address of its own", async ({ p
   await expect(page.locator(".state")).toContainText("Watching");
   await page.getByRole("button", { name: "Stop and return ZEC" }).click();
   await expect(page.getByText(/^3\.03 ZEC went back to t1/)).toBeVisible({ timeout: 40_000 });
-  await expect(page.locator(".state")).toContainText("Finished");
+  await expect(page.locator(".state")).toContainText("Stopped");
 });
 
 test("refuses addresses that would lose the money", async ({ page }) => {

@@ -17,7 +17,21 @@ async function hold(page: Page, text?: string) {
   await trustStandIn(page);
   await tryToArm(page, text);
   await expect(page.locator(".state")).toContainText("Watching");
-  await expect(page.locator(".state")).toContainText("In your wallet");
+  await expect(page.locator(".state")).toContainText("ZEC in your wallet");
+}
+
+/** A price of the test's own. What comes back makes it fall, and lets the level stay broken. */
+async function ownMarket(page: Page) {
+  const market = { at: 0, price: 1000, sources: ["a", "b"], live: false, sealed: false };
+  await page.route("**/api/market", (route) => route.fulfill({ json: market }));
+  return async (price: number) => {
+    market.price = price;
+    await expect(page.locator(".now-price")).toContainText(price.toLocaleString("en-US"), {
+      timeout: 15_000,
+    });
+    await expect(page.locator(".state")).toContainText("Past the level");
+    await page.clock.fastForward(25_000);
+  };
 }
 
 test("NoirWallet opens with the sale filled in, and the dollars land", async ({ page }) => {
@@ -292,7 +306,37 @@ test("saying no in the wallet sends nothing and can be tried again", async ({ pa
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Sell with NoirWallet" })).toBeEnabled();
   await page.getByRole("button", { name: "Stop", exact: true }).click();
-  await expect(page.locator(".state")).toContainText("Finished");
+  await expect(page.locator(".state")).toContainText("Stopped");
+});
+
+test("reaches the wallet again after Chrome has updated it", async ({ page }) => {
+  await noir(page, { known: true });
+  await hold(page);
+  await changePurse(page, { updated: true });
+  await page.getByRole("button", { name: "Sell now" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "has updated itself" })).toBeVisible();
+  await page.getByRole("button", { name: "Sell with NoirWallet" }).click();
+  // The page loads anew and the wallet opens once, with the same sale.
+  await expect(page.locator(".sale")).toContainText("On its way");
+  expect(await noirWindows(page)).toEqual(["pay"]);
+});
+
+test("waits for the change of the sale before instead of selling less", async ({ page }) => {
+  await page.clock.install();
+  const fall = await ownMarket(page);
+  await noir(page, { known: true, shielded: 12.1, slowChange: true });
+  await hold(page, "12 ZEC, sell half at -10%, the rest at -20%");
+  await fall(880);
+  const [first, second] = [page.locator(".sale").nth(0), page.locator(".sale").nth(1)];
+  await expect(first).toHaveAttribute("data-stage", "landed", { timeout: 45_000 });
+  await fall(780);
+  await expect(page.getByRole("alert").filter({ hasText: "still confirming" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByRole("button", { name: /^Sell [\d.]+ ZEC/ })).toHaveCount(0);
+  await changePurse(page, { shielded: 6.09 });
+  await page.getByRole("button", { name: "Sell with NoirWallet" }).click();
+  await expect(second).toHaveAttribute("data-stage", "paying", { timeout: 15_000 });
 });
 
 test("opened again, the page asks for the click that lets it ring", async ({ page, context }) => {
@@ -416,16 +460,7 @@ test("the screen stays on until the last step of a plan is sold", async ({ page 
     Object.assign(window, { locks });
   });
   const locks = () => page.evaluate(() => (window as unknown as { locks: object }).locks);
-  const market = { at: 0, price: 1000, sources: ["a", "b"], live: false, sealed: false };
-  await page.route("**/api/market", (route) => route.fulfill({ json: market }));
-  const fall = async (price: number) => {
-    market.price = price;
-    await expect(page.locator(".now-price")).toContainText(price.toLocaleString("en-US"), {
-      timeout: 15_000,
-    });
-    await expect(page.locator(".state")).toContainText("Past the level");
-    await page.clock.fastForward(25_000);
-  };
+  const fall = await ownMarket(page);
   await noir(page);
   await hold(page, "12 ZEC, sell half at -10%, the rest at -20%");
   await page.getByRole("button", { name: "Keep the screen on" }).click();

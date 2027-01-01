@@ -21,10 +21,11 @@ import {
  */
 
 const POLL_MS = 8_000;
-/** A payment announced without a transaction id, and never seen, is asked for again. */
+/**
+ * A payment that nobody saw is asked for again, this long after the route should have been through.
+ * By then Zcash has dropped one that no block took: a payment expires after 40 blocks.
+ */
 const UNSEEN_MS = 45 * 60_000;
-/** A payment the wallet did send, but that no block took. Zcash drops those within the hour. */
-const LOST_MS = 3 * 3_600_000;
 /** A failed swap may still turn into a refund, so it is watched for a while before giving up. */
 const FAILED_MS = 3_600_000;
 /** A level can break minutes before the plan runs out, and its owner still has to get here. */
@@ -36,7 +37,7 @@ const RETURN_FEE = 50_000n;
 /** Smaller amounts are cut to four decimals, so that they can be typed by hand. */
 const CUT = 10_000n;
 /** An offer under this part of the market price is worse than a short wait. */
-const THIN = 0.92;
+export const THIN = 0.92;
 
 /** Where the dollars go, and where ZEC goes if the swap fails. */
 export interface Pair {
@@ -53,7 +54,8 @@ export interface FirmOffer {
   proof: SignedQuote;
 }
 export interface SwapStatus {
-  state: "unpaid" | "moving" | "short" | "done" | "refunded" | "failed";
+  /** `known`: it heard of a payment, perhaps only from us, and has not seen it arrive. */
+  state: "unpaid" | "known" | "moving" | "short" | "done" | "refunded" | "failed";
   amountOut: string | null;
   tx: string | null;
 }
@@ -101,6 +103,8 @@ async function follow(sale: Sale, { now, swaps }: HoldContext): Promise<void> {
   for (const { offer, seen } of answers) {
     if (!seen) answered = false;
     if (!seen || seen.state === "unpaid") continue;
+    // Only the echo of what this page told it: a payment may still expire without a block.
+    if (seen.state === "known" && offer.told) continue;
     if (sale.paid?.address !== offer.address)
       sale.paid = { address: offer.address, at: sale.paid?.at ?? now, tx: null };
     if (offer.amount) resize(sale, BigInt(offer.amount));
@@ -126,7 +130,8 @@ async function follow(sale: Sale, { now, swaps }: HoldContext): Promise<void> {
   }
   const { paid } = sale;
   if (!paid || paid.seen || !answered) return;
-  if (now - paid.at <= (paid.tx ? LOST_MS : UNSEEN_MS)) return;
+  const route = sale.offers.find((offer) => offer.address === paid.address)?.seconds ?? 0;
+  if (now - paid.at <= route * 1000 + UNSEEN_MS) return;
   sale.paid = null;
   sale.stage = "ask";
   sale.code = paid.tx ? "payment_lost" : "payment_not_seen";
@@ -166,14 +171,14 @@ export async function takeOffer(
 ): Promise<void> {
   const sale = asked(record);
   const last = current(sale);
-  if (last && now - last.at < OFFER_FRESH_MS) return;
+  if (last && Math.abs(now - last.at) < OFFER_FRESH_MS) return;
   const { into, address } = record.plan;
   const pair = { to: address ?? "", home: record.returnTo ?? "" };
   const room = sale.manual ? ROOM.fall : ROOM[record.plan.exits[sale.exit].side];
   const firm = await swaps.firm(BigInt(sale.amount), into, pair, room);
   if ((await checkZcash(firm.address)) !== "transparent") throw new Refusal("bad_offer", 502);
   const dollars = Number(fromAtomic(firm.amountOut, DOLLARS[into].decimals));
-  const worth = Number(fromAtomic(sale.amount, ZEC.decimals)) * (price ?? sale.price);
+  const worth = Number(fromAtomic(sale.amount, ZEC.decimals)) * (price ?? record.watch.lastPrice);
   if (dollars < worth * THIN) throw new Refusal("thin_market", 503);
   sale.offers.push({
     address: firm.address,
@@ -206,6 +211,7 @@ export function markPaid(record: PlanRecord, address: string, tx: string | null,
   const offer = sale.offers.find((x) => x.address === address);
   if (!offer) throw new Refusal("nothing_to_pay", 409);
   if (offer.amount) resize(sale, BigInt(offer.amount));
+  if (tx) offer.told = true;
   sale.paid = { address, at: now, tx };
   sale.stage = "paying";
   sale.code = null;
@@ -252,7 +258,8 @@ export function sellAgain(record: PlanRecord, now: number) {
   Object.assign(sale, { walletOpen: false, walletAsked: false });
   sale.nextAt = now;
   record.life = "watching";
-  record.expiresAt = Math.max(record.expiresAt, now + 86_400_000);
+  // Only when no level is left that would live longer too.
+  if (record.remaining === "0") record.expiresAt = Math.max(record.expiresAt, now + 86_400_000);
 }
 
 /** Nothing was ever taken, so stopping only ends the watch. Payments under way still pay out. */

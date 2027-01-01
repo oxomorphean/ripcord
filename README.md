@@ -9,8 +9,8 @@ ZEC becomes USDT or USDC on BNB Chain.
 
 A stop price on an exchange is a secret you share with the exchange, and holding ZEC there gives up
 the reason to hold ZEC. Ripcord keeps the ZEC in your own wallet and the stop price in your own
-browser. Until you sell, our server and NEAR are not told your price, your exact amount, your addresses
-or that you have a plan.
+browser. Until you sell, our server and NEAR are not told your price, your exact amount or your
+addresses.
 
 ## Try it
 
@@ -97,9 +97,12 @@ encrypted.
   can wait.
 - If you send a little first to see that it arrives, that part is watched at once, and the page gives
   you a new address for the rest. NEAR's deposit addresses take one payment each.
-- ZEC beyond the plan's amount is not sold. It goes home at the end.
-- A route that refuses is asked again for about three quarters of an hour. If it still refuses, the ZEC
-  goes home, and the plan says that it needs you.
+- Once a level has broken, ZEC that arrives later is not sold. Neither is ZEC well beyond the plan's
+  amount. Both go home when the plan ends.
+- A route that refuses a sale is asked again for about three quarters of an hour. If it still refuses,
+  that ZEC goes home when the plan ends, and the plan says that it needs you. Dollars and ZEC that are
+  on their way to you are tried again until they arrive.
+- It never sells more than 25% under the market, however long the route stays thin.
 
 ## Who sees what
 
@@ -114,7 +117,8 @@ Before a wallet plan sells, the page asks the server only what every visitor ask
 what a round size costs to swap. [A browser test](e2e/wallet.spec.ts) reads every request to make sure.
 The page asks for the price every 5 seconds, near a level or far from it, because asking faster would
 give the level away. The server can still see that a page stays open, and roughly how much ZEC was
-typed.
+typed. A page in the background stops asking unless it watches a plan, so the server can guess that
+there is one.
 
 When you sell from your wallet, our server asks NEAR for you. NEAR learns the amount and the two
 addresses but not your IP address. Our server sees all three and stores none of them. It only counts

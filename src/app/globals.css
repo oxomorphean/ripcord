@@ -264,10 +264,14 @@ header {
 .chart {
   position: relative;
   width: 100%;
-  /* The size it takes once it knows its width, so that nothing below it jumps. */
-  height: 430px;
+  /* As tall as the window allows with the next button still in sight. */
+  height: clamp(280px, 100dvh - 370px, 430px);
   margin-top: 8px;
   overflow: hidden;
+}
+
+.chart[data-compact] {
+  height: clamp(200px, 100dvh - 450px, 260px);
 }
 
 .chart svg {
@@ -361,8 +365,12 @@ header {
   opacity: 0.4;
 }
 
-.chart .level-text {
+.chart .level-text,
+.chart .level-note {
   fill: var(--soft);
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 4px;
 }
 
 .level-distance {
@@ -428,6 +436,11 @@ header {
   stroke-linecap: round;
 }
 
+.held-line[data-asking] {
+  stroke-width: 2;
+  stroke-dasharray: 2 7;
+}
+
 .chart .tick {
   font-size: 12px;
   fill: var(--soft);
@@ -461,7 +474,17 @@ header {
   letter-spacing: -0.03em;
 }
 
+.chart .gap-gain {
+  font-size: 20px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+}
+
 /* Under the chart */
+
+.under:focus {
+  outline: none;
+}
 
 .under {
   display: flex;
@@ -646,6 +669,16 @@ header {
   stroke-width: 1.2;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
+}
+
+.days em {
+  min-height: 1.5em;
+  font-style: normal;
+}
+
+.days em[data-gain] {
+  font-weight: 600;
+  color: var(--gold-ink);
 }
 
 .days .quiet {
@@ -1181,7 +1214,13 @@ header .viewer button::after {
   .chart {
     margin: 4px -18px 0;
     width: calc(100% + 36px);
-    height: 340px;
+    height: clamp(250px, 100dvh - 470px, 340px);
+  }
+  .chart[data-compact] {
+    height: 220px;
+  }
+  .chart .end-money {
+    font-size: 20px;
   }
   .chart .level-money {
     font-size: 23px;
@@ -1232,6 +1271,18 @@ header .viewer button::after {
   /* On the phone that holds the wallet there is nothing to scan with. */
   .qr {
     display: none;
+  }
+  .open-wallet {
+    flex-basis: 100%;
+    order: 1;
+    padding: 12px;
+    border: 0;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 560;
+    text-align: center;
+    color: var(--ink);
+    background: var(--gold);
   }
   .deposit {
     padding: 16px;

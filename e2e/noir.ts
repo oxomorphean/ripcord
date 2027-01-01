@@ -36,6 +36,10 @@ export interface Purse {
   transparent?: number;
   /** An account on BNB Chain. */
   dollars?: string;
+  /** What a payment leaves over cannot be spent until three blocks later. */
+  slowChange?: boolean;
+  /** Chrome has updated it. This page no longer reaches it until it is loaded again. */
+  updated?: boolean;
 }
 
 /**
@@ -53,7 +57,17 @@ export async function noir(page: Page, start: Purse = {}) {
       const kept = sessionStorage.getItem("noir");
       const purse = kept
         ? (JSON.parse(kept) as Required<Purse>)
-        : { known: false, locked: false, shielded: 100, transparent: 0, dollars: "", ...start };
+        : {
+            known: false,
+            locked: false,
+            shielded: 100,
+            transparent: 0,
+            dollars: "",
+            slowChange: false,
+            updated: false,
+            ...start,
+          };
+      if (kept) purse.updated = false;
       const keep = () => sessionStorage.setItem("noir", JSON.stringify(purse));
       const FEE = 0.00015;
       const stranger = "Not authorized. Call zcash_requestAccounts first.";
@@ -87,7 +101,7 @@ export async function noir(page: Page, start: Purse = {}) {
             windows.push("pay");
             if (Number(wish.amount) + FEE > purse[from] + 1e-9)
               throw new Error("Insufficient balance for this transaction.");
-            purse[from] -= Number(wish.amount) + FEE;
+            purse[from] = purse.slowChange ? 0 : purse[from] - Number(wish.amount) - FEE;
             return "f".repeat(64);
           case "zcash_shieldFunds":
             unlock();
@@ -109,6 +123,7 @@ export async function noir(page: Page, start: Purse = {}) {
           zcash: {
             request: async ({ method, params }: { method: string; params?: unknown[] }) => {
               calls.push({ method, params });
+              if (purse.updated) throw new Error("Extension context invalidated.");
               try {
                 return answer(method, params);
               } finally {

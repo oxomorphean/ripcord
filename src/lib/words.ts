@@ -31,17 +31,20 @@ const en = {
   you: "You",
   outside: "Everyone else",
   view: "Who is looking",
-  atStop: "at the stop",
-  atTarget: "at the target",
+  atStop: "Stop",
+  atTarget: "Target",
   follows: "follows the top",
-  cost: "Each sale",
+  onlyYou: "only you know",
+  cost: "Cost per sale",
   refusedSize: (zec: string, small: boolean) =>
     small
       ? `${zec} ZEC is too little for the route.`
       : `No room for ${zec} ZEC in one sale right now. Sell in steps.`,
   touched: "Past 12 months",
-  touchedBody: (n: number, back: number) =>
-    n === 0 ? "never touched" : `touched ${n}×, ${back === n ? "all" : back} recovered in 30 days`,
+  touchedBody: (n: number, back: number, further: number) =>
+    n === 0
+      ? "never hit"
+      : `hit ${n}×, then up to ${further}% lower, ${back === n ? "all" : back} back in 30 days`,
   date: (at: number) => dayOf(at, "en"),
   arm: "Arm",
   practise: "Arm in practice",
@@ -66,6 +69,7 @@ const en = {
   dayEnd: "Day ended",
   versusHold: "Against holding",
   noExit: "The stop never fired",
+  notSold: "not sold",
   flash: "The price was under the stop for less than the hold time, so nothing was sold.",
   problems: {
     no_amount: "How much ZEC?",
@@ -102,7 +106,7 @@ const en = {
         ]
       : ["BNB Chain", "", "Nothing so far."],
     [
-      "Nowhere",
+      "Nobody sees",
       "",
       sealed
         ? "your stop, that you have one, and the sale between the two"
@@ -124,7 +128,7 @@ const en = {
   running: {
     practice: "Practice",
     live: "Live",
-    wallet: "In your wallet",
+    wallet: "ZEC in your wallet",
     signing: "Waiting for your signature",
     funding: "Waiting for your ZEC",
     watching: "Watching",
@@ -141,7 +145,8 @@ const en = {
   lift: "Lift the price",
   madeUp: "Made-up price",
   armed: "armed",
-  checking: (s: number, of: number) => `Past the level, ${s} of ${of} s`,
+  checking: (s: number, asks: boolean) =>
+    `Past the level, ${asks ? "asks you" : "sells"} in ${s} s`,
   stopLive: "Stop and return ZEC",
   stray: (address: string, to: string) =>
     `If you already paid ${address}, that swap still runs: the dollars go to ${to}, or the ZEC comes back to you.`,
@@ -152,8 +157,10 @@ const en = {
   soldTitle: "Sold",
   newPlan: "New plan",
   sources: (n: number) => `${n} price sources`,
-  stale: (s: number) =>
-    `Not watching: no price for ${s < 120 ? `${s} s` : `${Math.round(s / 60)} min`}`,
+  notWatching: "Not watching",
+  stopped: "Stopped",
+  stale: (s: number) => `no price for ${s < 120 ? `${s} s` : `${Math.round(s / 60)} min`}`,
+  ifHeld: (dollars: string, price: string) => `Unsold it would be ${dollars} at ${price}`,
   steps: { crossed: "Crossed", sold: "Sold", landed: "On BNB Chain", practiceLanded: "Paid out" },
   seconds: (n: number) => `${n} s`,
   who: "Who sells",
@@ -196,7 +203,7 @@ const en = {
   approve: "Approve the sale",
   approveNoir: "Sell with NoirWallet",
   approveOther: "Pay from another wallet",
-  atLeast: (dollars: string, into: string) => `at least ${dollars} ${into}`,
+  atLeast: (dollars: string, into: string) => `never under ${dollars} ${into}`,
   fresh: (s: number) => `good for ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`,
   again: "New address",
   sent: "I have sent it",
@@ -280,6 +287,10 @@ const en = {
     not_found: "This plan is not on this server any more.",
     passkey_cancelled: "Nothing was signed.",
     wallet_cancelled: "NoirWallet sent nothing.",
+    wallet_late: "NoirWallet closed its window after 2 minutes with no answer. Nothing was sent.",
+    wallet_updated: "NoirWallet has updated itself. Click once more to reconnect.",
+    wallet_change:
+      "What your last payment left over is still confirming. Try again in about 4 minutes.",
     wallet_short: "NoirWallet does not hold enough for this sale and its fee. Nothing was sent.",
     wallet_busy:
       "NoirWallet is still catching up with the chain and sent nothing. Try again in a moment.",
@@ -297,29 +308,30 @@ const vi: Words = {
   others: [
     ["Bám đỉnh", "12 ZEC, giảm 12% từ đỉnh thì bán sang USDT"],
     ["Từng nấc", "12 ZEC, giảm 10% bán một nửa, giảm 20% bán nốt"],
-    ["Cắt và chốt", "12 ZEC, cắt lỗ 880, chốt lời 1300"],
+    ["Cắt lỗ, chốt lời", "12 ZEC, cắt lỗ 880, chốt lời 1300"],
   ],
   sentence: "Lệnh của bạn",
   now: "bây giờ",
   you: "Bạn",
   outside: "Người ngoài",
   view: "Ai đang nhìn",
-  atStop: "tại mức cắt",
-  atTarget: "tại mức chốt",
+  atStop: "Mức cắt",
+  atTarget: "Mức chốt",
   follows: "bám theo đỉnh",
-  cost: "Mỗi lần bán",
+  onlyYou: "chỉ bạn biết",
+  cost: "Phí mỗi lần bán",
   refusedSize: (zec, small) =>
     small
       ? `${zec} ZEC ít quá, tuyến đổi không nhận.`
       : `Lúc này không bán được ${zec} ZEC trong một lần. Hãy chia làm nhiều nấc.`,
   touched: "12 tháng qua",
-  touchedBody: (n, back) =>
+  touchedBody: (n, back, further) =>
     n === 0
       ? "chưa chạm lần nào"
-      : `chạm ${n} lần, ${back === n ? "đều hồi" : `hồi ${back} lần`} trong 30 ngày`,
+      : `chạm ${n} lần, rơi thêm tới ${further}%, ${back === n ? "đều hồi" : `hồi ${back} lần`} trong 30 ngày`,
   date: (at) => dayOf(at, "vi"),
   arm: "Đặt lệnh",
-  practise: "Đặt thử",
+  practise: "Chạy thử",
   rehearse: "Ngày sập",
   another: "Ngày khác",
   close: "Đóng",
@@ -339,6 +351,7 @@ const vi: Words = {
   dayEnd: "Cuối ngày",
   versusHold: "So với giữ nguyên",
   noExit: "Lệnh không khớp",
+  notSold: "không bán",
   flash: "Giá nằm dưới mức cắt chưa đủ lâu nên không bán.",
   problems: {
     no_amount: "Bao nhiêu ZEC?",
@@ -370,7 +383,7 @@ const vi: Words = {
         ]
       : ["BNB Chain", "", "Chưa có gì."],
     [
-      "Không ở đâu",
+      "Không ai thấy",
       "",
       sealed
         ? "mức cắt, việc bạn có đặt lệnh, và lần bán ở giữa"
@@ -390,7 +403,7 @@ const vi: Words = {
   running: {
     practice: "Chạy thử",
     live: "Thật",
-    wallet: "Trong ví của bạn",
+    wallet: "ZEC vẫn trong ví bạn",
     signing: "Chờ bạn ký",
     funding: "Chờ ZEC của bạn",
     watching: "Đang canh",
@@ -407,20 +420,27 @@ const vi: Words = {
   lift: "Cho giá lên",
   madeUp: "Giá giả định",
   armed: "đặt lệnh",
-  checking: (s, of) => `Đã qua mức, ${s}/${of} giây`,
+  checking: (s, asks) => `Đã qua mức, ${s} giây nữa ${asks ? "hỏi bạn" : "bán"}`,
   stopLive: "Dừng và trả ZEC",
   stray: (address, to) =>
     `Nếu bạn đã trả vào ${address}, lần đổi đó vẫn chạy: đô về ${to}, hoặc ZEC quay lại với bạn.`,
   ending: "Đã dừng. Khoản đang trên đường vẫn về địa chỉ của bạn.",
   late: "Đã dừng. ZEC đến sau sẽ được gửi trả bạn.",
-  keep: "Chép link riêng của lệnh này",
+  keep: "Sao chép link riêng của lệnh này",
   scan: "Quét để trả",
   soldTitle: "Đã bán",
   newPlan: "Lệnh mới",
   sources: (n) => `${n} nguồn giá`,
-  stale: (s) =>
-    `Đang không canh được: ${s < 120 ? `${s} giây` : `${Math.round(s / 60)} phút`} chưa có giá`,
-  steps: { crossed: "Chạm mức", sold: "Đã bán", landed: "Tới BNB Chain", practiceLanded: "Đã trả" },
+  notWatching: "Không canh được",
+  stopped: "Đã dừng",
+  stale: (s) => `${s < 120 ? `${s} giây` : `${Math.round(s / 60)} phút`} chưa có giá`,
+  ifHeld: (dollars, price) => `Nếu chưa bán: ${dollars} ở giá ${price}`,
+  steps: {
+    crossed: "Chạm mức",
+    sold: "Đã bán",
+    landed: "Tới BNB Chain",
+    practiceLanded: "Đã nhận",
+  },
   seconds: (n) => `${n} giây`,
   who: "Ai bán",
   byWallet: ["Tôi tự duyệt", "ZEC nằm yên trong ví bạn"],
@@ -439,8 +459,8 @@ const vi: Words = {
     `Không ai canh lúc ${span(from, to, "vi")}: máy canh đã ngủ hoặc không có giá.`,
   keepOpen: "Trang này canh giá: hãy để trang mở và máy đừng ngủ.",
   touchToRing: "Bấm một lần vào trang để trang được phép kêu.",
-  mayDoze: "Thẻ bỏ không lâu có thể bị tắt, trừ khi được gửi thông báo.",
-  pinTab: "Thẻ bỏ không lâu có thể bị tắt, nên hãy ghim thẻ này.",
+  mayDoze: "Tab để lâu có thể bị tắt, trừ khi được gửi thông báo.",
+  pinTab: "Tab để lâu có thể bị tắt, hãy ghim tab này.",
   allowNotes: "Cho phép thông báo",
   keepAwake: "Giữ màn hình sáng",
   awake: "Đang giữ màn hình sáng",
@@ -448,13 +468,13 @@ const vi: Words = {
   checkWallet: "Ví đã được hỏi trả một lần. Hãy xem trong ví trước khi trả lại.",
   keepOpenDone: "Giá đã chạm mức của bạn. Hãy duyệt bán.",
   selling: "Đang bán",
-  byHand: "Tự bấm bán",
+  byHand: "Bán tay",
   send: (zec) => `Gửi ${zec} ZEC`,
   refundTo: "Nếu đổi không thành, ZEC trả về",
   sellNow: "Bán ngay",
   sellAgain: "Bán lại",
   signedByNear: "NEAR đã ký",
-  copyProof: "Chép báo giá đã ký",
+  copyProof: "Sao chép báo giá đã ký",
   failedSale:
     "NEAR báo lần đổi này thất bại và chưa trả ZEC lại. Nếu phải hỏi NEAR, báo giá có chữ ký của họ là bằng chứng của bạn.",
   refundedSale:
@@ -462,7 +482,7 @@ const vi: Words = {
   approve: "Duyệt bán",
   approveNoir: "Bán bằng NoirWallet",
   approveOther: "Trả từ ví khác",
-  atLeast: (dollars, into) => `ít nhất ${dollars} ${into}`,
+  atLeast: (dollars, into) => `không dưới ${dollars} ${into}`,
   fresh: (s) => `còn hiệu lực ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`,
   again: "Địa chỉ mới",
   sent: "Tôi đã gửi",
@@ -473,7 +493,7 @@ const vi: Words = {
     spent <= usual ? `, ${spent} trên khoảng ${usual} phút` : `, đã ${spent} phút`,
   minutes: (n) => `khoảng ${n} phút`,
   askTitle: "Duyệt bán",
-  address: "Đô về ví",
+  address: "Ví nhận đô",
   addressHint: "0x… trên BNB Chain, nên dùng ví mới",
   returnTo: "ZEC trả lại về ví",
   returnHint: "t1… NEAR chỉ gửi được loại này",
@@ -507,8 +527,8 @@ const vi: Words = {
   depositBody: (zec) => `${zec} ZEC, từ số dư ẩn danh`,
   pay: "Trả bằng NoirWallet",
   openWallet: "Mở ví",
-  copy: "Chép",
-  copied: "Đã chép",
+  copy: "Sao chép",
+  copied: "Đã sao chép",
   unsupported: "Trình duyệt này không có passkey.",
   verify: "Xem trên BscScan",
   confirmed: (block) => `Đã đọc lại từ khối ${block}`,
@@ -546,6 +566,10 @@ const vi: Words = {
     not_found: "Lệnh này không còn trên máy chủ.",
     passkey_cancelled: "Chưa ký gì cả.",
     wallet_cancelled: "NoirWallet chưa gửi gì.",
+    wallet_late: "NoirWallet tự đóng cửa sổ sau 2 phút không ai duyệt. Chưa gửi gì.",
+    wallet_updated: "NoirWallet vừa tự cập nhật. Bấm lần nữa để nối lại.",
+    wallet_change:
+      "Phần ZEC còn lại sau lần trả trước đang chờ xác nhận. Thử lại sau chừng 4 phút.",
     wallet_short: "NoirWallet không đủ ZEC cho lần bán này và phí. Chưa gửi gì.",
     wallet_busy: "NoirWallet đang đồng bộ và chưa gửi gì. Thử lại sau giây lát.",
     wallet_silent: "NoirWallet chưa cho biết đang có bao nhiêu. Mở ví, chờ đồng bộ rồi thử lại.",
@@ -566,5 +590,8 @@ const price = new Intl.NumberFormat("en-US", {
 });
 export const formatMoney = (value: number) => (Math.abs(value) < 100 ? price : money).format(value);
 export const formatPrice = (value: number) => (value >= 1000 ? money : price).format(value);
+/** A gain or a loss, always with its sign. */
+export const formatGain = (value: number, into: string) =>
+  `${value >= 0 ? "+" : "−"}${formatMoney(Math.abs(value))} ${into}`;
 export const formatZec = (value: number) =>
   new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 }).format(value);

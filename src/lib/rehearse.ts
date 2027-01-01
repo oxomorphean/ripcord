@@ -32,6 +32,9 @@ export interface Rehearsal {
   end: { price: number; value: number };
 }
 
+/** What the plan was worth more than holding at the end of the day, per ZEC, or null if it never sold. */
+export const gained = ({ exits, end }: Rehearsal) => (exits.length ? end.value - end.price : null);
+
 /** A stop at a fixed price means nothing on another day, so it keeps its distance instead. */
 export function asDistances(plan: Plan, price: number): Plan {
   return {

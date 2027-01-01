@@ -11,6 +11,8 @@ import { Approve, Deposit, type PayDesk } from "./Pay";
 import { Mishap, Sale } from "./Sale";
 
 const STALE_MS = 45_000;
+/** Prices come every 5 seconds, so by now a few are missing. */
+const MISSED_MS = 15_000;
 const HOLD_S = WATCH_RULES.holdMs / 1000;
 const open = (sale: SaleView) => sale.stage !== "landed" && sale.stage !== "review";
 
@@ -57,18 +59,20 @@ export function Running({
     return () => clearInterval(timer);
   }, []);
   // Whatever went wrong, no new price means nobody is watching, and the owner has to know.
-  const stale = life === "watching" && now - view.priceAt > STALE_MS;
+  const silent = now - view.priceAt;
+  const stale = life === "watching" && silent > STALE_MS;
   // Stopped or out of time, and only waiting for a payment that was already made.
   const out = Math.max(now, view.priceAt) >= view.expiresAt;
   const asked = view.sales.find((sale) => sale.stage === "ask");
   const ending = life === "watching" && out && !asked;
+  const unused = life === "done" && view.sales.length === 0;
   // Selling again would wake the levels that a stopped plan still had.
   const shut = out && Number(view.left) > 0;
   const again = !shut && view.wallet && view.sales.some((sale) => sale.code === "refunded");
   return (
     <div className="running">
       <div className="running-state">
-        <p className="state" data-life={life}>
+        <p className="state" data-life={stale ? "review" : unused ? undefined : life}>
           <span className="lamp" aria-hidden="true" />
           <b>
             {asked
@@ -77,7 +81,11 @@ export function Running({
                 ? words.running.review
                 : life === "watching" && view.sales.some(open)
                   ? words.selling
-                  : words.running[life]}
+                  : stale
+                    ? words.notWatching
+                    : unused && !out
+                      ? words.stopped
+                      : words.running[life]}
           </b>
           <span>
             {view.practice
@@ -88,17 +96,21 @@ export function Running({
           </span>
           {view.life === "watching" && view.crossedAt !== null && !view.sales.some(open) && (
             <span className="checking">
-              {words.checking(Math.round((view.priceAt - view.crossedAt) / 1000), HOLD_S)}
+              {words.checking(
+                Math.max(0, HOLD_S - Math.round((view.priceAt - view.crossedAt) / 1000)),
+                view.wallet,
+              )}
             </span>
           )}
           {view.drill && <span className="made-up">{words.madeUp}</span>}
           {stale ? (
             <span className="error" role="alert">
-              {words.stale(Math.round((now - view.priceAt) / 1000))}
+              {words.stale(Math.round(silent / 1000))}
             </span>
           ) : (
             life === "watching" &&
             !view.drill &&
+            silent < MISSED_MS &&
             market?.price && <span>{words.sources(market.sources.length)}</span>
           )}
         </p>

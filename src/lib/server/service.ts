@@ -232,9 +232,12 @@ export class Service {
     const wanted = zecToAtomic(plan.amount ?? 0);
     const missing = wanted - BigInt(record.held);
     agent.expecting = missing > RUN_RULES.dust && missing * 200n > wanted;
-    if (!agent.expecting) return;
+    if (agent.expecting) this.nextAddress(record.id, agent);
+  }
+
+  private nextAddress(id: string, agent: NonNullable<PlanRecord["agent"]>) {
     agent.deposits += 1;
-    agent.depositKey = `rip-deposit-${record.id}-${agent.deposits}`;
+    agent.depositKey = `rip-deposit-${id}-${agent.deposits}`;
     agent.depositId = null;
     agent.depositAddress = null;
   }
@@ -248,6 +251,12 @@ export class Service {
     try {
       const held = await this.parts.api.desk(agent.id, agent.grant).balance("ZEC");
       if (held > BigInt(record.held)) this.credit(record, held);
+      // NEAR closes an address that nobody paid for days.
+      else if (
+        agent.depositId &&
+        (await this.parts.api.status(agent.depositId)).status === "FAILED"
+      )
+        this.nextAddress(record.id, agent);
       if (agent.expecting) await this.askAddress(agent, save);
     } catch {
       // The plan goes on with what it has.

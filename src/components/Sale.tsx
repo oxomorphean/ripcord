@@ -80,6 +80,16 @@ export function Sale({
           </li>
         ))}
       </ol>
+      {sold && !back && (
+        <p className="proof">
+          <span>
+            {words.ifHeld(
+              `${formatMoney(Number(sale.zec) * view.price)} ${view.plan.into}`,
+              formatPrice(view.price),
+            )}
+          </span>
+        </p>
+      )}
       {sale.tx && (
         <p className="proof">
           <a href={`https://bscscan.com/tx/${sale.tx}`} target="_blank" rel="noreferrer">

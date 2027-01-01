@@ -41,7 +41,13 @@ export function Ready({
             {past && <Year candles={candles} past={past} label={words.touched} />}
             <div>
               <dt>{words.touched}</dt>
-              <dd>{words.touchedBody(past?.exits.length ?? 1, past?.returned ?? 1)}</dd>
+              <dd>
+                {words.touchedBody(
+                  past?.exits.length ?? 1,
+                  past?.returned ?? 1,
+                  Math.round(Math.max(0, ...(past?.exits.map((exit) => exit.furtherFall) ?? []))),
+                )}
+              </dd>
             </div>
           </div>
         )}
@@ -56,7 +62,11 @@ export function Ready({
             {error}
           </p>
         ) : (
-          hint && <p className="hint">{hint}</p>
+          hint && (
+            <p className="hint" role="status">
+              {hint}
+            </p>
+          )
         )}
         <div className="actions">
           <button className="quiet" disabled={!can.rehearse} onClick={onDays}>

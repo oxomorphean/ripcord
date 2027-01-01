@@ -1,6 +1,7 @@
 import { DeskError } from "../desk";
 import { Refusal } from "../refusal";
 import { agents } from "./app";
+import { readUpTo } from "./fetch";
 import type { Service } from "./service";
 
 const HEADERS = { "Cache-Control": "no-store" };
@@ -37,8 +38,9 @@ export async function readBody(request: Request, most = 20_000): Promise<Record<
     throw new Refusal("not_json", 415);
   const site = request.headers.get("sec-fetch-site");
   if (site && site !== "same-origin" && site !== "none") throw new Refusal("other_site", 403);
-  const text = await request.text();
-  if (text.length > most) throw new Refusal("too_large", 413);
+  const text = await readUpTo(request, most).catch(() => {
+    throw new Refusal("too_large", 413);
+  });
   let body: unknown;
   try {
     body = JSON.parse(text);
@@ -62,7 +64,7 @@ const seen = new Map<string, { count: number; until: number }>();
 
 /** A plain per-address limit for the calls that create something or reach another service. */
 export function limit(request: Request, name: string, most: number, perMs = 60_000) {
-  const who = request.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local";
+  const who = request.headers.get("x-forwarded-for")?.split(",").at(-1)!.trim() ?? "local";
   const now = Date.now();
   if (seen.size > 5_000) for (const [key, entry] of seen) if (entry.until < now) seen.delete(key);
   const key = `${name}:${who}`;

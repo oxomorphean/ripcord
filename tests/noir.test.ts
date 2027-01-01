@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Declined, noirMost, noirPay } from "@/lib/noir";
+import { Declined, noirLost, noirMost, noirPay } from "@/lib/noir";
 import { WORDS, formatZec } from "@/lib/words";
 
 const TX = "ab".repeat(32);
@@ -92,11 +92,14 @@ describe("paying with NoirWallet", () => {
       ["Not enough balance to cover the amount and network fee.", "short"],
       ["Wallet is temporarily busy. Please try again in a moment.", "busy"],
       ["Wallet is syncing. Please try again after sync completes.", "busy"],
+      ["Wait for Zcash sync to finish and try again.", "busy"],
     ]) {
-      wallet(fail(new Error(text)));
+      const asked = wallet(fail(new Error(text)));
       const problem = await noirPay("t1", "1").catch((reason: unknown) => reason);
       expect(problem, text).toBeInstanceOf(Declined);
       expect((problem as Declined).why, text).toBe(why);
+      // A window that its owner closed does not come back by itself.
+      expect(asked, text).toEqual(["zcash_sendTransaction"]);
     }
     for (const text of [
       "Transaction status is not available yet. Check Activity before trying again.",
@@ -110,6 +113,31 @@ describe("paying with NoirWallet", () => {
       expect(problem, text).not.toBeInstanceOf(Declined);
       expect(asked, text).toEqual(["zcash_sendTransaction"]);
     }
+  });
+  it("knows a window that closed by itself from a no", async () => {
+    vi.useFakeTimers();
+    for (const [minutes, why] of [
+      [1, "said_no"],
+      [2, "late"],
+    ] as const) {
+      wallet(() => {
+        vi.advanceTimersByTime(minutes * 60_000);
+        throw new Error("User rejected the transaction");
+      });
+      await expect(noirPay("t1", "1")).rejects.toMatchObject({ why });
+    }
+    vi.useRealTimers();
+  });
+  it("notices that an update has cut the page off, and nothing else", async () => {
+    const dead = fail(new Error("Extension context invalidated."));
+    wallet(dead, dead);
+    expect(await noirLost()).toBe(true);
+    // The very payment may have been on its way when that happened.
+    await expect(noirPay("t1", "1")).rejects.not.toBeInstanceOf(Declined);
+    wallet(dead, () => null);
+    expect(await noirLost()).toBe(false);
+    wallet(dead, fail(new Error("Wallet is locked")));
+    expect(await noirLost()).toBe(false);
   });
   it("says how much one payment can be, and nothing when the wallet does not know", async () => {
     const purse = (answer: () => unknown, home: unknown = { transparent: "t1me" }) =>

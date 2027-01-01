@@ -8,6 +8,7 @@ import { zecToAtomic } from "@/lib/plan";
 import type { PlanRecord } from "@/lib/record";
 import { readSentence } from "@/lib/sentence";
 import { OneClick } from "@/lib/server/oneclick";
+import { PriceFeed } from "@/lib/server/prices";
 import { SwapRelay } from "@/lib/server/swaps";
 import { isSigned, readOffer } from "@/lib/signed";
 import { shieldedAddress } from "./zcash";
@@ -51,7 +52,7 @@ function build(key?: string) {
     },
     price: async () => price,
     cost: async () => 0.8,
-    check: (zec, into) => new OneClick(key, mock.url).estimate(zecToAtomic(zec), into),
+    check: (zec, into) => new OneClick(key, mock.url).estimate(zecToAtomic(zec), into, price),
     swaps: {
       firm: async (amount, into, pair, room) =>
         readOffer(
@@ -67,7 +68,7 @@ function build(key?: string) {
       amount: arrived ?? BigInt(sales.find((sale) => sale.tx === tx)!.received!),
     }),
     clock: () => now,
-    id: () => "one",
+    id: () => crypto.randomUUID(),
   });
 }
 const peek = (desk: LocalDesk) => desk.peek()!;
@@ -79,13 +80,13 @@ async function pass(desk: LocalDesk, times: number, seconds = 5) {
   }
 }
 
-describe("a plan that leaves the ZEC in the wallet", () => {
-  const hold = (desk: LocalDesk, text = "10 ZEC, stop at 850") => desk.hold(plan(text), HOME);
-  const fall = async (desk: LocalDesk, to = 840) => {
-    price = to;
-    await pass(desk, 6);
-  };
+const hold = (desk: LocalDesk, text = "10 ZEC, stop at 850") => desk.hold(plan(text), HOME);
+const fall = async (desk: LocalDesk, to = 840) => {
+  price = to;
+  await pass(desk, 6);
+};
 
+describe("a plan that leaves the ZEC in the wallet", () => {
   it("asks when the level breaks, and lands once the owner has paid", async () => {
     const desk = build();
     await hold(desk);
@@ -150,19 +151,26 @@ describe("a plan that leaves the ZEC in the wallet", () => {
     await fall(desk);
     const { offer } = (await desk.offer()).sales[0];
     await desk.paid(offer!.address, null);
-    await pass(desk, 3, 1_000);
+    await pass(desk, 4, 1_000);
     expect(peek(desk).sales[0]).toMatchObject({ stage: "ask", code: "payment_not_seen" });
   });
 
-  it("waits longer for a payment the wallet did send", async () => {
+  it("lets go of a payment the wallet did send, once no block can take it any more", async () => {
     const desk = build();
     await hold(desk);
     await fall(desk);
     const { offer } = (await desk.offer()).sales[0];
     await desk.paid(offer!.address, "c".repeat(64));
-    await pass(desk, 10, 1_000);
+    const wait = async (times: number) => {
+      for (let i = 0; i < times; i += 1) {
+        // NEAR only heard of it from this page, which proves nothing.
+        mock.swaps.get(offer!.address)!.state = "KNOWN_DEPOSIT_TX";
+        await pass(desk, 1, 1_000);
+      }
+    };
+    await wait(3);
     expect(peek(desk).sales[0]).toMatchObject({ stage: "paying", unseen: null });
-    await pass(desk, 2, 1_000);
+    await wait(1);
     expect(peek(desk).sales[0]).toMatchObject({ stage: "ask", code: "payment_lost" });
   });
 
@@ -461,6 +469,104 @@ describe("a plan that leaves the ZEC in the wallet", () => {
       );
     }
   });
+
+  it("judges a quote by the last trusted price, not by the one that broke the level", async () => {
+    const desk = build();
+    await hold(desk);
+    await fall(desk, 840); // fires at 840
+    await fall(desk, 700); // and the page itself watches it go on to 700
+    price = null; // then the sources disagree
+    quoted = 700;
+    expect((await desk.offer()).sales[0].offer).not.toBeNull();
+  });
+
+  it("does not take a quote 19% under the last trusted price", async () => {
+    const desk = build();
+    await hold(desk);
+    await fall(desk, 840);
+    await fall(desk, 1000); // recovered before the owner came
+    price = null;
+    quoted = 815;
+    await expect(desk.offer()).rejects.toThrow("thin_market");
+  });
+
+  it("asks for a new quote after the clock was put back", async () => {
+    const desk = build();
+    await hold(desk);
+    await fall(desk);
+    const first = (await desk.offer()).sales[0].offer!;
+    now -= 3_600_000;
+    await pass(desk, 20, 30); // ten minutes go by
+    price = 600;
+    const second = (await desk.offer()).sales[0].offer!;
+    expect(second.address).not.toBe(first.address);
+  });
+
+  it("does not arm a route that keeps more than it would sell at", async () => {
+    const desk = build();
+    quoted = 910;
+    await expect(hold(desk)).rejects.toThrow("route_refused");
+    expect(desk.peek()).toBeNull();
+  });
+
+  it("lets its owner arm again after a payment that no block took", async () => {
+    const desk = build();
+    await hold(desk);
+    await fall(desk);
+    const { offer } = (await desk.offer()).sales[0];
+    await desk.paid(offer!.address, "a".repeat(64));
+    const swap = mock.swaps.get(offer!.address)!;
+    for (let i = 0; i < 48; i += 1) {
+      swap.state = "KNOWN_DEPOSIT_TX";
+      await pass(desk, 1, 1800);
+    }
+    await desk.stop();
+    price = 1000;
+    await expect(hold(desk)).resolves.toMatchObject({ life: "watching" });
+  });
+
+  it("selling again does not move the end of a plan whose levels are still open", async () => {
+    const desk = build();
+    await hold(desk, "10 ZEC, sell half at 900, the rest at 700, for 1 day");
+    const end = peek(desk).expiresAt;
+    await fall(desk, 890);
+    const { offer } = (await desk.offer()).sales[0];
+    mock.swaps.get(offer!.address)!.state = "REFUNDED";
+    await pass(desk, 2, 10);
+    now = end - 3_600_000;
+    await desk.again();
+    now = end + 3_600_000;
+    await fall(desk, 690);
+    // The 700 level belongs to a plan that is over.
+    expect(peek(desk).sales.filter((sale) => sale.exit === 1)).toHaveLength(0);
+  });
+
+  it("one print that nobody repeats sells nothing", async () => {
+    let down = false;
+    let print = 1000;
+    const source = (name: string) => ({
+      name,
+      every: 4_000,
+      read: async () => {
+        if (down) throw new Error("exchange is down");
+        return { price: print, at: now };
+      },
+    });
+    const feed = new PriceFeed([source("a"), source("b"), source("c")], () => now, 50);
+    const desk = build();
+    await hold(desk);
+    const look = async () => {
+      now += 5_000;
+      price = (await feed.read()).price;
+      await desk.read();
+    };
+    await look();
+    print = 845; // one wick, seen once
+    await look();
+    down = true; // and then no exchange answers for 25 seconds
+    for (let i = 0; i < 5; i += 1) await look();
+    expect(peek(desk).sales).toHaveLength(0);
+  });
 });
 
 describe("what the server hears", () => {
@@ -524,6 +630,30 @@ describe("two tabs and reloads", () => {
     await build().hold(plan("10 ZEC, stop at 850"), HOME);
     await expect(build().practise(plan("1 ZEC, stop at 900"))).rejects.toThrow("already_armed");
     expect(peek(build()).plan.amount).toBe(10);
+  });
+
+  it("does not let an old tab delete the plan armed since in another", async () => {
+    const [a, b] = [build(), build()];
+    await hold(a);
+    await a.stop();
+    expect(b.peek()).toMatchObject({ life: "done" }); // B shows "Done" and stops polling
+    const old = b.peek()!.id;
+    await a.drop(old); // "New plan" in A
+    await hold(a, "10 ZEC, stop at 900");
+    await b.drop(old); // "New plan" in B, an hour later
+    expect(a.peek()).toMatchObject({ life: "watching" });
+  });
+
+  it("does not bring a dropped plan back when a pass was under way", async () => {
+    const desk = build();
+    await hold(desk);
+    await fall(desk);
+    const { offer } = (await desk.offer()).sales[0];
+    mock.swaps.get(offer!.address)!.state = "KNOWN_DEPOSIT_TX";
+    const going = desk.read(); // has loaded the record and waits for the network
+    await new Promise((done) => setTimeout(done, 0));
+    await Promise.all([desk.drop(desk.peek()!.id), going]);
+    expect(desk.peek()).toBeNull();
   });
 });
 
