@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { extremes } from "@/lib/draw";
 import type { Plan } from "@/lib/plan";
 import { gained, rehearse } from "@/lib/rehearse";
 import { DAYS, file, type Day, type Series } from "@/lib/series";
@@ -77,14 +78,8 @@ function DayCard({
 
 /** What one day looked like, minute by minute. */
 function DayShape({ series }: { series: Series | null }) {
-  const closes = useMemo(() => series?.bars.map((bar) => bar[2]) ?? [], [series]);
-  // The lowest and the highest of every few minutes, so that a one-minute flash is not skipped.
-  const points: number[] = [];
-  for (let i = 0; i < closes.length; i += 10) {
-    const some = closes.slice(i, i + 10);
-    const [low, high] = [Math.min(...some), Math.max(...some)];
-    points.push(...(some.indexOf(low) < some.indexOf(high) ? [low, high] : [high, low]));
-  }
+  const closes = series?.bars.map((bar) => bar[2]) ?? [];
+  const points = extremes(closes, 10).map((i) => closes[i]);
   const [low, high] = [Math.min(...points), Math.max(...points)];
   const d = points
     .map((price, i) => {

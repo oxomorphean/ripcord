@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState } from "react";
+import { draw, extremes } from "@/lib/draw";
 import { gained, type Rehearsal } from "@/lib/rehearse";
 import { formatGain, formatMoney, formatPrice, type Words } from "@/lib/words";
 import { useSize } from "./useSize";
@@ -78,31 +79,14 @@ export function RehearsalChart({
   const y = (value: number) => bottom - ((value - low) / (high - low)) * (bottom - top);
 
   const first = run.exits.find((exit) => exit.bar <= bar);
-  /** Every few minutes by their lowest and highest price, so that a one-minute flash is not skipped. */
-  const path = (values: number[], from: number, to: number) => {
-    const stride = Math.max(1, Math.floor(total / plot));
-    const drawn = new Set([from]);
-    for (let i = from; i <= to; i += stride) {
-      const few = values.slice(i, Math.min(i + stride, to + 1));
-      const ends = [few.indexOf(Math.min(...few)), few.indexOf(Math.max(...few))];
-      ends.sort((a, b) => a - b).forEach((end) => drawn.add(i + end));
-    }
-    const points = [...drawn.add(to)].map((i) => `${x(i).toFixed(1)} ${y(values[i]).toFixed(1)}`);
-    return `M${points.join("L")}`;
+  /** The line of these values from one minute to the one that is played now. */
+  const line = (values: number[], from: number) => {
+    const few = Math.max(1, Math.floor(total / plot));
+    const ends = extremes(values.slice(from, bar + 1), few).map((i) => from + i);
+    return [...new Set([from, ...ends, bar])].map((i): [number, number] => [x(i), y(values[i])]);
   };
-  const priceLine = path(run.closes, 0, bar);
-  const heldLine = first ? path(run.value, first.bar, bar) : "";
-  const fill =
-    first && bar > first.bar
-      ? `${heldLine}L${x(bar).toFixed(1)} ${y(run.closes[bar]).toFixed(1)}` +
-        path(run.closes, first.bar, bar)
-          .slice(1)
-          .split("L")
-          .reverse()
-          .map((point) => `L${point}`)
-          .join("") +
-        "Z"
-      : "";
+  const heldLine = first ? line(run.value, first.bar) : [];
+  const saved = first ? [...heldLine, ...line(run.closes, first.bar).reverse()] : [];
   const clock = (i: number) =>
     new Date(at + i * step).toLocaleTimeString("en-GB", {
       hour: "2-digit",
@@ -134,14 +118,16 @@ export function RehearsalChart({
               {part ? clock(part * total) : name}
             </text>
           ))}
-          {fill && <path className="between" d={fill} fill={`url(#${between})`} />}
+          {saved.length > 2 && (
+            <path className="between" d={`${draw(saved)}Z`} fill={`url(#${between})`} />
+          )}
           {run.levels[bar].map((level, i) =>
             level === null ? null : (
               <line key={i} className="level-line" x1={0} x2={plot} y1={y(level)} y2={y(level)} />
             ),
           )}
-          <path className="price-line" d={priceLine} />
-          {heldLine && <path className="held-line" d={heldLine} />}
+          <path className="price-line" d={draw(line(run.closes, 0))} />
+          {first && <path className="held-line" d={draw(heldLine)} />}
           {run.exits
             .filter((exit) => exit.bar <= bar)
             .map((exit) => (

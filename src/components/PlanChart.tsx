@@ -9,6 +9,7 @@ import {
   type PointerEvent,
 } from "react";
 import type { Candle } from "@/lib/backtest";
+import { draw } from "@/lib/draw";
 import { placeBeside, placeLabels } from "@/lib/labels";
 import type { ChartLevel } from "@/lib/levels";
 import { formatMoney, formatPrice, type Words } from "@/lib/words";
@@ -21,9 +22,6 @@ export interface Trace {
   armed: boolean;
   points: [at: number, price: number][];
 }
-
-const draw = (points: [number, number][]) =>
-  points.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");
 
 const percent = (value: number) => {
   const size = Math.abs(value);

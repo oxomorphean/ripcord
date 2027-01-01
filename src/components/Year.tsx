@@ -1,4 +1,5 @@
 import type { Candle, Past } from "@/lib/backtest";
+import { draw } from "@/lib/draw";
 
 const WIDTH = 168;
 const HEIGHT = 34;
@@ -23,11 +24,7 @@ export function Year({ candles, past, label }: { candles: Candle[]; past: Past; 
   const many = past.exits.length > 12;
   return (
     <svg className="year" width={WIDTH} height={HEIGHT} role="img" aria-label={label}>
-      <path
-        d={shown
-          .map((bar, i) => `${i ? "L" : "M"}${x(bar[0]).toFixed(1)} ${y(bar[3]).toFixed(1)}`)
-          .join("")}
-      />
+      <path d={draw(shown.map((bar) => [x(bar[0]), y(bar[3])]))} />
       {past.exits.map(({ firedAt, level, backAfterHours }) => {
         const back = backAfterHours === null ? past.to : firedAt + backAfterHours * 3_600_000;
         return (
