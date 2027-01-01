@@ -111,7 +111,17 @@ export function triggerPrice(exit: Exit, reference: number, peak = reference): n
 }
 
 export type Problem =
-  "no_amount" | "no_exit" | "too_many" | "already_crossed" | "too_close" | "duplicate_level";
+  | "no_amount"
+  | "no_exit"
+  | "too_many"
+  | "already_crossed"
+  | "too_close"
+  | "duplicate_level"
+  /** These come from reading the sentence, and the plan alone does not show them. */
+  | "no_share"
+  | "no_end"
+  | "which_dollar"
+  | "only_price";
 
 /**
  * Reasons a plan cannot be armed at the current price. A stop above the market would sell at once,

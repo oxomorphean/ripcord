@@ -71,7 +71,7 @@ const FALLS: Direction[] = [
   { word: than("lower|less") },
   { word: "crash(?:es)?" },
   { word: "stop(?:[- ]?loss)?", names: true },
-  { word: "loss", names: true },
+  { word: "loss(?:es)?", names: true },
   { word: "risk", names: true },
   { word: "floor", names: true },
   { word: String.raw`sl\d?`, names: true },
@@ -151,6 +151,9 @@ export const ENGLISH = new RegExp(`^(?:${union(MOVING.filter((entry) => !entry.v
 export const LOST = new RegExp(
   String.raw`\b(?:${union(FALLS.filter((entry) => entry.moves))}|lost)\s+(?:by |about |over |more than |hon |qua |khoang )*$`,
 );
+/** "drops over 15%", "giảm trên 15%": behind another direction these say how far, and not which way. */
+export const HOW_FAR = /^(?:over|above|up|below|under|tren|duoi|len|tang)$/;
+
 const HAPPENS = [...FALLS, ...RISES, ...TOUCHES].filter((entry) => !entry.names);
 /** Words for something that happens to the price, unlike "cắt lỗ 15%", which names a level. */
 export const EVENT = new RegExp(
@@ -192,9 +195,25 @@ export const PARTS: [Lexicon, number][] = [
   [lexicon([english("half|1/2"), vi("mot nua", "một nửa"), vi("nua", "nửa")]), 50],
   [lexicon([english("a third|one third|1/3"), vi("mot phan ba", "một phần ba")]), 33.33],
   [lexicon([english("a quarter|one quarter|1/4"), vi("mot phan tu", "một phần tư")]), 25],
+  [lexicon([english("two thirds"), vi("hai phan ba", "hai phần ba")]), 66.67],
+  [lexicon([english("three quarters"), vi("ba phan tu", "ba phần tư")]), 75],
+  [lexicon([english("(?:a|one) fifth")]), 20],
+  [lexicon([english("(?:a|one) tenth")]), 10],
 ];
 
-export const KEEP = lexicon([english("keep|hold"), vi("giu lai", "giữ lại"), vi("giu", "giữ")]);
+const LEFT_OVER: Entry[] = [
+  english("leave|(?:all|everything) (?:but|except)"),
+  vi("chua lai", "chừa lại"),
+  vi("de lai", "để lại"),
+  vi("chua", "chừa"),
+  { word: "tru", vi: ["trừ"], next: String.raw`\s+\d` },
+];
+export const KEEP = lexicon([
+  ...LEFT_OVER,
+  english("keep|hold"),
+  vi("giu lai", "giữ lại"),
+  vi("giu", "giữ"),
+]);
 export const SELL = lexicon([
   english("sell|swap|exit|move|convert|turn|cash out|dump|liquidate|unload|offload|keep"),
   vi("ban", "bán"),
@@ -205,6 +224,19 @@ export const SELL = lexicon([
   vi("xa", "xả"),
   vi("chot", "chốt"),
   vi("giu", "giữ"),
+  ...LEFT_OVER,
+]);
+/** "Don't", "never", "đừng". */
+export const NOT = lexicon([
+  english("(?:do|does|did|would|wo|ca|should|must)n['’]?t|not|never|no|cannot|without|avoid"),
+  english("cancel|remove|delete|ko|hok"),
+  vi("khong", "không"),
+  vi("dung", "đừng"),
+  vi("chua", "chưa"),
+  vi("hong", "hông", "hổng"),
+  vi("huy", "hủy", "huỷ"),
+  vi("bo", "bỏ"),
+  english(String.raw`(?<!\d\s?)k`),
 ]);
 /** Where one instruction ends and the next begins. */
 export const CUT: Lexicon = {

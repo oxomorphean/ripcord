@@ -20,8 +20,8 @@ export interface Point extends Omit<Figure, "sign"> {
 }
 
 const FIGURE = new RegExp(
-  String.raw`(?<![\w.,$/])([-+]?)(\$?)\s*(${NUMBER})(?!\s?/\s?\d|[\d.,]*\d)\s*(%|percent\b|phan tram\b|usdt\b|usdc\b|usd\b|dollars?\b|do la\b|dola\b|do\b|k\b|\$)?` +
-    String.raw`|(\$)\s*(${NUMBER})(k\b)?`,
+  String.raw`(?<![\w.,$/])([-+]?)(\$?)\s*(${NUMBER})(?!\s?/\s?\d|[\d.,]*\d)\s*(%|percent\b|phan tram\b|usdt\b|usdc\b|usd\b|dollars?\b|do la\b|dola\b|do\b|k\d?\b|(?:ngan|nghin)(?:\s\d)?\b|\$)?` +
+    String.raw`|(\$)\s*(${NUMBER})(k\d?\b)?`,
   "g",
 );
 const TARGETS =
@@ -31,7 +31,7 @@ const OF_PRICE =
   /^\s*(?:of\s+)?(?:the\s+|its\s+)?(?:(?:current|today['’]?s|present|market)\s+)*(?:price|value|gia(?:\s+hien\s+tai)?)\b/;
 /** "when it doubles", "at 2x". Not "2x leverage" or "2x my entry". */
 const TIMES =
-  /\b(?:(doubles|gap doi|nhan doi)|(triples|gap ba|nhan ba))\b|(?<=\b(?:at|to|hits?|reach(?:es)?|goes|does|up|tang|len)\s+)(?:(2x|x2)|(3x|x3))\b(?!\s*(?:lev|long|margin|don bay))(?!\s+(?:my|the|gia|so)\s+(?:entry|cost|buy|purchase|von|mua|voi))/g;
+  /\b(?:(doubles|gap doi|nhan doi)|(triples|gap ba|nhan ba))\b|(?<=\b(?:at|to|it|hits?|reach(?:es)?|goes|does|up|tang|len)\s+)(?:(2x|x2)|(3x|x3)|([1-9]\d?(?:[.,]\d{1,2})?)x)\b(?!\s*(?:lev|long|margin|don bay))(?!\s+(?:my|the|gia|so)\s+(?:entry|cost|buy|purchase|von|mua|voi))/g;
 /** "at 10% profit", "10% loss". Not "stop 10% profit 20%", where the word starts the next level. */
 const RESULT = /^\s*(?:of\s+)?(profit|gain|loss|loi|lai|lo)\b(?!\s*(?:at|o|:)?\s*[-+$]?\d)/;
 const RESULT_WORDS = new Set(["profit", "gain", "loss", "lời", "lãi", "lỗ", "loi", "lo"]);
@@ -55,9 +55,12 @@ export function findFigures(
     if (!text.free(place)) continue;
     const unit = match[4] ?? "";
     const percent = /^(?:%|percent|phan tram)$/.test(unit);
-    const thousands = unit === "k" || match[7];
+    // "1k3" and "1 nghìn 3" are 1,300.
+    const thousands = /^(?:k|ngan|nghin)\s?(\d?)$/.exec(match[7] ?? unit);
     const raw = match[3] ?? match[6];
-    const value = readNumber(raw, percent || thousands ? 1 : price) * (thousands ? 1000 : 1);
+    const value =
+      readNumber(raw, percent || thousands ? 1 : price) * (thousands ? 1000 : 1) +
+      Number(thousands?.[1] ?? 0) * 100;
     if (!(value > 0)) continue;
     const last = figures.at(-1);
     const figure = percent
@@ -172,7 +175,9 @@ function findMultiples(text: Text): Figure[] {
     // "gấp đôi" is twice, "gặp đội" is meeting a team.
     const other = vietnamese && !/^(?:gấp|gap|nhân|nhan) (?:đôi|doi|ba)$/.test(said);
     if (other || !text.free({ start, end })) return [];
-    const level: Level = { unit: "percent", value: match[1] || match[3] ? 100 : 200 };
+    const times = match[5] ? readNumber(match[5], 1) : match[1] || match[3] ? 2 : 3;
+    if (times <= 1 || times > 11) return [];
+    const level: Level = { unit: "percent", value: cents((times - 1) * 100) };
     const rising = /\b(?:up|tang|len)\s+$/.test(text.before(start));
     const as = rising ? "" : vietnamese ? "tăng " : "rises ";
     return [{ start, end, level, sign: "+", as, tail: "%" }];
@@ -202,20 +207,22 @@ export function sortFigures(
   text: Text,
   figures: Figure[],
   price: number | null,
-  { falls, rises, sells, keeps }: Hints,
+  { falls, rises, trails, sells, keeps }: Hints,
   bought: boolean,
 ): { points: Point[]; shares: Share[] } {
   const points: Point[] = [];
   const shares: Share[] = [];
   rises = rises.filter((word) => !sellsAPart(text, word, figures, sells));
   const ways = [...falls, ...rises];
+  // "15% SL 30% TP": a word right behind a figure is that figure's, and not the next one's.
+  const spent = new Set<Word>();
 
   for (const { sign, ...figure } of figures) {
     const { start, end, level } = figure;
     const percent = level.unit === "percent";
     const clause = text.clauseOf(start);
     const last = (words: Word[]) =>
-      Math.max(-1, ...words.filter((w) => w.end <= start).map((w) => w.end));
+      Math.max(-1, ...words.filter((w) => w.end <= start && !spent.has(w)).map((w) => w.end));
     const next = (words: Word[]) =>
       Math.min(
         Infinity,
@@ -238,7 +245,7 @@ export function sortFigures(
         sellAt >= 0 &&
         start - sellAt <= 6 &&
         sellAt > (inClause ? lead : -1) &&
-        !/\b(?:at|when|if|once|khi|neu|o|tai)\b/.test(text.between(sellAt, start));
+        !/\b(?:at|on|after|when|if|once|khi|neu|o|tai)\b/.test(text.between(sellAt, start));
       // "60% at -25%": the first figure is how much, the second is where.
       const where = figures.find((f) => f.start >= end && text.clauseOf(f.start) === clause);
       const gap = where && text.between(end, where.start);
@@ -249,7 +256,17 @@ export function sortFigures(
           // "50% TP 1200".
           (where!.level.unit === "price" &&
             /^\s*(?:tp\d?|sl\d?|take[- ]?profit|target|stop(?:[- ]?loss)?)\s*[@:]?\s*$/.test(gap)));
-      if (sold || paired) {
+      // "TP 50% at 1200", "TP 1200 (50%)".
+      const beside =
+        !trails.some((w) => text.clauseOf(w.start) === clause) &&
+        figures.some(
+          (f) =>
+            f.level.unit === "price" &&
+            (f.start >= end
+              ? /^\s*(?:at|@|o|tai)\s*(?:gia\s*|muc\s*)*$/.test(text.between(end, f.start))
+              : f.end <= start && /^\s*[(:]?\s*$/.test(text.between(f.end, start))),
+        );
+      if (sold || paired || beside) {
         const held = keeps.some((w) => w.end === sellAt);
         shares.push({ value: held ? 100 - level.value : level.value, start, end, held });
         continue;
@@ -282,7 +299,11 @@ export function sortFigures(
       }
       if (inClause) return fallAt > riseAt ? "fall" : "rise";
       const [fallNext, riseNext] = [next(falls), next(rises)];
-      if (fallNext !== riseNext) return fallNext < riseNext ? "fall" : "rise";
+      if (fallNext !== riseNext) {
+        const word = ways.find((w) => w.start === Math.min(fallNext, riseNext))!;
+        if (!text.between(end, word.start).trim()) spent.add(word);
+        return fallNext < riseNext ? "fall" : "rise";
+      }
       if (!percent && price !== null) return level.value < price ? "fall" : "rise";
       if (lead >= 0) return fallAt > riseAt ? "fall" : "rise";
       return percent ? null : "fall";

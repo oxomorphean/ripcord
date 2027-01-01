@@ -3,6 +3,7 @@ import type { Amounts } from "./amounts";
 import type { Hints } from "./hints";
 import type { Point } from "./levels";
 import { PARTS, REST } from "./lexicon";
+import { cents } from "./numbers";
 import { overlaps, type Place, type Text, type Word } from "./text";
 
 /** How much is sold, in percent of all the ZEC. */
@@ -21,6 +22,9 @@ export interface Draft extends Point, Exit {
 const EACH_BEFORE = /\b(?:each(?: time)?|every time|moi (?:lan|muc|nac|gia)(?: ban)?)\s*$/;
 const EACH_AFTER = /^\s*(?:each|apiece|every time|moi (?:lan|muc|nac|gia))\b/;
 
+/** "2/3", "2 phần 3". */
+const FRACTION = /(?<![\w.,$/])(\d)\s?(?:\/|phan)\s?(\d{1,2})(?![\w/]|[.,]\d)/g;
+
 const isHeld = (place: Place, { keeps }: Hints) =>
   keeps.some((keep) => keep.end <= place.start && place.start - keep.end <= 3);
 
@@ -37,6 +41,11 @@ export function findShares(text: Text, hints: Hints): Share[] {
   };
   add(text.find(REST), "rest");
   for (const [words, percent] of PARTS) add(text.find(words), percent);
+  for (const match of text.folded.matchAll(FRACTION)) {
+    const part = Number(match[1]) / Number(match[2]);
+    const word = { start: match.index, end: match.index + match[0].length, text: match[0] };
+    if (part > 0 && part < 1) add([word], cents(part * 100));
+  }
   return shares;
 }
 
