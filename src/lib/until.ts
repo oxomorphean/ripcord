@@ -1,3 +1,7 @@
+import { MAX_DAYS } from "./plan";
+import { NUMBER, readNumber } from "./sentence/numbers";
+import type { Text } from "./sentence/text";
+
 /** Reads "until Friday", "till January 15", "đến ngày 15/1". The text comes without accents. */
 
 const WEEKDAYS: Record<string, number> = {
@@ -101,4 +105,42 @@ export function readUntil(text: string, now: Date): Until | null {
   if (!date) return null;
   const days = Math.max(1, Math.round((date.getTime() - today.getTime()) / 86_400_000));
   return { start: match.index, end: match.index + match[0].length, days };
+}
+
+/** "for two weeks", "trong một tháng". */
+const COUNTS = ["a|an|one|mot", "two|hai", "three|ba", "four|bon", "five|nam", "six|sau"];
+const SPOKEN = new RegExp(
+  String.raw`\b(?:for|within|next|trong(?: vong)?)\s+(?:the next\s+)?(${COUNTS.join("|")})\s+(days?|weeks?|months?|ngay|tuan|thang)\b(?!\s+nay\b)`,
+);
+/** "for 30 days", "trong 2 tuan". */
+const LASTS = new RegExp(
+  String.raw`(?<![\w.,$])(${NUMBER})\s*(d|days?|weeks?|months?|h|hours?|ngay|tuan|thang|gio)\b(?!\s+nay\b)`,
+);
+const UNITS: [RegExp, number][] = [
+  [/^(?:w|tu)/, 7],
+  [/^(?:m|th)/, 30],
+  [/^(?:h|g)/, 1 / 24],
+];
+const daysIn = (unit: string) => UNITS.find(([name]) => name.test(unit))?.[1] ?? 1;
+
+/** How long the plan lasts, said as a date or as a time. */
+export function readDays(text: Text, now: Date): Until | null {
+  const until = readUntil(text.folded, now);
+  if (until && text.free(until)) return { ...until, days: Math.min(MAX_DAYS, until.days) };
+  const lasts = LASTS.exec(text.folded);
+  if (lasts) {
+    const [start, end] = [lasts.index, lasts.index + lasts[0].length];
+    const days = readNumber(lasts[1]) * daysIn(lasts[2]);
+    // "900đ" is money, and "below 900 for an hour" is about the price.
+    if (!text.said({ start, end }).endsWith("đ") && days >= 0.5)
+      return { start, end, days: Math.min(MAX_DAYS, Math.ceil(days)) };
+  }
+  const spoken = SPOKEN.exec(text.folded);
+  if (!spoken) return null;
+  const count = 1 + COUNTS.findIndex((names) => names.split("|").includes(spoken[1]));
+  return {
+    start: spoken.index,
+    end: spoken.index + spoken[0].length,
+    days: count * daysIn(spoken[2]),
+  };
 }
