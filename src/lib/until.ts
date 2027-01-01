@@ -36,10 +36,11 @@ const DATE = [
   String.raw`(?<name>${MONTHS})\s+(?<day>\d{1,2})(?:st|nd|rd|th)?`,
   String.raw`(?<bare>${MONTHS})(?!\s+\d)`,
   String.raw`(?<day2>\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?<name2>${MONTHS})`,
-  String.raw`(?<day3>\d{1,2})\s?(?:/|thang)\s?(?<number>\d{1,2})(?:/(?<year>\d{4}))?`,
+  String.raw`(?<day3>\d{1,2})\s?(?:/|thang)\s?(?<number>\d{1,2})(?:/(?<year>\d{4}|\d{2}))?`,
+  String.raw`(?<=\bngay\s+)(?<day5>\d{1,2})[.-](?<month5>\d{1,2})`,
   // "the 15th", "ngày 15".
   String.raw`(?<only>\d{1,2})(?:st|nd|rd|th)`,
-  String.raw`(?<=\bngay\s+)(?<onlyDay>\d{1,2})(?!\s*(?:thang|tuan|ngay|gio)\b)`,
+  String.raw`(?<=\bngay\s+)(?<onlyDay>\d{1,2})(?![.-]\d|\s*(?:thang|tuan|ngay|gio)\b)`,
   String.raw`(?:next\s+)?(?<weekday>${Object.keys(WEEKDAYS).join("|")})`,
 ].join("|");
 const UNTIL = new RegExp(String.raw`${LEAD}(?:${DATE})(?![\w/]|[.,]\d)`);
@@ -78,6 +79,7 @@ export function readUntil(text: string, now: Date): Until | null {
     return day && date.getDate() !== day ? null : date;
   };
 
+  if (said.day5) Object.assign(said, { day3: said.day5, number: said.month5 });
   let date: Date | null;
   const only = Number(said.only ?? said.onlyDay ?? 0);
   if (said.nextMonth) date = new Date(year, today.getMonth() + 1, 1);
@@ -117,7 +119,7 @@ export function readUntil(text: string, now: Date): Until | null {
     }
     if (month < 1 || month > 12) return null;
     date = said.number ? next(month - 1, day) : next(month, 0);
-    if (said.year && date?.getFullYear() !== Number(said.year)) return null;
+    if (said.year && date?.getFullYear() !== Number(said.year.padStart(4, "20"))) return null;
   } else if (/week|tuan/.test(match[0]))
     date = new Date(year, today.getMonth(), today.getDate() + ((7 - today.getDay()) % 7));
   else date = new Date(year, today.getMonth() + 1, 0);
@@ -146,7 +148,7 @@ const daysIn = (unit: string) => UNITS.find(([name]) => name.test(unit))?.[1] ??
 
 /** Words for an end that was not understood, like "until summer", and not "until it hits 900". */
 const UNREAD =
-  /\b(?:(?:until|till|den khi|toi khi) (?:i|we|you|toi|minh)\b|(?:until|till|expires?)\b(?!(?:(?![,.;](?:\s|$)).)*(?:\$|%|\b(?:hits?|reach(?:es)?|drops?|falls?|goes|rises?|breaks?|touch(?:es)?|climbs?)\b|\b\d{3,}(?:[.,]\d+)?(?:$|[\s,.;])))|(?:den|toi) (?:tet|he|ram|dau|giua|cuoi|(?:ngay|thang|tuan|nam)\b)|(?:for|trong)(?: a| mot)? (?:half|nua)(?: an?)? (?:year|month|week|nam|thang|tuan)\b|(?:before|by) (?:christmas|summer|winter|spring|autumn|new year|next year))/;
+  /\b(?:(?:until|till|den khi|toi khi) (?:i|we|you|toi|minh)\b|(?:until|till|expires?)\b(?!(?:(?![,.;](?:\s|$)).)*(?:\$|%|\b(?:hits?|reach(?:es)?|drops?|falls?|goes|rises?|breaks?|touch(?:es)?|climbs?)\b|\b\d{3,}(?:[.,]\d+)?(?:$|[\s,.;])))|(?:den|toi) (?:\d{1,2}[.-]\d{1,2}(?![\d.,]|\s*(?:%|k\b|\$|do\b|usd|lan\b))|tet\b|he|ram|dau|giua|cuoi|(?:ngay|thang|tuan|nam)\b)|(?:for|trong)(?: a| mot)? (?:half|nua)(?: an?)? (?:year|month|week|nam|thang|tuan)\b|(?:before|by) (?:christmas|summer|winter|spring|autumn|new year|next year))/;
 
 /** Where the words for an end stand that nobody can read. */
 export function findUnreadEnd(text: Text): Place | null {

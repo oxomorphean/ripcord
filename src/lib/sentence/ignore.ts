@@ -96,6 +96,8 @@ export const IGNORED = [
     asks: "only_price",
     pattern: regex(
       String.raw`\b(?:after|sau khi)\s+(?:it\s+|no\s+|gia\s+)?(?:hitting|reaching|touching|hits|rose|rises|fell|cham|len|dat|tang)\b\s*(?:to\s+)?\$?${NUMBER}\s*%?`,
+      // "Once it hits 1300, trail 10%". "Then trail the rest" is a second exit, and that is fine.
+      String.raw`|\b(?:once|when|after|if|khi|neu)\s[^,.;]*?${NUMBER}\s*%?\s*,?\s*(?:then\s+|thi\s+)?(?:start\s+)?(?:trail(?:ing)?|bam (?:dinh|theo))\b(?!\s+the\b)`,
       String.raw`|\b(?:move|raise|lift|doi|keo|nang)\s+(?:the |my )?(?:stop|sl|cat lo)(?:[- ]?loss)?\b[^,.;]*`,
     ),
   },
