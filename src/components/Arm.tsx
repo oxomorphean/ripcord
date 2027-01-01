@@ -44,10 +44,14 @@ export function Arm({
   const [by, setBy] = useState<"wallet" | "watcher">(live ? "watcher" : "wallet");
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ text: string; at?: "to" | "home" } | null>(null);
 
   const seen = traces(plan, null, [], 0, true);
-  const fail = (code: string) => setError(words.errors[code] ?? words.errors.other);
+  const fail = (code: string) =>
+    setError({
+      text: words.errors[code] ?? words.errors.other,
+      at: /^(?:no_)?address/.test(code) ? "to" : /^return_/.test(code) ? "home" : undefined,
+    });
 
   /** The most NoirWallet can send. Whoever holds 12 ZEC cannot sell 12: the wallet's fee is missing. */
   const [most, setMost] = useState<number | null>(null);
@@ -99,7 +103,7 @@ export function Arm({
       }
       return;
     }
-    if (!hasPasskeys()) return setError(words.unsupported);
+    if (!hasPasskeys()) return setError({ text: words.unsupported });
     setBusy(true);
     try {
       setPrepared(await api.prepare({ ...plan, address: to }, home, await createPasskey()));
@@ -142,28 +146,20 @@ export function Arm({
             })}
           </fieldset>
         )}
-        <label>
-          <span>{words.address}</span>
-          <input
-            value={address}
-            onChange={(event) => setAddress(event.target.value)}
-            placeholder={words.addressHint}
-            spellCheck={false}
-            autoComplete="off"
-            required
-          />
-        </label>
-        <label>
-          <span>{by === "wallet" ? words.refundTo : words.returnTo}</span>
-          <input
-            value={returnTo}
-            onChange={(event) => setReturnTo(event.target.value)}
-            placeholder={words.returnHint}
-            spellCheck={false}
-            autoComplete="off"
-            required
-          />
-        </label>
+        <Field
+          name={words.address}
+          value={address}
+          hint={words.addressHint}
+          error={error?.at === "to" ? error.text : null}
+          onChange={setAddress}
+        />
+        <Field
+          name={by === "wallet" ? words.refundTo : words.returnTo}
+          value={returnTo}
+          hint={words.returnHint}
+          error={error?.at === "home" ? error.text : null}
+          onChange={setReturnTo}
+        />
         {hasNoir() && (
           <div className="from-noir">
             {(!returnTo || returnTo !== home) && (
@@ -230,7 +226,7 @@ export function Arm({
             {rules}
           </>
         )}
-        <Problem>{error}</Problem>
+        <Problem>{error && !error.at ? error.text : null}</Problem>
         <div className="actions">
           <button type="button" className="quiet" onClick={onBack} disabled={busy}>
             {words.back}
@@ -241,5 +237,38 @@ export function Arm({
         </div>
       </div>
     </form>
+  );
+}
+
+/** An address, with what is wrong with it right below. */
+function Field({
+  name,
+  value,
+  hint,
+  error,
+  onChange,
+}: {
+  name: string;
+  value: string;
+  hint: string;
+  error: string | null;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <>
+      <label>
+        <span>{name}</span>
+        <input
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={hint}
+          aria-invalid={error !== null || undefined}
+          spellCheck={false}
+          autoComplete="off"
+          required
+        />
+      </label>
+      <Problem>{error}</Problem>
+    </>
   );
 }

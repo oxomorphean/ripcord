@@ -189,6 +189,21 @@ test("plays a real crash minute by minute", async ({ page }) => {
   await expect(page.getByText("The stop never fired")).toBeVisible();
 });
 
+test("plays a day also when the first frame is older than the click", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  // What a busy device does: the frame that is drawn next was begun before the click was handled.
+  await page.addInitScript(() => {
+    const clock = performance.now.bind(performance);
+    performance.now = () => clock() + 200;
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Past crashes" }).click();
+  await page.getByRole("button", { name: /5 Jun/ }).click();
+  await expect(page.locator(".rehearsal[data-done]")).toBeVisible({ timeout: 15_000 });
+  expect(errors).toEqual([]);
+});
+
 test("a practice plan sells, pays out and survives a reload", async ({ page }) => {
   const errors = await ready(page);
   await page.getByRole("button", { name: "Arm in practice" }).click();

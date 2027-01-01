@@ -41,8 +41,9 @@ export function RehearsalChart({
   useEffect(() => {
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let frame = 0;
-    const began = performance.now();
+    let began = 0;
     const tick = (now: number) => {
+      began ||= now;
       const part = still ? 1 : Math.min(1, (now - began) / PLAY_MS);
       setBar(Math.round(part * (total - 1)));
       if (part < 1) frame = requestAnimationFrame(tick);

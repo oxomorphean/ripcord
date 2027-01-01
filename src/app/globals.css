@@ -814,6 +814,14 @@ header .viewer button::after {
   background: var(--paper);
 }
 
+.arm-fields input[aria-invalid] {
+  border-color: #b3261e;
+}
+
+.arm-fields label + .error {
+  margin-top: -8px;
+}
+
 .arm-fields input::placeholder {
   color: #76736a;
 }
