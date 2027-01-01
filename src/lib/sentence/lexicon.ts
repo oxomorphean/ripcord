@@ -192,7 +192,7 @@ export const ACTS = `${HAPPENS.map((entry) => entry.word).join("|")}|moves?|doub
 
 export const TRAIL = lexicon([
   english("trail(?:s|ing)?|tsl"),
-  english("from (?:the |its )?(?:top|peak|high(?:est)?)"),
+  english("(?:from|off) (?:the |its )?(?:top|peak|high(?:est)?)"),
   english("below (?:the |its )?(?:top|peak|high)"),
   english("follow(?:s|ing)?(?: (?:it|the price))?(?: up)?"),
   vi("tu dinh", "từ đỉnh"),
@@ -246,6 +246,8 @@ export const SELL = lexicon([
   ),
   vi("ban", "bán"),
   vi("doi", "đổi"),
+  { word: "cat", vi: ["cắt"], next: "(?! lo)" },
+  { word: "cut", next: "(?! (?:my )?loss)" },
   vi("thoat", "thoát"),
   vi("chuyen", "chuyển"),
   vi("rut", "rút"),

@@ -98,7 +98,7 @@ export const IGNORED = [
       String.raw`\b(?:after|sau khi)\s+(?:it\s+|no\s+|gia\s+)?(?:hitting|reaching|touching|hits|rose|rises|fell|cham|len|dat|tang)\b\s*(?:to\s+)?\$?${NUMBER}\s*%?`,
       // "Once it hits 1300, trail 10%". "Then trail the rest" is a second exit, and that is fine.
       String.raw`|\b(?:once|when|after|if|khi|neu)\s[^,.;]*?${NUMBER}\s*%?\s*,?\s*(?:then\s+|thi\s+)?(?:start\s+)?(?:trail(?:ing)?|bam (?:dinh|theo))\b(?!\s+the\b)`,
-      String.raw`|\b(?:move|raise|lift|doi|keo|nang)\s+(?:the |my )?(?:stop|sl|cat lo)(?:[- ]?loss)?\b[^,.;]*`,
+      String.raw`|\b(?:move|raise|lift|doi|keo|nang)\s+(?:the |my )?(?:stop|sl|cat lo|lo)(?:[- ]?loss)?\b[^,.;]*`,
     ),
   },
   {
@@ -168,14 +168,14 @@ export const IGNORED = [
     name: "what stays",
     example: "keep the rest",
     pattern:
-      /\b(?:keep|hold|leave|giu)(?: lai)? (?:the )?(?:rest|remaining|remainder|other half|phan con lai|nua con lai|con lai|nua kia)\b/g,
+      /\b(?:keep|hold|leave|giu)(?: lai)? (?:the )?(?:rest|remaining|remainder|other half|phan con lai|nua con lai|con lai|nua kia)\b|\b(?:(?:phan |nua )?con lai (?:thi )?(?:giu|de)|(?:the )?rest (?:stays|is kept|runs|i (?:keep|hold)))\b/g,
   },
   {
     // This page sells at the market, so the limit has nothing to say.
     name: "a limit beside a stop",
     example: "stop 900, limit 890",
     pattern: regex(
-      String.raw`(?<=\b(?:stop(?:[- ]?loss)?|sl|cat lo|(?:take[- ]?)?profit|tp|chot loi)\s*(?:at|o|:)?\s*\$?${NUMBER}\s*${MONEY}?\s*[,/]?\s*(?:and\s+|with\s+(?:a\s+)?)?)`,
+      String.raw`(?<=\b(?:stop(?:[- ]?loss)?|sl|cat lo|(?:take[- ]?)?profit|tp|chot loi)\s*(?:trigger\s*)?(?:at|o|:)?\s*\$?${NUMBER}\s*${MONEY}?\s*[,/]?\s*(?:and\s+|with\s+(?:a\s+)?)?)`,
       String.raw`limit\s*(?:price\s*)?(?:at|of|:)?\s*\$?${NUMBER}(?![\d.,]*\d|\s*%)`,
     ),
   },

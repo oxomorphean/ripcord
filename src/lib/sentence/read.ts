@@ -4,9 +4,9 @@ import { findAmounts, settleAmounts } from "./amounts";
 import { findHints } from "./hints";
 import { ignore } from "./ignore";
 import { findFigures, sortFigures } from "./levels";
-import { NUMBER } from "./numbers";
+import { NUMBER, readNumber } from "./numbers";
 import { findShares, shareOut, toExits } from "./shares";
-import { Text, type Place, type Word } from "./text";
+import { Text, overlaps, type Place, type Word } from "./text";
 
 /**
  * Reads a plan out of a sentence, in English or Vietnamese, on the reader's own device.
@@ -122,6 +122,16 @@ function readPlain(text: Text, price: number | null, now: Date): Reading {
   if (isVague(text) || (whole && pieces.some((piece) => piece.value > whole.value)))
     asks.push("no_share");
 
+  // A figure that looks like a level and was not understood may be half of the plan.
+  const read = [...points, ...said];
+  const missed = text
+    .matches(LEVEL_LIKE)
+    .some(
+      (word) =>
+        text.free(word) && !read.some((known) => overlaps(known, word)) && isLikely(word, price),
+    );
+  if (missed) asks.push("no_exit");
+
   const plan: Plan = {
     amount: whole && Math.round(whole.value * 1e8) / 1e8,
     exits,
@@ -138,12 +148,21 @@ const VAGUE = new RegExp(
     // Figures in words are not read.
     String.raw`|\b(?:sell|dump|swap)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b(?!\s+(?:thirds?|quarters?|half|fifth|tenth))` +
     String.raw`|\bban\s+(?:hai|ba|bon|nam|sau|bay|tam|chin|muoi)\b(?!\s+phan)` +
-    String.raw`|\b(?:sell|dump|ban|xa)\s+(?:${NUMBER}\s*(?:con|cai|dong)\b(?!\s+(?:zec|${NUMBER}))|(?:[1-9]\d\d|1[1-9]\d)\s*%)` +
+    String.raw`|\b(?:half|third|quarter|%) of (?:the rest|the remaining|what)\b|\bnua (?:cua )?(?:phan|so) con lai\b` +
+    String.raw`|\b(?:sell|dump|ban|xa|keep|giu|chua)(?: lai)?\s+(?:${NUMBER}\s*(?:con|cai|dong)\b(?!\s+(?:zec|${NUMBER}))|(?:[1-9]\d\d|1[1-9]\d)\s*%)` +
     String.raw`|\bsell\s+(?:(?!\b(?:if|when|once|at|on)\b)[^,.;])*\bnow\b(?!\s*(?:at|if|when))|\bban ngay ${NUMBER}`,
 );
 function isVague(text: Text): boolean {
   const match = VAGUE.exec(text.folded);
   return match !== null && text.free({ start: match.index, end: match.index + 1 });
+}
+
+const LEVEL_LIKE = new RegExp(String.raw`(?<![\w.,/$])\$?${NUMBER}(?:\s*%|(?![\w.,/]*\d))`, "g");
+/** Near enough to the price to be a level, and not all of it as in "100%". */
+function isLikely({ text }: Word, price: number | null): boolean {
+  if (text.endsWith("%")) return !/^100\s*%$/.test(text);
+  const value = readNumber(text.replace("$", ""), price);
+  return price !== null && value > price / 2 && value < price * 2;
 }
 
 const PRICED = new RegExp(String.raw`${NUMBER}\s*(?:usdt|usdc|usd|dollars?|do la|dola|do)\b`, "g");

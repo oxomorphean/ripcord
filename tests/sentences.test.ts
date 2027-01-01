@@ -500,6 +500,23 @@ const ENGLISH: Case[] = [
   ["12 ZEC, never let it drop below 850", "12 | -850$"],
   ["12 ZEC, stop at 850 and take profit at 1300 before February", "12 | -850$ +1300$ | 31d"],
   ["12 ZEC, until I say so stop 850", "no_end"],
+  // A second look with other sentences
+  ["30 ZEC. If price tanks more than 12% get me out, USDC", "30 | -12% | USDC"],
+  [
+    "sell my 20 ZEC in thirds at 1100, 1200 and 1300",
+    "20 | +1100$@33.33 +1200$@33.33 +1300$@33.33",
+  ],
+  ["20 ZEC: 40% @1100, 60% @1250, stop @900", "20 | +1100$@40 +1250$@60 -900$"],
+  ["20 ZEC, protect gains with an 8% trailing stop", "20 | -8%~"],
+  ["20 ZEC, close everything under 900, take half at 1400", "20 | -900$ +1400$@50"],
+  ["20 ZEC, sell 5 at 1100, 5 at 1200, keep 10", "20 | +1100$@25 +1200$@25"],
+  ["20 ZEC, if it falls 10% in one day sell half", "only_price"],
+  ["20 ZEC, exit if it's 20% off its peak", "20 | -20%~"],
+  ["20 ZEC, only sell if it's above 1500, never below", "20 | +1500$"],
+  ["20 ZEC, sell it all when BTC dominance hits 60%", "only_price"],
+  ["20 ZEC, if neither 900 nor 1300 is hit by Friday, sell", "no_exit"],
+  ["20 ZEC, sell half at 1100 then half of the rest at 1200", "no_share"],
+  ["20 ZEC, sell 10 percent at 1100 and 20 percent at 1200", "20 | +1100$@10 +1200$@20"],
 ];
 
 const VIETNAMESE: Case[] = [
@@ -863,6 +880,20 @@ const VIETNAMESE: Case[] = [
   ["12 ZEC, giảm 15% thì chuyển sang USDT hoặc USDC", "which_dollar"],
   ["12 ZEC, stop 850 đến khi tôi về", "no_end"],
   ["12 ZEC, giảm 15% trong 60 ngày", "12 | -15% | 60d"],
+  // A second look with other sentences
+  ["20 ZEC, cho lệnh bán tự động khi lỗ 12 phần trăm", "20 | -12%"],
+  ["20 ZEC, lãi 20% bán 1/3, lãi 40% bán 1/3, còn lại giữ", "20 | +20%@33.33 +40%@33.33"],
+  ["Có 20 ZEC, rớt khỏi 900 là bán liền", "20 | -900$"],
+  ["20 ZEC, giá mà về 900 là cắt nha, lên 1300 chốt nửa", "20 | -900$ +1300$@50"],
+  ["20 ZEC, 900 cắt, 1300 chốt", "20 | -900$ +1300$"],
+  ["20 ZEC, hễ giảm 12% thì bán hết qua USDC", "20 | -12% | USDC"],
+  ["20 ZEC, bán nửa khi x2, nửa còn lại khi x3", "20 | +100%@50 +200%@50"],
+  ["20 ZEC, không về dưới 900 thì giữ", "20 | -900$"],
+  ["20 ZEC, cắt lỗ 10%, dời lỗ lên 1100 khi chạm 1200", "only_price"],
+  ["20 ZEC, bán 10 ở 1100 10 ở 1200", "20 | +1100$@50 +1200$@50"],
+  ["20 ZEC, trượt 10% từ đỉnh bán", "20 | -10%~"],
+  ["20 ZEC, giữ 5 con, còn lại bán khi về 900", "no_share"],
+  ["20 ZEC bán 30% mỗi khi tăng 10%", "only_price"],
 ];
 
 function read(text: string): string {

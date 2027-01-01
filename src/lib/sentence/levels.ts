@@ -309,6 +309,13 @@ export function sortFigures(
 
     function sideOf(): Side | null {
       if (sign) return sign === "-" ? "fall" : "rise";
+      // "Protect gains with an 8% trailing stop".
+      const trailing = trails.some((w) =>
+        /^\s*(?:by|of|at|stop)?\s*$/.test(
+          w.end <= start ? text.between(w.end, start) : text.between(end, w.start) || "-",
+        ),
+      );
+      if (percent && trailing) return "fall";
       const tail = percent ? RESULT.exec(text.after(end)) : null;
       if (tail) {
         const at = end + tail[0].length;
