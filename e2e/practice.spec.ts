@@ -136,6 +136,8 @@ test("other people see neither the words nor the level", async ({ page }) => {
   await page.getByRole("button", { name: "Everyone else" }).click();
   // The same picture whatever the plan says: a scale that moved would give the level away.
   expect(await line.getAttribute("d")).toBe(drawn);
+  for (const own of [".now-worth", ".chart >> text=until"])
+    await expect(page.locator(own)).toBeHidden();
   await expect(page.getByText("40 ZEC leaves the shielded pool for a one-time")).toBeVisible();
   // Steps are sold one by one, and the chains show each of them.
   await page.getByRole("button", { name: "You", exact: true }).click();
@@ -239,7 +241,7 @@ for (const [name, answer] of [
     await page.goto("/");
     await expect(page.getByLabel("Your plan")).toHaveValue(EXAMPLE);
     await expect(page.getByText("No trusted price right now")).toBeVisible({ timeout: 25_000 });
-    await expect(page.locator(".ticker")).toHaveCount(0);
+    await expect(page.locator(".now-price, .now-worth")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Arm", exact: true })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Arm in practice" })).toBeDisabled();
     down = false;

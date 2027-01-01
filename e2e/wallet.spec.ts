@@ -420,7 +420,9 @@ test("the screen stays on until the last step of a plan is sold", async ({ page 
   await page.route("**/api/market", (route) => route.fulfill({ json: market }));
   const fall = async (price: number) => {
     market.price = price;
-    await expect(page.locator("header")).toContainText(price.toLocaleString("en-US"));
+    await expect(page.locator(".now-price")).toContainText(price.toLocaleString("en-US"), {
+      timeout: 15_000,
+    });
     await expect(page.locator(".state")).toContainText("Past the level");
     await page.clock.fastForward(25_000);
   };

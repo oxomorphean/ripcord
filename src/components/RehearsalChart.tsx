@@ -18,6 +18,7 @@ export function RehearsalChart({
   zec,
   at,
   step,
+  name,
   words,
   onPart,
 }: {
@@ -25,6 +26,8 @@ export function RehearsalChart({
   zec: number;
   at: number;
   step: number;
+  /** Which day it is. */
+  name: string;
   words: Words;
   onPart: (part: Played) => void;
 }) {
@@ -112,8 +115,8 @@ export function RehearsalChart({
             </linearGradient>
           </defs>
           {[0, 0.25, 0.5, 0.75].map((part) => (
-            <text key={part} className="tick" x={part * plot} y={height - 10}>
-              {clock(part * total)}
+            <text key={part} className="tick" x={part * plot || (narrow ? 18 : 0)} y={height - 10}>
+              {part ? clock(part * total) : name}
             </text>
           ))}
           {fill && <path className="between" d={fill} fill={`url(#${between})`} />}
@@ -130,9 +133,9 @@ export function RehearsalChart({
               <g key={exit.exit} className="out-mark">
                 <circle cx={x(exit.bar)} cy={y(exit.price)} r={5} />
                 <text
-                  x={x(exit.bar) - 10}
+                  x={x(exit.bar) + (x(exit.bar) < 70 ? 10 : -10)}
                   y={y(exit.price) + (exit.price < exit.level * 1.001 ? 20 : -12)}
-                  textAnchor="end"
+                  textAnchor={x(exit.bar) < 70 ? "start" : "end"}
                 >
                   {formatPrice(exit.price)}
                 </text>

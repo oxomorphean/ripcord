@@ -100,9 +100,6 @@ export function Running({
                 ? words.running.wallet
                 : words.running.live}
           </span>
-          {life === "watching" && !view.practice && !out && (
-            <span>{words.until(view.expiresAt)}</span>
-          )}
           {view.life === "watching" && view.crossedAt !== null && !view.sales.some(open) && (
             <span className="checking">
               {words.checking(Math.round((view.priceAt - view.crossedAt) / 1000), HOLD_S)}
@@ -321,7 +318,7 @@ function Sale({
         {back ? formatZec(Number(sale.zec)) : formatMoney(worth(sale, cost))}{" "}
         <small>{back ? "ZEC" : view.plan.into}</small>
       </strong>
-      <ol>
+      <ol className="track">
         {steps.map((step) => (
           <li
             key={step.name}

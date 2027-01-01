@@ -279,13 +279,13 @@ export function Arm({
         {by === "wallet" ? (
           <>
             <p>{words.walletRules}</p>
-            <ul>
+            <ol className="track">
               {words
                 .walletSteps(formatZec(seen.zec), seen.payments, plan.into, target)
                 .map((step) => (
                   <li key={step}>{step}</li>
                 ))}
-            </ul>
+            </ol>
             <p className="hint">{words.walletRisk}</p>
           </>
         ) : (

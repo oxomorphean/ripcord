@@ -108,12 +108,6 @@ header {
   color: var(--soft);
 }
 
-.ticker b {
-  color: var(--ink);
-  font-weight: 560;
-  margin-left: 4px;
-}
-
 .locale:hover {
   color: var(--ink);
 }
@@ -309,6 +303,12 @@ header {
   stroke-width: 5px;
 }
 
+.chart .now-worth {
+  font-size: 20px;
+  font-weight: 560;
+  letter-spacing: -0.02em;
+}
+
 .mover {
   transition: transform 0.7s var(--ease);
 }
@@ -376,11 +376,17 @@ header {
   letter-spacing: -0.03em;
 }
 
-.level-into {
+.level-into,
+.now-into {
   font-size: 14px;
   font-weight: 480;
   letter-spacing: 0;
   fill: var(--gold-ink);
+}
+
+/* Not dollars yet. */
+.now-into {
+  fill: var(--soft);
 }
 
 .handle {
@@ -497,6 +503,32 @@ header {
 
 .facts [data-tone="gold"] dd {
   color: var(--gold-ink);
+}
+
+.with-year {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.year {
+  flex: none;
+  overflow: visible;
+}
+
+.year path {
+  fill: none;
+  stroke: #b9b6ab;
+  stroke-width: 1.1;
+  stroke-linejoin: round;
+}
+
+.year line {
+  stroke: var(--orange);
+}
+
+.year circle {
+  fill: var(--orange);
 }
 
 .go {
@@ -630,9 +662,31 @@ header {
 }
 
 .outside dd {
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.45;
   color: var(--soft);
+}
+
+.outside dd b {
+  display: block;
+  font-size: 22px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.outside dd {
+  display: flow-root;
+}
+
+/* As high as the amounts beside it. */
+.outside dd i {
+  display: block;
+  width: 7.5em;
+  height: 22px;
+  margin: 5px 0;
+  border-radius: 2px;
+  background: var(--ink);
 }
 
 .outside [data-nowhere] dt {
@@ -644,17 +698,6 @@ header {
   font-size: 13px;
   line-height: 1.5;
   color: var(--soft);
-  max-width: 80ch;
-}
-
-footer {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px 22px;
-  margin-top: auto;
-  font-size: 13px;
-  color: var(--soft);
 }
 
 .viewer {
@@ -665,11 +708,17 @@ footer {
 }
 
 .viewer button {
-  height: 34px;
-  padding: 0 14px;
+  height: 30px;
+  padding: 0 12px;
+  white-space: nowrap;
   border-radius: 8px;
   font-size: 14px;
   font-weight: 520;
+}
+
+/* The two lie side by side, so neither may reach into the other. */
+header .viewer button::after {
+  inset: -9px 0;
 }
 
 .viewer button[aria-pressed="true"] {
@@ -763,9 +812,12 @@ footer {
 .running-state {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 12px 28px;
+}
+
+.running-state > .actions {
+  margin-left: auto;
 }
 
 .state {
@@ -829,17 +881,11 @@ footer {
 
 .sale {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   flex-wrap: wrap;
-  gap: 14px 40px;
-  padding: 16px 20px;
-  border-radius: 14px;
-  background: linear-gradient(90deg, rgb(255 194 26 / 0.3), rgb(255 194 26 / 0.08));
-}
-
-/* No money stands here: the ZEC came back. */
-.sale[data-back] {
-  background: rgb(20 19 15 / 0.045);
+  gap: 12px 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }
 
 .sales .sale {
@@ -849,8 +895,8 @@ footer {
 }
 
 .sale-money {
-  min-width: 170px;
-  font-size: 30px;
+  min-width: 130px;
+  font-size: 22px;
   font-weight: 620;
   letter-spacing: -0.03em;
 }
@@ -862,35 +908,84 @@ footer {
   color: var(--gold-ink);
 }
 
-.sale ol {
+/* What happens one after the other: a dot for each step. */
+.track {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px 32px;
   list-style: none;
   padding: 0;
   font-size: 14px;
 }
 
-.sale ol li {
+.track li {
+  position: relative;
   display: grid;
   gap: 2px;
-  opacity: 0.4;
+  padding: 0 36px 0 20px;
 }
 
-.sale ol li[data-done],
-.sale ol li[data-now] {
-  opacity: 1;
+.track li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid #b9b6ab;
+  background: var(--paper);
 }
 
-.sale ol li[data-now] span {
+.sale li:not([data-done], [data-now]) {
+  color: var(--soft);
+}
+
+.sale li[data-done]::before {
+  border-color: var(--orange);
+  background: var(--orange);
+}
+
+.sale[data-stage="landed"] li:last-child::before {
+  border-color: var(--gold);
+  background: var(--gold);
+}
+
+.sale li[data-now]::before {
+  border-color: var(--orange);
+}
+
+.sale li[data-now] span {
   color: var(--orange-ink);
 }
 
-.sale ol b {
+.track b {
   font-weight: 580;
 }
 
-.sale ol span,
+/* Where each step is a whole line, the track runs downwards. */
+.arm-rules .track {
+  display: grid;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.arm-rules .track li {
+  padding-right: 0;
+}
+
+.arm-rules .track li::before {
+  top: 0.45em;
+}
+
+.arm-rules .track li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: calc(0.45em + 11px);
+  bottom: -12px;
+  border-left: 1px solid #b9b6ab;
+}
+
+.sale li span,
 .proof {
   color: var(--soft);
 }
@@ -1063,6 +1158,24 @@ footer {
   }
   .under {
     padding-top: 18px;
+  }
+  .running-state > .actions {
+    margin-left: 0;
+  }
+  /* One step to a line, with what is known of it beside its name. */
+  .sale .track {
+    display: grid;
+    gap: 7px;
+    width: 100%;
+  }
+  .sale .track li {
+    grid-template-columns: auto 1fr;
+    gap: 10px;
+    padding-right: 0;
+  }
+  .viewer button {
+    padding: 0 10px;
+    font-size: 13px;
   }
   .go,
   .go .actions {

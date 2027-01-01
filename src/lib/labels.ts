@@ -46,3 +46,22 @@ export function placeLabels(
   order.forEach(({ i }, n) => (out[i] = best.at[n]));
   return out;
 }
+
+/**
+ * The place nearest to `want` where something of this size touches none of the `taken` stretches, or
+ * null when there is none.
+ */
+export function placeBeside(
+  want: number,
+  size: number,
+  top: number,
+  bottom: number,
+  taken: readonly (readonly [from: number, to: number])[],
+): number | null {
+  const free = [want, top, bottom - size, ...taken.flatMap(([from, to]) => [from - size, to])]
+    .filter((at) => at >= top && at + size <= bottom)
+    .filter((at) => taken.every(([from, to]) => at + size <= from + 0.01 || at >= to - 0.01));
+  return free.length
+    ? free.reduce((best, at) => (Math.abs(at - want) < Math.abs(best - want) ? at : best))
+    : null;
+}

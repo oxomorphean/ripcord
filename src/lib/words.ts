@@ -34,18 +34,15 @@ const en = {
   atStop: "at the stop",
   atTarget: "at the target",
   follows: "follows the top",
-  cost: "Route",
+  cost: "Each sale",
   refusedSize: (zec: string, small: boolean) =>
     small
       ? `${zec} ZEC is too little for the route.`
       : `No room for ${zec} ZEC in one sale right now. Sell in steps.`,
   touched: "Past 12 months",
   touchedBody: (n: number, back: number) =>
-    n === 0
-      ? "never touched"
-      : `touched ${n}×, ${back === n ? "back above each time" : `back above ${back}×`} within 30 days`,
-  days: (n: number) => (n === 1 ? "1 day" : `${n} days`),
-  watchedFor: "Watched for",
+    n === 0 ? "never touched" : `touched ${n}×, ${back === n ? "all" : back} recovered in 30 days`,
+  date: (at: number) => dayOf(at, "en"),
   arm: "Arm",
   practise: "Arm in practice",
   rehearse: "Past crashes",
@@ -60,8 +57,8 @@ const en = {
   } as Record<Day, [string, string]>,
   replay: (minutes: number) =>
     minutes
-      ? `Real minute prices, sold ${minutes} min after the level broke. No money moved.`
-      : "Real minute prices, no money moved",
+      ? `Real prices, sold ${minutes} min after the level broke`
+      : "Real prices, minute by minute",
   undone: "The price fell over 10% while the ZEC was on its way, so NEAR would have sent it back.",
   outAt: "Out at",
   outAfter: (h: number, m: number) => `after ${h ? `${h} h ` : ""}${m} min`,
@@ -78,51 +75,52 @@ const en = {
     too_close: "Too close to the price: it would sell at once",
     duplicate_level: "Two exits at the same price",
   } as Record<Problem, string>,
-  outsideBefore: "Nothing yet. Once you sell, the chains show this:",
-  outsideFunded: "Your ZEC payment shows when you make it, the rest once it sells:",
+  outsideBefore: "Nothing yet. After a sale:",
+  outsideFunded: "Your payment when you make it, the rest after a sale:",
   outsideTitle: "What the chains show",
   outsideRows: (
     { payments, payouts, back }: Traces,
     zec: string,
     dollars: string,
     sealed: boolean,
-  ) => [
+  ): [where: string, what: string, how: string][] => [
     [
       "Zcash",
+      `${zec} ZEC`,
       (payments > 1
-        ? `${zec} ZEC leaves the shielded pool in ${payments} payments, each to its own one-time address.`
-        : `${zec} ZEC leaves the shielded pool for a one-time address.`) +
-        (back ? ` ${formatZec(back)} ZEC came back, to a transparent address.` : ""),
+        ? `leaves the shielded pool in ${payments} payments, each to a one-time address`
+        : "leaves the shielded pool for a one-time address") +
+        (back ? `. ${formatZec(back)} ZEC came back, to a transparent address` : ""),
     ],
-    [
-      "BNB Chain",
-      payouts > 1
-        ? `Some time after each, an address receives dollars, ${dollars} in all.`
-        : payouts
-          ? `Some time later, an address receives ${dollars}.`
-          : "Nothing so far.",
-    ],
+    payouts
+      ? [
+          "BNB Chain",
+          dollars,
+          payouts > 1
+            ? `reaches an address in ${payouts} parts, minutes after each payment`
+            : "reaches an address, minutes later",
+        ]
+      : ["BNB Chain", "", "Nothing so far."],
     [
       "Nowhere",
+      "",
       sealed
-        ? "Your stop, that you have one, and the sale between the two."
-        : "Your stop, and that you have one.",
+        ? "your stop, that you have one, and the sale between the two"
+        : "your stop, and that you have one",
     ],
   ],
   outsideNote: (sealed: boolean, kept: boolean, told: boolean) =>
-    `${
+    [
+      "Matching amounts and times can still link the two payments.",
       sealed
-        ? "NEAR's operators can see inside the private ledger"
-        : "The swap itself is public on NEAR once it happens"
-    }. Someone comparing amounts and times can guess that the two payments belong together. ${
-      kept
-        ? `The plan itself stays in this browser. ${
-            told
-              ? "This server passed the sale on, so it saw the amount and your addresses, but not your stop."
-              : "This server is not told that it exists."
-          }`
-        : "Whoever runs this server can read the plan."
-    }`,
+        ? "NEAR's operators can see inside the private ledger."
+        : "The swap itself is public on NEAR.",
+      !kept
+        ? "Whoever runs this server can read the plan."
+        : told
+          ? "The plan itself stays in this browser; this server saw the amount and your addresses, not your stop."
+          : "The plan itself stays in this browser; this server does not know of it.",
+    ].join(" "),
   running: {
     practice: "Practice",
     live: "Live",
@@ -161,19 +159,16 @@ const en = {
   who: "Who sells",
   byWallet: ["I approve it", "Your ZEC stays in your wallet"],
   byWatcher: ["The watcher does", "Works while you sleep"],
-  walletRules:
-    "Your ZEC stays in your wallet and the plan in this browser. When the price crosses:",
+  walletRules: "Your ZEC stays in your wallet. When the price crosses:",
   walletSteps: (zec: string, parts: number, into: string, address: string) => [
-    "this page asks you to approve, so keep it open",
+    "you approve on this page, so keep it open",
     parts > 1
       ? `you pay each step to its own one-time address, ${zec} ZEC in all`
       : `you pay ${zec} ZEC to a one-time address`,
     `${into} arrives at ${address}`,
   ],
-  walletRisk:
-    "A stop does not guarantee its price: Zcash needs several minutes to confirm, and the price moves meanwhile.",
-  until: (at: number) =>
-    `until ${new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`,
+  walletRisk: "No guaranteed price: it moves while Zcash confirms, which takes minutes.",
+  until: (at: number) => `until ${dayOf(at, "en")}`,
   unwatched: (from: number, to: number) =>
     `Nobody watched on ${span(from, to, "en")}: the watcher slept or had no price.`,
   keepOpen: "This page is the watcher. Keep it open and this device awake.",
@@ -183,7 +178,7 @@ const en = {
   allowNotes: "Allow notifications",
   keepAwake: "Keep the screen on",
   awake: "Screen stays on",
-  practiceSale: "Practice says yes for you. With real ZEC your wallet asks you first.",
+  practiceSale: "With real ZEC your wallet asks you first.",
   checkWallet: "Your wallet was already asked to pay. Look there before you pay again.",
   keepOpenDone: "The price crossed your level. Approve the sale.",
   selling: "Selling",
@@ -312,7 +307,7 @@ const vi: Words = {
   atStop: "tại mức cắt",
   atTarget: "tại mức chốt",
   follows: "bám theo đỉnh",
-  cost: "Đường đổi",
+  cost: "Mỗi lần bán",
   refusedSize: (zec, small) =>
     small
       ? `${zec} ZEC ít quá, tuyến đổi không nhận.`
@@ -321,9 +316,8 @@ const vi: Words = {
   touchedBody: (n, back) =>
     n === 0
       ? "chưa chạm lần nào"
-      : `chạm ${n} lần, ${back === n ? "lần nào cũng hồi lại" : `hồi lại ${back} lần`} trong 30 ngày`,
-  days: (n) => `${n} ngày`,
-  watchedFor: "Canh trong",
+      : `chạm ${n} lần, ${back === n ? "đều hồi" : `hồi ${back} lần`} trong 30 ngày`,
+  date: (at) => dayOf(at, "vi"),
   arm: "Đặt lệnh",
   practise: "Đặt thử",
   rehearse: "Ngày sập",
@@ -337,9 +331,7 @@ const vi: Words = {
     "2026-02-05": ["5/2", "rơi 17% rồi hồi lại"],
   },
   replay: (minutes) =>
-    minutes
-      ? `Giá thật từng phút, bán ${minutes} phút sau khi chạm mức. Không có tiền nào di chuyển.`
-      : "Giá thật từng phút, không có tiền nào di chuyển",
+    minutes ? `Giá thật, bán ${minutes} phút sau khi chạm mức` : "Giá thật từng phút",
   undone: "Giá rơi hơn 10% khi ZEC còn trên đường, nên NEAR sẽ trả ZEC lại.",
   outAt: "Bán ở",
   outAfter: (h, m) => `sau ${h ? `${h} giờ ` : ""}${m} phút`,
@@ -356,46 +348,45 @@ const vi: Words = {
     too_close: "Quá sát giá hiện tại, sẽ bán ngay",
     duplicate_level: "Hai mức trùng nhau",
   },
-  outsideBefore: "Chưa thấy gì. Khi bạn bán, trên chuỗi sẽ hiện:",
-  outsideFunded: "Khoản ZEC hiện ra khi bạn nạp, phần còn lại khi bán:",
+  outsideBefore: "Chưa thấy gì. Sau khi bán:",
+  outsideFunded: "Khoản ZEC khi bạn nạp, phần còn lại sau khi bán:",
   outsideTitle: "Trên chuỗi thấy gì",
   outsideRows: ({ payments, payouts, back }, zec, dollars, sealed) => [
     [
       "Zcash",
+      `${zec} ZEC`,
       (payments > 1
-        ? `${zec} ZEC rời ví ẩn danh trong ${payments} lần trả, mỗi lần tới một địa chỉ riêng.`
-        : `${zec} ZEC rời ví ẩn danh, tới một địa chỉ dùng một lần.`) +
-        (back ? ` ${formatZec(back)} ZEC quay lại, về một địa chỉ công khai.` : ""),
+        ? `rời phần ẩn danh trong ${payments} lần trả, mỗi lần tới một địa chỉ riêng`
+        : "rời phần ẩn danh, tới một địa chỉ dùng một lần") +
+        (back ? `. ${formatZec(back)} ZEC quay lại, về một địa chỉ công khai` : ""),
     ],
-    [
-      "BNB Chain",
-      payouts > 1
-        ? `Một lúc sau mỗi lần, một địa chỉ nhận đô la, tổng cộng ${dollars}.`
-        : payouts
-          ? `Một lúc sau, một địa chỉ nhận ${dollars}.`
-          : "Chưa có gì.",
-    ],
+    payouts
+      ? [
+          "BNB Chain",
+          dollars,
+          payouts > 1
+            ? `tới một địa chỉ trong ${payouts} lần, vài phút sau mỗi lần trả`
+            : "tới một địa chỉ, vài phút sau",
+        ]
+      : ["BNB Chain", "", "Chưa có gì."],
     [
       "Không ở đâu",
+      "",
       sealed
-        ? "Mức cắt, việc bạn có đặt lệnh, và lần bán ở giữa."
-        : "Mức cắt, và việc bạn có đặt lệnh.",
+        ? "mức cắt, việc bạn có đặt lệnh, và lần bán ở giữa"
+        : "mức cắt, và việc bạn có đặt lệnh",
     ],
   ],
   outsideNote: (sealed, kept, told) =>
-    `${
-      sealed
-        ? "Người vận hành NEAR xem được sổ kín"
-        : "Lần đổi tiền sẽ công khai trên NEAR khi nó xảy ra"
-    }. Ai so số lượng và thời điểm vẫn có thể đoán hai khoản này là một. ${
-      kept
-        ? `Bản thân lệnh nằm lại trong trình duyệt này. ${
-            told
-              ? "Máy chủ đã chuyển tiếp lần bán nên thấy số lượng và các địa chỉ, không thấy mức cắt."
-              : "Máy chủ không được báo là có lệnh."
-          }`
-        : "Người chạy máy chủ này đọc được lệnh."
-    }`,
+    [
+      "So số lượng và thời điểm vẫn có thể nối hai khoản với nhau.",
+      sealed ? "Người vận hành NEAR xem được sổ kín." : "Lần đổi tiền công khai trên NEAR.",
+      !kept
+        ? "Người chạy máy chủ này đọc được lệnh."
+        : told
+          ? "Lệnh nằm trong trình duyệt này; máy chủ thấy số lượng và các địa chỉ, không thấy mức cắt."
+          : "Lệnh nằm trong trình duyệt này; máy chủ không biết là có lệnh.",
+    ].join(" "),
   running: {
     practice: "Chạy thử",
     live: "Thật",
@@ -434,17 +425,16 @@ const vi: Words = {
   who: "Ai bán",
   byWallet: ["Tôi tự duyệt", "ZEC nằm yên trong ví bạn"],
   byWatcher: ["Bộ canh tự bán", "Chạy cả khi bạn ngủ"],
-  walletRules: "ZEC ở lại trong ví, lệnh ở lại trong trình duyệt này. Khi giá chạm mức:",
+  walletRules: "ZEC ở lại trong ví. Khi giá chạm mức:",
   walletSteps: (zec, parts, into, address) => [
-    "trang này hỏi bạn duyệt, nên hãy để trang mở",
+    "bạn duyệt ngay trên trang này, nên hãy để trang mở",
     parts > 1
       ? `bạn trả từng nấc vào một địa chỉ riêng, tổng cộng ${zec} ZEC`
       : `bạn trả ${zec} ZEC vào một địa chỉ dùng một lần`,
     `${into} về ${address}`,
   ],
-  walletRisk:
-    "Lệnh cắt lỗ không bảo đảm đúng giá: Zcash cần vài phút để xác nhận, trong lúc đó giá vẫn chạy.",
-  until: (at) => `đến ${new Date(at).getDate()}/${new Date(at).getMonth() + 1}`,
+  walletRisk: "Không bảo đảm đúng giá: Zcash cần vài phút để xác nhận, giá vẫn chạy.",
+  until: (at) => `đến ${dayOf(at, "vi")}`,
   unwatched: (from, to) =>
     `Không ai canh lúc ${span(from, to, "vi")}: máy canh đã ngủ hoặc không có giá.`,
   keepOpen: "Chính trang này canh giá. Hãy để trang mở và máy đừng ngủ.",
@@ -454,7 +444,7 @@ const vi: Words = {
   allowNotes: "Cho phép thông báo",
   keepAwake: "Giữ màn hình sáng",
   awake: "Đang giữ màn hình sáng",
-  practiceSale: "Chạy thử tự duyệt thay bạn. Với ZEC thật, ví sẽ hỏi bạn trước.",
+  practiceSale: "Với ZEC thật, ví sẽ hỏi bạn trước.",
   checkWallet: "Ví đã được hỏi trả một lần. Hãy xem trong ví trước khi trả lại.",
   keepOpenDone: "Giá đã chạm mức của bạn. Hãy duyệt bán.",
   selling: "Đang bán",

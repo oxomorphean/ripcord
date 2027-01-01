@@ -31,6 +31,7 @@ import { RehearsalChart, type Played } from "./RehearsalChart";
 import type { PayDesk } from "./Pay";
 import { Running } from "./Running";
 import { SentenceInput } from "./SentenceInput";
+import { Year } from "./Year";
 
 /** What a route usually keeps, until a live quote says otherwise. */
 const USUAL_COST = 0.8;
@@ -370,6 +371,18 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
     [view, points],
   );
 
+  const now = at === null ? 0 : traces(shown, null, [], 0, true).zec * at * (1 - cost / 100);
+  const DAY = 86_400_000;
+  // The newest candle stands for today, as rendering must not read the clock.
+  const today = candles.at(-1)?.[0];
+  const ends = view
+    ? view.life === "watching"
+      ? view.expiresAt
+      : null
+    : today && plan.exits.length
+      ? today + plan.days * DAY
+      : null;
+
   const past = useMemo(() => {
     if (!candles.length || price === null || !plan.exits.length) return null;
     return replayYear(asDistances(plan, price), candles.slice(-YEAR_HOURS));
@@ -493,13 +506,23 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
           <Mark /> Ripcord
         </button>
         <div className="header-side">
-          {price !== null && !blind && (
-            <span className="ticker">
-              ZEC <b>{formatPrice(price)}</b>
-            </span>
+          {mode.at !== "rehearsal" && mode.at !== "arm" && (
+            <div className="viewer" role="group" aria-label={words.view}>
+              <button aria-pressed={!outside} onClick={() => setOutside(false)}>
+                {words.you}
+              </button>
+              <button aria-pressed={outside} onClick={() => setOutside(true)}>
+                {words.outside}
+              </button>
+            </div>
           )}
-          <button className="locale" onClick={changeLocale} lang={locale === "en" ? "vi" : "en"}>
-            {locale === "en" ? "Tiếng Việt" : "English"}
+          <button
+            className="locale"
+            onClick={changeLocale}
+            lang={locale === "en" ? "vi" : "en"}
+            aria-label={locale === "en" ? "Tiếng Việt (VI)" : "English (EN)"}
+          >
+            {locale === "en" ? "VI" : "EN"}
           </button>
         </div>
       </header>
@@ -554,6 +577,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
           zec={plan.amount ?? 1}
           at={mode.series.at}
           step={mode.series.step}
+          name={words.dayNames[mode.day][0]}
           words={words}
           onPart={setPlayed}
         />
@@ -563,6 +587,9 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
           price={at}
           levels={levels}
           trace={trace}
+          old={blind && !running}
+          worth={levels.length && shown.amount ? now : null}
+          ends={ends}
           words={words}
           into={shown.into}
           outside={hidden}
@@ -648,9 +675,14 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
             <dl className="facts">
               {(past || typing) && (
                 // Unseen until it is counted, but its place is kept.
-                <div data-later={!past || undefined}>
-                  <dt>{words.touched}</dt>
-                  <dd>{words.touchedBody(past?.exits.length ?? 1, past?.returned ?? 1)}</dd>
+                <div className="with-year" data-later={!past || undefined}>
+                  {past && (
+                    <Year candles={candles.slice(-YEAR_HOURS)} past={past} label={words.touched} />
+                  )}
+                  <div>
+                    <dt>{words.touched}</dt>
+                    <dd>{words.touchedBody(past?.exits.length ?? 1, past?.returned ?? 1)}</dd>
+                  </div>
                 </div>
               )}
               <div>
@@ -660,10 +692,6 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
                     ? "–"
                     : `${cost.toFixed(1)}%${route && "seconds" in route ? `, ${words.minutes(Math.round(route.seconds / 60))}` : ""}`}
                 </dd>
-              </div>
-              <div>
-                <dt>{words.watchedFor}</dt>
-                <dd>{words.days(plan.days)}</dd>
               </div>
             </dl>
             <div className="go">
@@ -715,19 +743,6 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
           </>
         )}
       </section>
-
-      {mode.at !== "rehearsal" && mode.at !== "arm" && (
-        <footer>
-          <div className="viewer" role="group" aria-label={words.view}>
-            <button aria-pressed={!outside} onClick={() => setOutside(false)}>
-              {words.you}
-            </button>
-            <button aria-pressed={outside} onClick={() => setOutside(true)}>
-              {words.outside}
-            </button>
-          </div>
-        </footer>
-      )}
     </main>
   );
 }
@@ -784,10 +799,12 @@ function Outside({
     <div className="outside">
       <h2>{sold ? words.outsideTitle : kept ? words.outsideBefore : words.outsideFunded}</h2>
       <dl>
-        {words.outsideRows(seen, zec, dollars, sealed).map(([where, what], i) => (
+        {words.outsideRows(seen, zec, dollars, sealed).map(([where, what, how], i) => (
           <div key={where} data-nowhere={i === 2 || undefined}>
             <dt>{where}</dt>
-            <dd>{what}</dd>
+            <dd>
+              {what ? <b>{what}</b> : i === 2 && <i aria-hidden="true" />} {how}
+            </dd>
           </div>
         ))}
       </dl>

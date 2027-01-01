@@ -9,7 +9,7 @@ import {
   type PointerEvent,
 } from "react";
 import type { Candle } from "@/lib/backtest";
-import { placeLabels } from "@/lib/labels";
+import { placeBeside, placeLabels } from "@/lib/labels";
 import { formatMoney, formatPrice, type Words } from "@/lib/words";
 import { useWidth } from "./useSize";
 
@@ -54,6 +54,9 @@ export function PlanChart({
   price,
   levels,
   trace,
+  old,
+  worth,
+  ends,
   words,
   into,
   outside,
@@ -64,6 +67,12 @@ export function PlanChart({
   price: number;
   levels: ChartLevel[];
   trace: Trace | null;
+  /** The price is from some time ago, so it is not written down as today's. */
+  old: boolean;
+  /** What selling now would bring, or null when there is nothing to compare. */
+  worth: number | null;
+  /** Until when the plan watches. */
+  ends: number | null;
   words: Words;
   into: string;
   outside: boolean;
@@ -123,11 +132,12 @@ export function PlanChart({
   const live = trace ? trace.points.map(([at, p]): [number, number] => [when(at), y(p)]) : [];
   const [headX, headY] = live.at(-1) ?? [nowX, y(price)];
 
-  // At the right end the price would stand on the money next to it.
-  const last = running && headX > traceEnd - 24;
+  // The price stands ahead of its line, where nothing is drawn yet, and above it where the money is.
+  const ahead = headX + 74 < labelX;
+  const last = headX > traceEnd - 24;
 
   // Right after arming, the price is still written where "armed" would stand.
-  const crowded = headX < nowX + 80 && headY - 27 < top - 3;
+  const crowded = headX < nowX + 80 && headY - 8 < top;
 
   const place = (at: number) =>
     ({ transform: `translateY(${at}px)`, "--from": `${y(price)}px` }) as CSSProperties;
@@ -135,9 +145,25 @@ export function PlanChart({
     levels.map((level) => y(level.fired?.price ?? level.price)),
     labelSize,
     8,
-    height,
+    height - 24,
     levels.map((level) => level.side === "rise"),
   );
+  // The line comes from the left, so what the ZEC is worth now stands to the right of its end.
+  const size = narrow ? 42 : 46;
+  const beside = running
+    ? null
+    : placeBeside(
+        headY - size / 2,
+        size,
+        4,
+        height - 24,
+        outside
+          ? []
+          : levels.flatMap((level, i) => [
+              [labels[i], labels[i] + labelSize] as const,
+              [y(level.price) - 3, y(level.price) + 3] as const,
+            ]),
+      );
   // A trailing stop climbs with the price, drawn as the steps it would take.
   const stairs = (at: number) => {
     const rise = Math.min(46, Math.max(12, (at - y(price)) * 0.4));
@@ -202,6 +228,11 @@ export function PlanChart({
 
           <path className="price-line" d={line} />
           <line className="now-line" x1={nowX} x2={nowX} y1={top - 14} y2={height} />
+          {past.length > 1 && (
+            <text className="tick" x={narrow ? 18 : 0} y={height - 9}>
+              {words.date(past[0][0])}
+            </text>
+          )}
           {trace?.armed && !outside && !crowded && (
             <text className="tick" x={nowX + 8} y={top - 4}>
               {words.armed}
@@ -210,6 +241,11 @@ export function PlanChart({
           {live.length > 1 && <path className="price-line" d={draw(live)} />}
 
           <g className="plan-layer">
+            {ends !== null && (
+              <text className="tick" x={width - (narrow ? 18 : 12)} y={height - 9} textAnchor="end">
+                {words.until(ends)}
+              </text>
+            )}
             {levels.map((level, i) => {
               const at = y(level.price);
               const off = labels[i] - at;
@@ -317,14 +353,32 @@ export function PlanChart({
           </g>
 
           <circle className="now-dot" cx={headX} cy={headY} r={5} />
-          <text
-            className="now-price"
-            x={headX + (last ? 8 : running ? 0 : -12)}
-            y={headY - 14}
-            textAnchor={running && !last ? "middle" : "end"}
-          >
-            {formatPrice(price)}
-          </text>
+          {old ? null : beside !== null ? (
+            <>
+              <text className="now-price" x={labelX} y={beside + (outside ? size / 2 + 5 : 16)}>
+                {formatPrice(price)}
+              </text>
+              {worth !== null && (
+                <g className="plan-layer">
+                  <text className="now-worth" x={labelX} y={beside + size - 7}>
+                    {formatMoney(worth)}
+                    <tspan className="now-into" dx="5">
+                      {into}
+                    </tspan>
+                  </text>
+                </g>
+              )}
+            </>
+          ) : (
+            <text
+              className="now-price"
+              x={headX + (!running ? -12 : ahead ? 12 : last ? 8 : 0)}
+              y={headY + (running && ahead ? 5 : -14)}
+              textAnchor={running && ahead ? "start" : running && !last ? "middle" : "end"}
+            >
+              {formatPrice(price)}
+            </text>
+          )}
         </svg>
       )}
     </div>
