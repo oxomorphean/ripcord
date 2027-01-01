@@ -8,7 +8,7 @@ import { localDesk, localKeeper, type Keeper } from "@/lib/keeper";
 import { chartLevels, type ChartLevel } from "@/lib/levels";
 import { hasNoir, noirAddress, noirMost } from "@/lib/noir";
 import { problems, whole } from "@/lib/plan";
-import { Refusal } from "@/lib/refusal";
+import { codeOf, Refusal } from "@/lib/refusal";
 import { asDistances, rehearse } from "@/lib/rehearse";
 import { means, readSentence, rewrite, withAmount, writeSentence } from "@/lib/sentence";
 import { file, type Day, type Series } from "@/lib/series";
@@ -120,10 +120,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   }, [place]);
 
   const home = () => setMode({ at: "plan" });
-  const say = (problem: unknown) =>
-    setError(
-      words.errors[problem instanceof Refusal ? problem.code : "other"] ?? words.errors.other,
-    );
+  const say = (problem: unknown) => setError(words.errors[codeOf(problem)] ?? words.errors.other);
   const act = (step?: Promise<PlanView>) => {
     setError(null);
     void step?.then(armed.follow).catch(say);

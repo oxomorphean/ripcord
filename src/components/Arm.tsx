@@ -8,7 +8,7 @@ import { localDesk, localKeeper, serverKeeper, type Keeper } from "@/lib/keeper"
 import { hasNoir, hasNoirDollars, noirAddress, noirDollars, noirKnown, noirMost } from "@/lib/noir";
 import { createPasskey, hasPasskeys } from "@/lib/passkey";
 import { addressProblem, whole, type Plan } from "@/lib/plan";
-import { Refusal } from "@/lib/refusal";
+import { codeOf } from "@/lib/refusal";
 import { traces, type PlanView } from "@/lib/view";
 import { formatZec, type Words } from "@/lib/words";
 import { Problem } from "./Bits";
@@ -102,7 +102,7 @@ export function Arm({
         chime();
         onArmed(localKeeper(), view);
       } catch (problem) {
-        fail(problem instanceof Refusal ? problem.code : "other");
+        fail(codeOf(problem));
       } finally {
         setBusy(false);
       }
@@ -113,7 +113,7 @@ export function Arm({
     try {
       setPrepared(await api.prepare({ ...plan, address: to }, home, await createPasskey()));
     } catch (problem) {
-      fail(problem instanceof Refusal ? problem.code : "passkey_cancelled");
+      fail(codeOf(problem, "passkey_cancelled"));
     } finally {
       setBusy(false);
     }

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { zcashUri } from "@/lib/address";
 import { Declined, hasNoir, noirLost, noirMost, noirPay, noirShield } from "@/lib/noir";
-import { Refusal } from "@/lib/refusal";
+import { codeOf, Refusal } from "@/lib/refusal";
 import { whole } from "@/lib/plan";
 import type { PlanView, SaleView } from "@/lib/view";
 import { formatMoney, type Words } from "@/lib/words";
@@ -195,7 +195,7 @@ export function Approve({
         }
         await pay.paid(offer.address, tx);
       } catch (problem) {
-        const code = problem instanceof Refusal ? problem.code : "other";
+        const code = codeOf(problem);
         if (code === "wallet_open") return setUnsure(true);
         setError(words.errors[code] ?? words.errors.other);
       } finally {

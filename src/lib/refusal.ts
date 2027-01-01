@@ -13,3 +13,7 @@ export class Refusal extends Error {
     return value instanceof Error && value.name === "Refusal";
   }
 }
+
+/** The code of whatever went wrong, or `other` when it has none. */
+export const codeOf = (problem: unknown, other = "other") =>
+  problem instanceof Refusal ? problem.code : other;

@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { api, type Prepared, type Ticket } from "@/lib/client";
 import { signIntent } from "@/lib/passkey";
 import type { Plan } from "@/lib/plan";
-import { Refusal } from "@/lib/refusal";
+import { codeOf } from "@/lib/refusal";
 import type { PlanView } from "@/lib/view";
 import { formatZec, type Words } from "@/lib/words";
 import { Problem } from "./Bits";
@@ -52,7 +52,7 @@ export function Sign({
       const ticket = { id: prepared.view.id, token: prepared.token };
       onSigned(ticket, await api.sign(ticket, await signIntent(prepared.intent.intent)));
     } catch (problem) {
-      const code = problem instanceof Refusal ? problem.code : "passkey_cancelled";
+      const code = codeOf(problem, "passkey_cancelled");
       setError(words.errors[code] ?? words.errors.other);
     } finally {
       setBusy(false);
