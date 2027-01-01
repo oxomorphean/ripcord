@@ -158,6 +158,7 @@ test("other people cannot tell that a plan is armed", async ({ page }) => {
 test("plays a real crash minute by minute", async ({ page }) => {
   await ready(page);
   await page.getByRole("button", { name: "Past crashes" }).click();
+  await expect(page.locator('.day-shape path[d^="M"]')).toHaveCount(4);
   await page.getByRole("button", { name: /5 Jun/ }).click();
   await expect(page.locator(".rehearsal[data-done]")).toBeVisible();
   // The level broke after 5 h 6 min. The sale lands as many minutes later as the route says.

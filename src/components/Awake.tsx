@@ -45,7 +45,7 @@ export function Dozing({ words }: { words: Words }) {
   if (may === "granted") return null;
   return (
     <>
-      {may === "denied" ? words.pinTab : words.mayDoze}{" "}
+      · {may === "denied" ? words.pinTab : words.mayDoze}{" "}
       {may === "default" && (
         <button
           className="link"

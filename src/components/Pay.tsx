@@ -50,11 +50,10 @@ function PayPanel({
       <QrCode text={zcashUri(address, zec)} label={words.scan} />
       <div className="deposit-body">
         <p>{title}</p>
-        <code>{address}</code>
-        <div className="actions">
-          {buttons}
+        <p className="pay-to">
+          <code>{address}</code>{" "}
           <button
-            className="quiet"
+            className="link"
             onClick={() =>
               navigator.clipboard.writeText(address).then(
                 () => setCopied(true),
@@ -63,11 +62,12 @@ function PayPanel({
             }
           >
             {copied ? words.copied : words.copy}
-          </button>
-          <a className="quiet" href={zcashUri(address, zec)}>
+          </button>{" "}
+          <a className="link" href={zcashUri(address, zec)}>
             {words.openWallet}
           </a>
-        </div>
+        </p>
+        {buttons && <div className="actions">{buttons}</div>}
         {children}
       </div>
     </div>

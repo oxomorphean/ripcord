@@ -23,6 +23,16 @@ async function openArm(page: Page, sentence: string) {
   await page.getByRole("button", { name: "Arm", exact: true }).click();
 }
 
+test("the watcher needs the whole amount, also when the plan sells a part", async ({ page }) => {
+  await noir(page, { known: true, shielded: 8 });
+  await openArm(page, "12 ZEC, sell half at -10%");
+  const short = page.getByText("NoirWallet can send 7.9998 ZEC after its fee. This plan needs 12.");
+  await expect(short).toBeVisible();
+  // From the wallet, only the half that is sold has to be there.
+  await page.getByRole("radio", { name: "I approve it" }).check();
+  await expect(short).toHaveCount(0);
+});
+
 test("one signature arms a live plan, and stopping sends the ZEC home", async ({ page }) => {
   const errors: string[] = [];
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));

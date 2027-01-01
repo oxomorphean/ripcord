@@ -10,7 +10,7 @@ import { chime } from "@/lib/chime";
 import { Refusal } from "@/lib/refusal";
 import { asDistances, rehearse } from "@/lib/rehearse";
 import { means, readSentence, rewrite, withAmount, writeSentence } from "@/lib/sentence";
-import { DAYS, merge, toCandles, type Day, type Series } from "@/lib/series";
+import { DAYS, file, merge, toCandles, type Day, type Series } from "@/lib/series";
 import {
   needsPage,
   PRICE_MS,
@@ -31,7 +31,7 @@ import { RehearsalChart, type Played } from "./RehearsalChart";
 import type { PayDesk } from "./Pay";
 import { Running } from "./Running";
 import { SentenceInput } from "./SentenceInput";
-import { Year } from "./Year";
+import { DayShape, Year } from "./Year";
 
 /** What a route usually keeps, until a live quote says otherwise. */
 const USUAL_COST = 0.8;
@@ -39,12 +39,6 @@ const USUAL_SECONDS = 460;
 const YEAR_HOURS = 365 * 24;
 /** The words an armed plan was written in. They stay in this browser, like the plan. */
 const SAID = "ripcord.words";
-
-async function file<T>(path: string): Promise<T> {
-  const response = await fetch(path);
-  if (!response.ok) throw new Error(path);
-  return (await response.json()) as T;
-}
 
 type Mode =
   { at: "plan" } | { at: "arm" } | { at: "days" } | { at: "rehearsal"; day: Day; series: Series };
@@ -376,7 +370,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   // The newest candle stands for today, as rendering must not read the clock.
   const today = candles.at(-1)?.[0];
   const ends = view
-    ? view.life === "watching"
+    ? view.life === "watching" && Number(view.left) > 0
       ? view.expiresAt
       : null
     : today && plan.exits.length
@@ -665,6 +659,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
               <button key={day} onClick={() => void openDay(day)}>
                 <b>{words.dayNames[day][0]}</b>
                 <span>{words.dayNames[day][1]}</span>
+                <DayShape day={day} />
               </button>
             ))}
             <button className="quiet" onClick={() => setMode({ at: "plan" })}>

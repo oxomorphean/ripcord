@@ -516,13 +516,48 @@ test("all my ZEC is a number that NoirWallet knows", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Arm", exact: true })).toBeEnabled();
 });
 
+test("keeps what is typed while the wallet's window is open", async ({ page }) => {
+  await noir(page, { shielded: 7.5 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const field = page.getByLabel("Your plan");
+  await expect(field).toHaveValue(/into USDT$/);
+  await field.fill("Keep all my ZEC, sell if it drops 15%");
+  await page.evaluate(() => {
+    const inside = window as unknown as {
+      noirwallet: { zcash: { request: (a: { method: string }) => Promise<unknown> } };
+      sayYes: () => void;
+    };
+    const { zcash } = inside.noirwallet;
+    const known = zcash.request;
+    const yes = new Promise<void>((resolve) => (inside.sayYes = resolve));
+    zcash.request = async (args) => {
+      if (args.method === "zcash_requestAccounts") await yes;
+      return known(args);
+    };
+  });
+  await page.getByRole("button", { name: "All that NoirWallet holds" }).click();
+  await field.fill("Keep all my ZEC, sell if it drops 20%");
+  await page.evaluate(() => (window as unknown as { sayYes: () => void }).sayYes());
+  await expect(field).toHaveValue("Keep 7.4998 ZEC, sell if it drops 20%");
+});
+
 test("sells what is there when the wallet holds less than the plan", async ({ page }) => {
   await noir(page, { known: true, shielded: 2.5 });
   await hold(page);
   await changePurse(page, { shielded: 1.5 });
   await page.getByRole("button", { name: "Sell now" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "does not hold enough" })).toBeVisible();
-  await page.getByRole("button", { name: "Sell 1.4998 ZEC" }).click();
+  // Pressed twice in a hurry it is still one sale, and nothing to be alarmed about.
+  await page.evaluate(() => {
+    const alarms: string[] = [];
+    Object.assign(window, { alarms });
+    new MutationObserver(() => {
+      const now = document.querySelector("[role=alert]")?.textContent;
+      if (now) alarms.push(now);
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  await page.getByRole("button", { name: "Sell 1.4998 ZEC" }).dblclick();
   await expect(page.locator(".sale")).toHaveAttribute("data-stage", "landed", { timeout: 45_000 });
   await expect(page.locator(".sale")).toContainText("1.4998 ZEC");
   const pays = (await noirCalls(page)).filter((call) => call.method === "zcash_sendTransaction");
@@ -530,6 +565,8 @@ test("sells what is there when the wallet holds less than the plan", async ({ pa
     "2",
     "1.4998",
   ]);
+  const alarms = await page.evaluate(() => (window as unknown as { alarms: string[] }).alarms);
+  expect(alarms.filter((text) => text.includes("did not work"))).toEqual([]);
 });
 
 test("ZEC that came back is sold from where it lies, less the fees, or shielded", async ({
@@ -576,12 +613,33 @@ test("asks to be left running, until the browser lets it notify", async ({ page 
     Object.defineProperty(window, "Notification", { value: note });
   });
   await hold(page);
-  await expect(page.getByText("may turn off a tab left alone for hours")).toBeVisible();
+  await expect(page.getByText("An idle tab may be turned off")).toBeVisible();
   await page.evaluate(() => {
     Object.assign(Notification, { requestPermission: async () => "granted" });
   });
   await page.getByRole("button", { name: "Allow notifications" }).click();
-  await expect(page.getByText("may turn off a tab left alone for hours")).toHaveCount(0);
+  await expect(page.getByText("An idle tab may be turned off")).toHaveCount(0);
+});
+
+test("stops asking for it once notifications are allowed elsewhere", async ({ page }) => {
+  // Arming asks the browser too, and the answer comes after the hint has appeared.
+  await page.addInitScript(() => {
+    const note = { permission: "default", requestPermission: async () => "default" };
+    Object.defineProperty(window, "Notification", { value: note });
+    const status = new EventTarget();
+    const query = async () => status;
+    Object.defineProperty(navigator, "permissions", { value: { query } });
+    Object.assign(window, {
+      allow: () => {
+        note.permission = "granted";
+        status.dispatchEvent(new Event("change"));
+      },
+    });
+  });
+  await hold(page);
+  await expect(page.getByText("An idle tab may be turned off")).toBeVisible();
+  await page.evaluate(() => (window as unknown as { allow: () => void }).allow());
+  await expect(page.getByText("An idle tab may be turned off")).toHaveCount(0);
 });
 
 /** The wallet shows its window, and nobody answers it. */

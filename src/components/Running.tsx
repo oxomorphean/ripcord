@@ -118,11 +118,7 @@ export function Running({
         </p>
         {needsPage(view) && !out && !asked && Number(view.left) > 0 && (
           <p className="hint">
-            {words.keepOpen} <Ringable words={words} /> <Awake words={words} {...awake} />
-          </p>
-        )}
-        {needsPage(view) && !out && !asked && Number(view.left) > 0 && (
-          <p className="hint doze">
+            {words.keepOpen} <Ringable words={words} /> <Awake words={words} {...awake} />{" "}
             <Dozing words={words} />
           </p>
         )}

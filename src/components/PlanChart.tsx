@@ -134,10 +134,16 @@ export function PlanChart({
 
   // The price stands ahead of its line, where nothing is drawn yet, and above it where the money is.
   const ahead = headX + 74 < labelX;
+  // Ahead of it a level or the money already sold may run through the very same height.
+  const struck = levels.some((level) =>
+    [level.fired?.manual ? null : level.price, level.fired && level.fired.price].some(
+      (line) => line && Math.abs(y(line) - headY) < 10,
+    ),
+  );
   const last = headX > traceEnd - 24;
 
   // Right after arming, the price is still written where "armed" would stand.
-  const crowded = headX < nowX + 80 && headY - 8 < top;
+  const crowded = headX < nowX + 80 && headY - (struck && !outside ? 27 : 8) < top;
 
   const place = (at: number) =>
     ({ transform: `translateY(${at}px)`, "--from": `${y(price)}px` }) as CSSProperties;
@@ -373,7 +379,7 @@ export function PlanChart({
             <text
               className="now-price"
               x={headX + (!running ? -12 : ahead ? 12 : last ? 8 : 0)}
-              y={headY + (running && ahead ? 5 : -14)}
+              y={headY + (running && ahead && (outside || !struck) ? 5 : -14)}
               textAnchor={running && ahead ? "start" : running && !last ? "middle" : "end"}
             >
               {formatPrice(price)}

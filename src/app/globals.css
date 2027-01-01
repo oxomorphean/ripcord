@@ -599,6 +599,7 @@ header {
 
 .link {
   justify-self: start;
+  text-decoration: none;
   font-size: 14px;
   color: var(--soft);
   border-bottom: 1px solid var(--line);
@@ -631,6 +632,20 @@ header {
   font-size: 16px;
   font-weight: 600;
   color: var(--ink);
+}
+
+.day-shape {
+  width: 100%;
+  height: 28px;
+  margin-top: 8px;
+}
+
+.day-shape path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }
 
 .days .quiet {
@@ -818,6 +833,14 @@ header .viewer button::after {
 
 .running-state > .actions {
   margin-left: auto;
+}
+
+/* The buttons stay beside the state, whatever there is to say below it. */
+.running-state > .hint,
+.running-state > .error {
+  order: 1;
+  flex-basis: 100%;
+  line-height: 1.6;
 }
 
 .state {
@@ -1102,6 +1125,13 @@ header .viewer button::after {
   color: var(--ink);
 }
 
+.pay-to {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+}
+
 .pay-facts {
   display: flex;
   flex-wrap: wrap;
@@ -1191,7 +1221,8 @@ header .viewer button::after {
     grid-template-columns: 1fr 1fr;
   }
   .days button:not(.quiet) {
-    align-content: start;
+    /* Their lines stand at one height, also when a name takes two rows. */
+    grid-template-rows: auto 1fr auto;
     padding: 12px 14px;
   }
   .days .quiet {
@@ -1218,8 +1249,4 @@ header .viewer button::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
-}
-
-.doze:empty {
-  display: none;
 }

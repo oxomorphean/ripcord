@@ -9,6 +9,13 @@ export interface Series {
   bars: [number, number, number][];
 }
 
+/** One of the files with prices that come with the page. */
+export async function file<T = Series>(path: string): Promise<T> {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(path);
+  return (await response.json()) as T;
+}
+
 export function toCandles(series: Series): Candle[] {
   return series.bars.map(([high, low, close], i) => [
     series.at + i * series.step,
