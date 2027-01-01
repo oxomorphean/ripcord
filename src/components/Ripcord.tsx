@@ -254,6 +254,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
                 {name}
               </button>
             ))}
+            {peeking && <p className="peeked">{words.peeked}</p>}
           </div>
         )}
       </section>
@@ -294,7 +295,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
         <div className="chart" />
       )}
 
-      <section className="under" ref={under} tabIndex={-1}>
+      <section className="under" data-peeked={peeking || undefined} ref={under} tabIndex={-1}>
         {mode.at === "rehearsal" && run ? (
           <Verdict
             run={run}
@@ -310,6 +311,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
           <Outside
             words={words}
             sold={real.some((x) => x.stage !== "ask" || x.returned > 0)}
+            practised={Boolean(view?.practice && view.sales.length)}
             told={real.some((x) => x.offer || x.stage !== "ask" || x.returned > 0)}
             sealed={sealed}
             kept={kept}

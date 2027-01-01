@@ -237,6 +237,7 @@ header {
 }
 
 .others {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 4px 20px;
@@ -245,8 +246,16 @@ header {
   color: var(--soft);
 }
 
-.others[data-hidden] {
+.others[data-hidden],
+.under[data-peeked] .facts {
   visibility: hidden;
+}
+
+.peeked {
+  position: absolute;
+  inset: 4px 0 auto;
+  color: var(--ink);
+  visibility: visible;
 }
 
 .others button {
@@ -1215,6 +1224,10 @@ header .viewer button::after {
   }
   .top {
     padding-top: 12px;
+  }
+  /* Two rows, like the sentence that they stand for. */
+  .redacted i:last-child {
+    display: none;
   }
   .redacted {
     inset: 12px 0 0;

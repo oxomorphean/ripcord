@@ -5,10 +5,10 @@ import type { Traces } from "./view";
 export type Locale = "en" | "vi";
 
 const dayOf = (at: number, locale: Locale) =>
-  new Date(at).toLocaleDateString(
-    "en-GB",
-    locale === "en" ? { day: "numeric", month: "short" } : { day: "numeric", month: "numeric" },
-  );
+  new Date(at).toLocaleDateString(locale === "en" ? "en-GB" : "vi", {
+    day: "numeric",
+    month: locale === "en" ? "short" : "numeric",
+  });
 /** From when to when, with the day named twice only if the night lies between. */
 function span(from: number, to: number, locale: Locale): string {
   const [start, end] = [from, to].map((at) =>
@@ -44,7 +44,7 @@ const en = {
   touchedBody: (n: number, back: number, further: number) =>
     n === 0
       ? "never hit"
-      : `hit ${n}×, then up to ${further}% lower, ${back === n ? "all" : back} back in 30 days`,
+      : `hit ${n}×, fell up to ${further}% more, ${back === n ? "all" : back} recovered in 30 days`,
   date: (at: number) => dayOf(at, "en"),
   arm: "Arm",
   practise: "Arm in practice",
@@ -54,9 +54,9 @@ const en = {
   back: "Back",
   dayNames: {
     "2026-06-05": ["5 Jun", "fell 45% in 7 hours"],
-    "2026-12-04": ["4 Dec", "rose 9%, then fell 21%"],
+    "2026-12-04": ["4 Dec", "rose 8%, then fell to −14%"],
     "2026-08-22": ["22 Aug", "a one-minute flash to 692"],
-    "2026-02-05": ["5 Feb", "fell 17%, then came back"],
+    "2026-02-05": ["5 Feb", "touched −16%, then came back"],
   } as Record<Day, [string, string]>,
   replay: (minutes: number) =>
     minutes
@@ -70,10 +70,10 @@ const en = {
   versusHold: "Against holding",
   noExit: "The stop never fired",
   notSold: "not sold",
-  flash: "The price was under the stop for less than the hold time, so nothing was sold.",
+  flash: "Under the stop too briefly, so nothing was sold.",
   problems: {
     no_amount: "How much ZEC?",
-    no_exit: "At what price?",
+    no_exit: "At what price, in dollars?",
     too_many: "Four levels at most",
     already_crossed: "The price is already past that level",
     too_close: "Too close to the price: it would sell at once",
@@ -85,7 +85,9 @@ const en = {
   } as Record<Problem, string>,
   outsideBefore: "Nothing yet. After a sale:",
   outsideFunded: "Your payment when you make it, the rest after a sale:",
+  outsidePractised: "Practice leaves no trace. A real sale shows:",
   outsideTitle: "What the chains show",
+  peeked: "What everyone else sees",
   outsideRows: (
     { payments, payouts, back }: Traces,
     zec: string,
@@ -207,7 +209,7 @@ const en = {
   approve: "Approve the sale",
   approveNoir: "Sell with NoirWallet",
   approveOther: "Pay from another wallet",
-  atLeast: (dollars: string, into: string) => `never under ${dollars} ${into}`,
+  atLeast: (dollars: string, into: string) => `at least ${dollars} ${into}, or your ZEC back`,
   fresh: (s: number) => `good for ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`,
   again: "New address",
   sent: "I have sent it",
@@ -342,9 +344,9 @@ const vi: Words = {
   back: "Quay lại",
   dayNames: {
     "2026-06-05": ["5/6", "rơi 45% trong 7 giờ"],
-    "2026-12-04": ["4/12", "lên 9% rồi rơi 21%"],
+    "2026-12-04": ["4/12", "lên 8% rồi xuống −14%"],
     "2026-08-22": ["22/8", "sập một phút xuống 692"],
-    "2026-02-05": ["5/2", "rơi 17% rồi hồi lại"],
+    "2026-02-05": ["5/2", "chạm −16% rồi hồi lại"],
   },
   replay: (minutes) =>
     minutes ? `Giá thật, bán ${minutes} phút sau khi chạm mức` : "Giá thật từng phút",
@@ -354,12 +356,12 @@ const vi: Words = {
   lowest: "Đáy sau đó",
   dayEnd: "Cuối ngày",
   versusHold: "So với giữ nguyên",
-  noExit: "Lệnh không khớp",
+  noExit: "Lệnh không kích hoạt",
   notSold: "không bán",
   flash: "Giá nằm dưới mức cắt chưa đủ lâu nên không bán.",
   problems: {
     no_amount: "Bao nhiêu ZEC?",
-    no_exit: "Bán ở mức nào?",
+    no_exit: "Bán ở giá bao nhiêu đô?",
     too_many: "Nhiều nhất bốn mức giá",
     already_crossed: "Giá đã qua mức đó rồi",
     too_close: "Quá sát giá hiện tại, sẽ bán ngay",
@@ -371,7 +373,9 @@ const vi: Words = {
   },
   outsideBefore: "Chưa thấy gì. Sau khi bán:",
   outsideFunded: "Khoản ZEC khi bạn nạp, phần còn lại sau khi bán:",
+  outsidePractised: "Chạy thử không để lại dấu vết. Bán thật sẽ thấy:",
   outsideTitle: "Trên chuỗi thấy gì",
+  peeked: "Người ngoài chỉ thấy thế này",
   outsideRows: ({ payments, payouts, back }, zec, dollars, sealed) => [
     [
       "Zcash",
@@ -400,8 +404,8 @@ const vi: Words = {
   ],
   outsideNote: (sealed, kept, told) =>
     [
-      "So số lượng và thời điểm vẫn có thể nối hai khoản với nhau.",
-      sealed ? "Người vận hành NEAR xem được sổ kín." : "Lần đổi tiền công khai trên NEAR.",
+      "Ai so số lượng và thời điểm vẫn có thể nối hai khoản này.",
+      sealed ? "Người vận hành NEAR xem được sổ kín." : "Giao dịch đổi vẫn công khai trên NEAR.",
       !kept
         ? "Người chạy máy chủ này đọc được lệnh."
         : told
@@ -427,7 +431,7 @@ const vi: Words = {
   drop: "Cho giá rơi",
   lift: "Cho giá lên",
   madeUp: "Giá giả định",
-  armed: "đặt lệnh",
+  armed: "lúc đặt lệnh",
   checking: (s, asks) => `Đã qua mức, ${s} giây nữa ${asks ? "hỏi bạn" : "bán"}`,
   stopLive: "Dừng và trả ZEC",
   stray: (address, to) =>
@@ -465,7 +469,7 @@ const vi: Words = {
   until: (at) => `đến ${dayOf(at, "vi")}`,
   unwatched: (from, to) =>
     `Không ai canh lúc ${span(from, to, "vi")}: máy canh đã ngủ hoặc không có giá.`,
-  keepOpen: "Trang này canh giá: hãy để trang mở và máy đừng ngủ.",
+  keepOpen: "Trang này canh giá: đừng đóng trang, đừng để máy ngủ.",
   touchToRing: "Bấm một lần vào trang để trang được phép kêu.",
   mayDoze: "Tab để lâu có thể bị tắt, trừ khi được gửi thông báo.",
   pinTab: "Tab để lâu có thể bị tắt, hãy ghim tab này.",
@@ -476,7 +480,7 @@ const vi: Words = {
   checkWallet: "Ví đã được hỏi trả một lần. Hãy xem trong ví trước khi trả lại.",
   keepOpenDone: "Giá đã chạm mức của bạn. Hãy duyệt bán.",
   selling: "Đang bán",
-  byHand: "Bán tay",
+  byHand: "Tự bán",
   send: (zec) => `Gửi ${zec} ZEC`,
   refundTo: "Nếu đổi không thành, ZEC trả về",
   sellNow: "Bán ngay",
@@ -490,7 +494,7 @@ const vi: Words = {
   approve: "Duyệt bán",
   approveNoir: "Bán bằng NoirWallet",
   approveOther: "Trả từ ví khác",
-  atLeast: (dollars, into) => `không dưới ${dollars} ${into}`,
+  atLeast: (dollars, into) => `ít nhất ${dollars} ${into}, hoặc trả lại ZEC`,
   fresh: (s) => `còn hiệu lực ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`,
   again: "Địa chỉ mới",
   sent: "Tôi đã gửi",
@@ -501,7 +505,7 @@ const vi: Words = {
     spent <= usual ? `, ${spent} trên khoảng ${usual} phút` : `, đã ${spent} phút`,
   minutes: (n) => `khoảng ${n} phút`,
   askTitle: "Duyệt bán",
-  address: "Ví nhận đô",
+  address: "Ví nhận tiền",
   addressHint: "0x… trên BNB Chain, nên dùng ví mới",
   returnTo: "ZEC trả lại về ví",
   returnHint: "t1… NEAR chỉ gửi được loại này",

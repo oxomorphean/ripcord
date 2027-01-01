@@ -62,8 +62,15 @@ export function RehearsalChart({
   const right = narrow ? 84 : 128;
   const plot = Math.max(1, width - right);
   const { low, high } = useMemo(() => {
-    const min = Math.min(...run.closes);
-    const max = Math.max(...run.closes, ...run.value);
+    const lowest = Math.min(...run.closes);
+    const highest = Math.max(...run.closes, ...run.value);
+    const range = highest - lowest;
+    // A level the day came nowhere near would press the day itself flat.
+    const near = run.levels
+      .flat()
+      .filter((level) => level !== null && level > lowest - range && level < highest + range);
+    const min = Math.min(lowest, ...(near as number[]));
+    const max = Math.max(highest, ...(near as number[]));
     const pad = (max - min) * 0.1;
     return { low: min - pad, high: max + pad };
   }, [run]);
@@ -71,12 +78,17 @@ export function RehearsalChart({
   const y = (value: number) => bottom - ((value - low) / (high - low)) * (bottom - top);
 
   const first = run.exits.find((exit) => exit.bar <= bar);
+  /** Every few minutes by their lowest and highest price, so that a one-minute flash is not skipped. */
   const path = (values: number[], from: number, to: number) => {
-    let out = "";
-    const stride = Math.max(1, Math.floor(total / Math.max(1, plot)));
-    for (let i = from; i <= to; i += i + stride > to && i !== to ? to - i : stride)
-      out += `${out ? "L" : "M"}${x(i).toFixed(1)} ${y(values[i]).toFixed(1)}`;
-    return out;
+    const stride = Math.max(1, Math.floor(total / plot));
+    const drawn = new Set([from]);
+    for (let i = from; i <= to; i += stride) {
+      const few = values.slice(i, Math.min(i + stride, to + 1));
+      const ends = [few.indexOf(Math.min(...few)), few.indexOf(Math.max(...few))];
+      ends.sort((a, b) => a - b).forEach((end) => drawn.add(i + end));
+    }
+    const points = [...drawn.add(to)].map((i) => `${x(i).toFixed(1)} ${y(values[i]).toFixed(1)}`);
+    return `M${points.join("L")}`;
   };
   const priceLine = path(run.closes, 0, bar);
   const heldLine = first ? path(run.value, first.bar, bar) : "";

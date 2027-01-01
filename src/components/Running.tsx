@@ -132,9 +132,7 @@ export function Running({
             )}
           </p>
         )}
-        {view.practice && view.sales.length > 0 && !market?.live && (
-          <p className="hint">{words.practiceSale}</p>
-        )}
+        {view.practice && !market?.live && <p className="hint">{words.practiceSale}</p>}
         {ending && <p className="hint">{words.ending}</p>}
         {(ending || life === "done") && view.stray && (
           <p className="hint">

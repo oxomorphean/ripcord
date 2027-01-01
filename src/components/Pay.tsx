@@ -54,8 +54,13 @@ function PayPanel({
   buttons?: ReactNode;
   children?: ReactNode;
 }) {
+  const panel = useRef<HTMLDivElement>(null);
+  // On a low window the code would be cut in half, and no camera reads half a code.
+  useEffect(() => {
+    panel.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   return (
-    <div className="deposit">
+    <div className="deposit" ref={panel}>
       <QrCode text={zcashUri(address, zec)} label={words.scan} />
       <div className="deposit-body">
         <p>{title}</p>

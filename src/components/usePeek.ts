@@ -23,7 +23,7 @@ export function usePeek(ready: boolean): boolean {
     const hide = setTimeout(() => {
       over.current = true;
       setPeeking(false);
-    }, 2_800);
+    }, 4_000);
     return () => {
       clearTimeout(show);
       clearTimeout(hide);

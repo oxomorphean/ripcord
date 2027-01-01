@@ -28,7 +28,11 @@ test("shows by itself, once, what everyone else sees", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByLabel("Your plan")).toHaveValue(EXAMPLE, { timeout: 15_000 });
   await expect(page.locator(".redacted i")).toHaveCount(6);
+  await expect(page.getByText("What everyone else sees")).toBeVisible();
+  // How often the level was hit would give it away.
+  await expect(page.locator(".facts")).toBeHidden();
   await expect(page.locator(".redacted i")).toHaveCount(0);
+  await expect(page.locator(".facts")).toBeVisible();
   await expect(page.getByText("only you know")).toBeVisible();
   // Not for somebody who has begun to do something.
   await page.reload();
@@ -95,7 +99,7 @@ test("says what is missing instead of guessing", async ({ page }) => {
   await expect(page.getByText("How much ZEC?")).toBeVisible();
   await expect(arm).toBeDisabled();
   await field.fill("12 ZEC");
-  await expect(page.getByText("At what price?")).toBeVisible();
+  await expect(page.getByText("At what price, in dollars?")).toBeVisible();
   await field.fill("12 ZEC, stop 99000");
   await expect(arm).toBeDisabled();
 });
@@ -187,6 +191,18 @@ test("plays a real crash minute by minute", async ({ page }) => {
   await page.getByRole("button", { name: "Another day" }).click();
   await page.getByRole("button", { name: /22 Aug/ }).click();
   await expect(page.getByText("The stop never fired")).toBeVisible();
+});
+
+test("a phone does not leave out the one minute that counts", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await ready(page);
+  await page.getByRole("button", { name: "Past crashes" }).click();
+  await page.getByRole("button", { name: /5 Feb/ }).click();
+  await expect(page.getByText("Under the stop too briefly")).toBeVisible();
+  const line = (await page.locator(".rehearsal .price-line").boundingBox())!;
+  const level = Number(await page.locator(".rehearsal .level-line").getAttribute("y1"));
+  const top = (await page.locator(".rehearsal svg").boundingBox())!.y;
+  expect(line.y + line.height - top).toBeGreaterThan(level);
 });
 
 test("plays a day also when the first frame is older than the click", async ({ page }) => {
