@@ -15,8 +15,18 @@ export interface Amounts {
 
 // "1/2 ZEC" is half a coin. Reading only the 2 would sell four times too much.
 const ZEC = new RegExp(
-  String.raw`(?<![\w.,$/])(?:(\d+)\s+(?=\d+\s?/))?(${NUMBER})(?:\s?/\s?(\d{1,3}))?\s*(?:zec|zcash)\b`,
+  String.raw`(?<![\w.,$/])(?:(\d+)\s+(?=\d+\s?/))?(${NUMBER})(?:\s?/\s?(\d{1,3}))?\s*(k)?\s*(?:(?:con|dong|coins? of)\s+)?\$?(?:zecs?|zcash|z-cash)\b`,
   "g",
+);
+/** "1 ZEC = 850" is the price of one. */
+const ONE = new RegExp(
+  String.raw`^\s*(?:=|(?:is|costs?|con|${["ve", "xuong", "len", "cham", "dat", "duoi", "tren"].join("|")}|hits?|falls?|drops?|goes|reaches)\b)`,
+);
+/** "10-12 ZEC", "12+3 ZEC". */
+const SUM = /\d\s*[-+–]\s*$/;
+/** What stands behind the piece in "3 ZEC out of 12". */
+const OUT_OF = new RegExp(
+  String.raw`^\s+(?:out of|of|trong(?: (?:so|tong))?)\s+(?:my\s+)?(${NUMBER})(?![\d.,]*\d|\s*(?:%|days?|weeks?|months?|ngay|tuan|thang|gio|h|nam)\b|\s*%)(?!\s*(?:zec|zcash))`,
 );
 /** What stands before the whole in "5 of my 12 ZEC". */
 const OF_IT = new RegExp(
@@ -37,12 +47,25 @@ export function findAmounts(text: Text): { amounts: Part[]; whole: Part | null; 
   const amounts: Part[] = [];
   const pieces: Part[] = [];
   let whole: Part | null = null;
-  for (const match of text.folded.matchAll(ZEC)) {
-    const [, ones, top, under] = match;
-    const value = Number(ones ?? 0) + readAmount(top, text) / Number(under ?? 1);
+  const all = [...text.folded.matchAll(ZEC)];
+  for (const match of all) {
+    const [, ones, top, under, thousands] = match;
+    const value = thousands
+      ? readNumber(top, 1) * 1000
+      : Number(ones ?? 0) + readAmount(top, text) / Number(under ?? 1);
     if (!(value > 0 && value <= 1_000_000)) continue;
     const part = { value, start: match.index, end: match.index + match[0].length };
     text.claim(part);
+    if (value === 1 && all.length > 1 && ONE.test(text.after(part.end))) continue;
+    if (SUM.test(text.before(part.start))) return { amounts: [], whole: null, pieces: [] };
+    const out = OUT_OF.exec(text.after(part.end));
+    if (out && !whole) {
+      const end = part.end + out[0].length;
+      whole = { value: readAmount(out[1], text), start: end - out[1].length, end };
+      text.claim(whole);
+      pieces.push(part);
+      continue;
+    }
     const of = OF_IT.exec(text.before(part.start));
     if (!of || whole) {
       amounts.push(part);

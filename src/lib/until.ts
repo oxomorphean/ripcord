@@ -1,6 +1,6 @@
 import { MAX_DAYS } from "./plan";
 import { NUMBER, readNumber } from "./sentence/numbers";
-import type { Text } from "./sentence/text";
+import type { Place, Text } from "./sentence/text";
 
 /** Reads "until Friday", "till January 15", "đến ngày 15/1". The text comes without accents. */
 
@@ -9,7 +9,7 @@ const WEEKDAYS: Record<string, number> = {
   "mon(?:day)?|thu (?:hai|2)": 1,
   "tue(?:s|sday)?|thu (?:ba|3)": 2,
   "wed(?:nesday)?|thu (?:tu|4)": 3,
-  "thu(?:rs|rsday)?|thu (?:nam|5)": 4,
+  "thu(?:rs|rsday)?(?! (?:sau|6|bay|7))|thu (?:nam|5)": 4,
   "fri(?:day)?|thu (?:sau|6)": 5,
   "sat(?:urday)?|thu (?:bay|7)": 6,
 };
@@ -17,10 +17,18 @@ const MONTHS =
   "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
 const NAMES = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
-const LEAD = String.raw`\b(?:until|till|through|by|den|toi|het)\s+(?:the\s+|het\s+|ngay\s+)*`;
+const MONTHS_VI = ["gieng|mot", "hai", "ba", "tu", "nam", "sau", "bay", "tam", "chin", "muoi"];
+
+const LEAD =
+  String.raw`\b(?:until|till|through|by|before|expires?(?: on)?|den|toi|het)\s+(?:the\s+|het\s+|ngay\s+)*` +
+  // "Friday, January 15" is that day, whatever its name.
+  String.raw`(?:(?:${Object.keys(WEEKDAYS).join("|")}),?\s+(?:ngay\s+)?(?=\d|(?:${MONTHS})\b))?`;
 const DATE = [
   String.raw`(?<iso>\d{4}-\d{2}-\d{2})`,
   String.raw`(?<tomorrow>tomorrow|mai)`,
+  String.raw`(?<nextMonth>next month|thang sau)`,
+  String.raw`(?<dotted>\d{1,2}[.-]\d{1,2}[.-]\d{4})`,
+  String.raw`(?<day4>\d{1,2}) thang (?<spoken>${MONTHS_VI.join("|")})`,
   String.raw`(?:end of (?:the |this )?month|(?:cuoi )?thang(?: nay)?(?!\s*\d))`,
   String.raw`(?:end of (?:the |this )?week|(?:cuoi )?tuan(?: nay)?)`,
   String.raw`end of (?<whole>${MONTHS})`,
@@ -57,6 +65,11 @@ export function readUntil(text: string, now: Date): Until | null {
   const today = midnight(now);
   const year = today.getFullYear();
   const said = match.groups ?? {};
+  if (said.dotted) {
+    // "10.02.2027" is written day first wherever it is written with dots.
+    const [d, m, y] = said.dotted.split(/[.-]/);
+    Object.assign(said, { iso: `${y}-${m}-${d}` });
+  }
   const monthOf = (name: string) => NAMES.indexOf(name.slice(0, 3));
   /** This year, or the next one when that day has passed. */
   const next = (month: number, day: number) => {
@@ -67,7 +80,13 @@ export function readUntil(text: string, now: Date): Until | null {
 
   let date: Date | null;
   const only = Number(said.only ?? said.onlyDay ?? 0);
-  if (said.tomorrow) date = new Date(year, today.getMonth(), today.getDate() + 1);
+  if (said.nextMonth) date = new Date(year, today.getMonth() + 1, 1);
+  else if (said.spoken)
+    date = next(
+      MONTHS_VI.findIndex((names) => names.split("|").includes(said.spoken)),
+      Number(said.day4),
+    );
+  else if (said.tomorrow) date = new Date(year, today.getMonth(), today.getDate() + 1);
   else if (said.iso) {
     const [y, m, d] = said.iso.split("-").map(Number);
     date = new Date(y, m - 1, d);
@@ -110,18 +129,30 @@ export function readUntil(text: string, now: Date): Until | null {
 /** "for two weeks", "trong một tháng". */
 const COUNTS = ["a|an|one|mot", "two|hai", "three|ba", "four|bon", "five|nam", "six|sau"];
 const SPOKEN = new RegExp(
-  String.raw`\b(?:for|within|next|trong(?: vong)?)\s+(?:the next\s+)?(${COUNTS.join("|")})\s+(days?|weeks?|months?|ngay|tuan|thang)\b(?!\s+nay\b)`,
+  String.raw`\b(?:for|within|next|trong(?: vong)?)\s+(?:the next\s+)?(${COUNTS.join("|")})\s+(days?|weeks?|months?|years?|ngay|tuan|thang|nam|fortnight)\b(?!\s+(?:nay|ago|truoc|roi)\b)`,
 );
 /** "for 30 days", "trong 2 tuan". */
 const LASTS = new RegExp(
-  String.raw`(?<![\w.,$])(${NUMBER})\s*(d|days?|weeks?|months?|h|hours?|ngay|tuan|thang|gio)\b(?!\s+nay\b)`,
+  String.raw`(?<![\w.,$])(${NUMBER})\s*(d|days?|weeks?|months?|years?|h|hours?|ngay|tuan|thang|nam|gio)\b(?!\s+(?:nay|ago|truoc|roi)\b)`,
 );
 const UNITS: [RegExp, number][] = [
+  [/^(?:y|nam)/, 365],
+  [/^f/, 14],
   [/^(?:w|tu)/, 7],
   [/^(?:m|th)/, 30],
   [/^(?:h|g)/, 1 / 24],
 ];
 const daysIn = (unit: string) => UNITS.find(([name]) => name.test(unit))?.[1] ?? 1;
+
+/** Words for an end that was not understood, like "until summer", and not "until it hits 900". */
+const UNREAD =
+  /\b(?:(?:until|till|expires?)\b(?!(?:(?![,.;](?:\s|$)).)*(?:\$|%|\b(?:hits?|reach(?:es)?|drops?|falls?|goes|rises?|breaks?|touch(?:es)?|climbs?)\b|\b\d{3,}(?:[.,]\d+)?(?:$|[\s,.;])))|(?:den|toi) (?:tet|he|ram|dau|giua|cuoi|(?:ngay|thang|tuan|nam)\b)|(?:for|trong)(?: a| mot)? (?:half|nua)(?: an?)? (?:year|month|week|nam|thang|tuan)\b|(?:before|by) (?:christmas|summer|winter|spring|autumn|new year|next year))/;
+
+/** Where the words for an end stand that nobody can read. */
+export function findUnreadEnd(text: Text): Place | null {
+  const match = UNREAD.exec(text.folded);
+  return match && { start: match.index, end: match.index + match[0].length };
+}
 
 /** How long the plan lasts, said as a date or as a time. */
 export function readDays(text: Text, now: Date): Until | null {
@@ -141,6 +172,6 @@ export function readDays(text: Text, now: Date): Until | null {
   return {
     start: spoken.index,
     end: spoken.index + spoken[0].length,
-    days: count * daysIn(spoken[2]),
+    days: Math.min(MAX_DAYS, count * daysIn(spoken[2])),
   };
 }

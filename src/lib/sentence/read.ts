@@ -1,12 +1,12 @@
-import { DEFAULT_DAYS, type Exit, type Plan } from "../plan";
-import { readDays } from "../until";
+import { DEFAULT_DAYS, type Exit, type Plan, type Problem } from "../plan";
+import { findUnreadEnd, readDays } from "../until";
 import { findAmounts, settleAmounts } from "./amounts";
 import { findHints } from "./hints";
 import { ignore } from "./ignore";
 import { findFigures, sortFigures } from "./levels";
 import { NUMBER } from "./numbers";
 import { findShares, shareOut, toExits } from "./shares";
-import { Text, type Place } from "./text";
+import { Text, type Place, type Word } from "./text";
 
 /**
  * Reads a plan out of a sentence, in English or Vietnamese, on the reader's own device.
@@ -28,6 +28,8 @@ export interface Span extends Place {
 export interface Reading {
   plan: Plan;
   spans: Span[];
+  /** What the sentence says that no plan can show. Nothing may be armed before it is settled. */
+  asks: Problem[];
 }
 
 /**
@@ -44,7 +46,8 @@ export function readSentence(
   const places: number[] = [];
   let plain = "";
   for (let i = 0; i < input.length; i += 1) {
-    const blank = /\s/.test(input[i]);
+    // Pages also paste blanks without any width.
+    const blank = /[\s\u200b-\u200d\u2060\ufeff]/.test(input[i]);
     if (blank && (!plain || plain.endsWith(" "))) continue;
     // "1 250" is one number.
     const [before, after] = [plain, input.slice(i + 1, i + 12)];
@@ -52,9 +55,10 @@ export function readSentence(
     plain += blank ? " " : input[i];
     places.push(i);
   }
-  const { plan, spans } = readPlain(new Text(plain), price, new Date(now));
+  const { plan, spans, asks } = readPlain(new Text(plain), price, new Date(now));
   return {
     plan,
+    asks: [...new Set(asks)],
     spans: spans.map((span) => ({
       ...span,
       start: places[span.start],
@@ -75,14 +79,19 @@ function readPlain(text: Text, price: number | null, now: Date): Reading {
     text.claim(home);
   }
   const found = findAmounts(text);
+  const { named: ignored, asks } = ignore(text);
   const until = readDays(text, now);
+  const unread = until ? null : findUnreadEnd(text);
   if (until) {
     mark("days", until);
     text.claim(until);
+  } else if (unread) {
+    text.claim(unread);
+    asks.push("no_end");
   }
-  const ignored = ignore(text);
   const dollars = findDollars(text);
-  if (dollars) mark("into", dollars);
+  if (dollars === "unclear") asks.push("which_dollar");
+  else if (dollars) mark("into", dollars);
 
   const hints = findHints(text);
   const figures = findFigures(text, price, hints, ignored("where a move starts"));
@@ -103,28 +112,60 @@ function readPlain(text: Text, price: number | null, now: Date): Reading {
     return { side, level, share, trailing };
   });
   spans.sort((a, b) => a.start - b.start);
+  if (isVague(text) || (whole && pieces.some((piece) => piece.value > whole.value)))
+    asks.push("no_share");
 
   const plan: Plan = {
     amount: whole && Math.round(whole.value * 1e8) / 1e8,
     exits,
-    into: dollars?.text === "usdc" ? "USDC" : "USDT",
+    into: dollars !== "unclear" && dollars?.text === "usdc" ? "USDC" : "USDT",
     days: until?.days ?? DEFAULT_DAYS,
     address: home ? text.typed.slice(home.start, home.end) : null,
   };
-  return { plan, spans };
+  return { plan, spans, asks };
+}
+
+/** Says that not all is sold, and not how much. */
+const VAGUE = new RegExp(
+  String.raw`\b(?:sell|dump|swap|ban|xa|chot)\s+(?:about\s+|khoang\s+)?(?:some|most|a (?:bit|little|few|part)|part|several|mot it|mot phan(?! \w+\s+(?:khi|neu|o)\b)|bot|gan het|phan lon|vai)\b` +
+    // Figures in words are not read.
+    String.raw`|\b(?:sell|dump|swap)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b(?!\s+(?:thirds?|quarters?|half|fifth|tenth))` +
+    String.raw`|\bban\s+(?:hai|ba|bon|nam|sau|bay|tam|chin|muoi)\b(?!\s+phan)` +
+    String.raw`|\b(?:sell|dump|ban|xa)\s+(?:${NUMBER}\s*(?:con|cai|dong)\b(?!\s+(?:zec|${NUMBER}))|(?:[1-9]\d\d|1[1-9]\d)\s*%)` +
+    String.raw`|\bsell\s+[^,.;]*?\bnow\b(?!\s*(?:at|if|when))|\bban ngay ${NUMBER}`,
+);
+function isVague(text: Text): boolean {
+  const match = VAGUE.exec(text.folded);
+  return match !== null && text.free({ start: match.index, end: match.index + 1 });
 }
 
 const PRICED = new RegExp(String.raw`${NUMBER}\s*(?:usdt|usdc|usd|dollars?|do la|dola|do)\b`, "g");
 const DOLLARS = /\b(?:usdc|usdt|tether|dollars?|usd|do la|dola|do)\b/g;
+const INTO = /\b(?:into|to|sang|thanh|ra|lay|nhan)\s+(?:het\s+)?$/;
+const OTHER_TOKEN =
+  /\b(?:into|to|sang|thanh|lay|nhan)\s+(?:btc|bitcoin|eth|ethereum|bnb|sol|solana|dai|busd|fdusd|eur|euros?|xmr|monero|vnd)\b/;
 
-/** "800 usdt" is a price; only a token with no figure in front of it is what the reader receives. */
-function findDollars(text: Text) {
+/**
+ * The dollars the reader wants. "800 usdt" is a price, and "ZEC/USDT" is the name of a market; of
+ * what is left, a token after "into" counts before any other, and a token before a mere "dollars".
+ */
+function findDollars(text: Text): Word | "unclear" | undefined {
+  if (OTHER_TOKEN.test(text.folded)) return "unclear";
   const priced = text.matches(PRICED);
-  return text.matches(DOLLARS).find((word) => {
+  const named = text.matches(DOLLARS).filter((word) => {
     // "đô" is dollars; "đó", "độ" and the English "do" are not.
     const dollars =
       !word.text.startsWith("do") ||
       /^(?:dollars?|đô(?: la)?|đôla|do la|dola)$/.test(text.said(word));
-    return dollars && !priced.some((price) => word.start >= price.start && word.end <= price.end);
+    return (
+      dollars &&
+      !priced.some((price) => word.start >= price.start && word.end <= price.end) &&
+      !/(?:zec\s?[/-]\s?|\b(?:not|khong)(?: lay| into)? )$/.test(text.before(word.start))
+    );
   });
+  const tokens = named.filter((word) => /^(?:usdc|usdt|tether)$/.test(word.text));
+  const led = tokens.filter((word) => INTO.test(text.before(word.start)));
+  const best = led.length ? led : tokens.length ? tokens : named;
+  const isCircle = (word: Word) => word.text === "usdc";
+  return best.some(isCircle) && !best.every(isCircle) ? "unclear" : best[0];
 }

@@ -1,4 +1,5 @@
-import { ACTS } from "./lexicon";
+import type { Problem } from "../plan";
+import { ACTS, NOT } from "./lexicon";
 import { MONEY, NUMBER } from "./numbers";
 import type { Text, Word } from "./text";
 
@@ -12,6 +13,8 @@ interface Rule {
   example: string;
   /** All it matches is ignored, or only its last group if that is called `figure`. */
   pattern: RegExp;
+  /** The plan would not be what the owner said without it, so it has to be asked about. */
+  asks?: Problem;
 }
 
 /** Figures that are no level of this plan. */
@@ -33,19 +36,11 @@ export const IGNORED = [
     ),
   },
   {
-    name: "what must not happen",
-    example: "do not sell under 900",
-    pattern: regex(
-      String.raw`\b(?:don['’]?t|not|never|khong|dung)\s+(?:to\s+|ever\s+|duoc\s+)?(?:sell|ban)\b`,
-      String.raw`(?!(?:(?![,.;](?:\s|$)).)*\b(?:until|till|unless|except|before|tru khi|(?:cho |cho toi |cho den )khi|truoc khi)\b)`,
-      until("but|and|nhung|va|ma"),
-    ),
-  },
-  {
     name: "another coin",
     example: "sell if BTC drops 10%",
+    asks: "only_price",
     pattern: regex(
-      String.raw`(?<!\b(?:on|to|into|via|tren|sang|qua) )\b(?:btc|bitcoin|eth|ethereum|bnb|sol|solana|xmr|monero|market ?cap|volume|dominance|von hoa|khoi luong)(?:['’]s)?\s+(?:price\s+|gia\s+)?`,
+      String.raw`(?<!\b(?:on|to|into|via|tren|sang|qua) )\b(?:btc|bitcoin|(?:the )?market|thi truong|eth|ethereum|bnb|sol|solana|xmr|monero|market ?cap|volume|dominance|von hoa|khoi luong)(?:['’]s)?\s+(?:price\s+|gia\s+)?`,
       String.raw`(?:is\s+|goes?\s+)?(?:${ACTS})\b`,
       until("but|and|or|nhung|va|hoac"),
     ),
@@ -53,9 +48,12 @@ export const IGNORED = [
   {
     name: "again and again",
     example: "sell 10% every 5% down",
+    asks: "only_price",
     pattern: regex(
       String.raw`\b(?:every|each) time (?:it|zec|the price)\b[^,.;]*`,
       String.raw`|\bmoi (?:lan|khi) (?:no |zec |gia )?(?:giam|tang|rot|roi|len|xuong)\b[^,.;]*`,
+      String.raw`|\bcu (?:moi )?(?:lan )?(?:giam|tang|rot|roi|len|xuong)\b[^,.;]*`,
+      String.raw`|\b(?:every|each) (?:day|week|month)\b|\bmoi (?:ngay|tuan|thang)\b`,
       String.raw`|\b(?:every|each|moi)\s+${NUMBER}\s*%(?:\s*(?:down|up|drop|giam|tang))?`,
     ),
   },
@@ -64,7 +62,7 @@ export const IGNORED = [
     name: "buying",
     example: "I bought it at 800",
     pattern: regex(
-      String.raw`\b(?:bought|purchased|buy|entry|entered|cost basis|paid|mua|gia von)\b`,
+      String.raw`\b(?:bought|purchased|buy|entry|entered|cost basis|paid|avg|average|mua|gom|gia von|vao gia)\b`,
       String.raw`(?:(?![,.;](?:\s|$)|\b(?:sell|stop|if|when|drops?|falls?|sl|tp|take|target|khi|neu|ban|giam|tang|cat|chot|loi|lai (?!${NUMBER})|lo)\b).)*?`,
       String.raw`\$?(?<![\w.,/])${NUMBER}(?![\d.,]*\d|\s*(?:zec|zcash|%))\s*${MONEY}?`,
     ),
@@ -77,6 +75,78 @@ export const IGNORED = [
       String.raw`^(?:(?!\b(?:sell|swap|exit|ban|chot|cat|thoat)\b).)*?\b(?:zec|zcash)\s+(?:at|@|o|gia)\s+`,
       String.raw`(?<figure>\$?\s*${NUMBER}(?:\s*${MONEY})?(?:\s+each)?)`,
       String.raw`(?=\s*[,;.]?\s+(?:with\s+|and\s+)?(?:a\s+)?(?:stop|sl|tp|take profit|target|cat lo|chot loi)\b)`,
+    ),
+  },
+  {
+    // The level it means is over as soon as the time is, and this page does not watch for that.
+    name: "a move within a time",
+    example: "sell if it drops 15% in 24h",
+    asks: "only_price",
+    pattern: regex(
+      String.raw`(?<=%\s*)(?:in|within|trong(?: vong)?)\s+(?:less than\s+)?(?:an?|one|mot|${NUMBER})\s*(?:days?|hours?|h|m|min(?:ute)?s?|ngay|gio|phut|tieng)\b(?!\s+toi\b)`,
+      String.raw`|(?<=\b(?:stays?|closes?|below|under|above|duoi|tren)\b(?:(?![,.;]).)*)(?:for|trong)\s+(?:an?|mot|${NUMBER})\s*(?:days?|hours?|h|min(?:ute)?s?|ngay|gio|phut|tieng)\b(?=[^.;]*\b(?:sell|ban|cat|chot)\b)`,
+      String.raw`|${NUMBER}\s*(?:days|ngay|hours|gio|phien)\s+(?:in a row|lien tiep|straight)\b|\bafter\s+(?:an?|${NUMBER})\s*(?:days?|weeks?|months?)\b`,
+    ),
+  },
+  {
+    name: "one thing after another",
+    example: "sell if it drops 15% after hitting 1300",
+    asks: "only_price",
+    pattern: regex(
+      String.raw`\b(?:after|sau khi)\s+(?:it\s+|no\s+|gia\s+)?(?:hitting|reaching|touching|hits|rose|rises|fell|cham|len|dat|tang)\b\s*(?:to\s+)?\$?${NUMBER}\s*%?`,
+      String.raw`|\b(?:move|raise|lift|doi|keo|nang)\s+(?:the |my )?(?:stop|sl|cat lo)(?:[- ]?loss)?\b[^,.;]*`,
+    ),
+  },
+  {
+    name: "a second thought",
+    example: "stop 900, sorry 800",
+    asks: "no_exit",
+    pattern: /\b(?:sorry|no wait|wait no|i mean|maybe|a nham|nham)\b/g,
+  },
+  {
+    // "Sell at 850 or 900" are two levels, "drops 10-15%" is one that was not decided.
+    name: "a range",
+    example: "sell if it drops 10-15%",
+    asks: "no_exit",
+    pattern: regex(
+      String.raw`(?<![\w.,$/])\$?${NUMBER}\s*%?\s*(?:-|to|den|toi)\s*${NUMBER}\s*%(?!\s*(?:now\b))`,
+      String.raw`|\b(?:between|(?:trong )?khoang tu|tu)\s+\$?${NUMBER}\s*%?\s*(?:-|and|to|den|toi|va)\s*\$?${NUMBER}\s*%?`,
+    ),
+  },
+  {
+    name: "other money",
+    example: "stop 900 EUR",
+    asks: "no_exit",
+    pattern: regex(
+      String.raw`[€£¥₫]\s*${NUMBER}|${NUMBER}\s*(?:[€£¥₫]|(?:eur|euros?|gbp|pounds?|vnd|trieu|ty|cu)\b)`,
+    ),
+  },
+  {
+    name: "how it is or was",
+    example: "I'm up 40%",
+    pattern: regex(
+      String.raw`\b(?:i['’]?m|i am|already|currently|right now|yesterday|last (?:night|week|month|year)|it (?:was|fell|rose)|dang|hom qua|(?:tuan|thang|nam) truoc|hien tai|luc nay|price (?:is )?now|now|(?:zec|price) is at)\b`,
+      String.raw`(?:(?![,.;](?:\s|$)|\b(?:sell|stop|if|when|sl|tp|target|khi|neu|thi|ban|cat|chot|giu|hold|have|and|va)\b).)*?`,
+      String.raw`\$?(?<![\w.,/])${NUMBER}(?![\d.,]*\d|k|\s*(?:zec|zcash))\s*(?:%|${MONEY})?`,
+    ),
+  },
+  {
+    name: "another job",
+    example: "alert me at 900",
+    pattern: regex(
+      String.raw`\b(?:alert|notify|remind|ping|tell|short|(?:re)?buy|back in|(?:bao|nhac) (?:toi|minh|em|cho)|gom|mua|bat day)\b`,
+      String.raw`(?:(?![,.;](?:\s|$)|\b(?:sell|stop|ban|cat|chot|sl|tp)\b).)*?`,
+      String.raw`\$?(?<![\w.,/])${NUMBER}(?![\d.,]*\d|k|\s*(?:zec|zcash))\s*(?:%|${MONEY})?`,
+    ),
+  },
+  {
+    name: "other dollars",
+    example: "12 ZEC worth $12,000",
+    pattern: regex(
+      String.raw`\b(?:worth|tri gia)\s+\$?\s*${NUMBER}\s*${MONEY}?`,
+      String.raw`|(?<=(?:zec|zcash)\s*)\((?:now\s+)?\$?\s*${NUMBER}\s*${MONEY}?\)`,
+      String.raw`|(?<=(?:zec|zcash)\s+(?:and|va)\s+)${NUMBER}\s*${MONEY}`,
+      String.raw`|\$?\s*${NUMBER}\s*${MONEY}?\s+(?:total|in all|in total|tong cong)\b`,
     ),
   },
   {
@@ -124,19 +194,30 @@ export const IGNORED = [
 ] as const satisfies Rule[];
 export type Ignored = (typeof IGNORED)[number]["name"];
 
-/** "Dùng" (use) without its accents is "đừng" (do not). */
-const isUse = (said: string) => /^[dđ][uù]ng/.test(said) && !/^(?:đừng|dung)/.test(said);
+/** "Do not sell under 900" must never sell at 900. "Not until" and "not unless" do mean a level. */
+const SELLING = new RegExp(
+  String.raw`^\s+(?:(?:to|ever|want|going|the|my|any|duoc|muon|co|nen|lenh|dat)\s+)*(?:sell(?:ing)?|stop(?:[- ]?loss)?|take[- ]?profit|sl|tp|ban|cat(?: lo)?|chot(?: loi)?)\b` +
+    String.raw`(?!(?:(?![,.;](?:\s|$)).)*\b(?:until|till|unless|except|before|tru khi|(?:cho |cho toi |cho den )khi|truoc khi)\b)` +
+    until("but|and|nhung|va|ma"),
+);
 
-/** Takes these figures out of the sentence, and returns them by name. */
-export function ignore(text: Text): (name: Ignored) => Word[] {
-  const found = IGNORED.map(({ name, pattern }) => {
-    const words = [...text.folded.matchAll(pattern)].map((match): Word => {
+/** Takes these figures out of the sentence. */
+export function ignore(text: Text): { named: (name: Ignored) => Word[]; asks: Problem[] } {
+  const found = IGNORED.map((rule) => {
+    const words = [...text.folded.matchAll(rule.pattern)].map((match): Word => {
       const figure = match.groups?.figure ?? match[0];
       const end = match.index + match[0].length;
       return { start: end - figure.length, end, text: figure };
     });
-    return { name, words: words.filter((word) => !isUse(text.said(word))) };
+    return { rule: rule as Rule, words };
   });
   for (const { words } of found) words.forEach(text.claim);
-  return (name) => found.find((rule) => rule.name === name)!.words;
+  for (const not of text.find(NOT)) {
+    const selling = SELLING.exec(text.after(not.end));
+    if (selling) text.claim({ start: not.start, end: not.end + selling[0].length });
+  }
+  return {
+    named: (name) => found.find(({ rule }) => rule.name === name)!.words,
+    asks: found.flatMap(({ rule, words }) => (rule.asks && words.length ? [rule.asks] : [])),
+  };
 }
