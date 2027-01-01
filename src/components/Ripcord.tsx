@@ -155,6 +155,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
     }
   };
   const openDay = async (day: Day) => {
+    setError(null);
     try {
       const series = await file(`/days/${day}.json`);
       setPlayed("before");
@@ -343,6 +344,7 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
             plan={asDistances(plan, price)}
             cost={cost}
             minutes={minutes}
+            error={error}
             words={words}
             onDay={(day) => void openDay(day)}
             onBack={home}

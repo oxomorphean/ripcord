@@ -193,6 +193,17 @@ test("plays a real crash minute by minute", async ({ page }) => {
   await expect(page.getByText("The stop never fired")).toBeVisible();
 });
 
+test("says so when a day cannot be loaded, and plays it once it can", async ({ page }) => {
+  await ready(page);
+  await page.route("**/days/*", (route) => route.abort());
+  await page.getByRole("button", { name: "Past crashes" }).click();
+  await page.getByRole("button", { name: /5 Jun/ }).click();
+  await expect(page.locator(".days .error")).toBeVisible();
+  await page.unroute("**/days/*");
+  await page.getByRole("button", { name: /5 Jun/ }).click();
+  await expect(page.locator(".rehearsal[data-done]")).toBeVisible();
+});
+
 test("a phone does not leave out the one minute that counts", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await ready(page);

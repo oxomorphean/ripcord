@@ -4,12 +4,14 @@ import type { Plan } from "@/lib/plan";
 import { gained, rehearse } from "@/lib/rehearse";
 import { DAYS, file, type Day, type Series } from "@/lib/series";
 import { formatGain, type Words } from "@/lib/words";
+import { Problem } from "./Bits";
 
 /** The crashes a plan can be played through, each with what the plan would have made of it. */
 export function Days({
   plan,
   cost,
   minutes,
+  error,
   words,
   onDay,
   onBack,
@@ -18,6 +20,7 @@ export function Days({
   plan: Plan;
   cost: number;
   minutes: number;
+  error: string | null;
   words: Words;
   onDay: (day: Day) => void;
   onBack: () => void;
@@ -34,6 +37,7 @@ export function Days({
       <button className="quiet" onClick={onBack}>
         {words.back}
       </button>
+      <Problem>{error}</Problem>
     </div>
   );
 }
