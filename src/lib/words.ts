@@ -127,7 +127,7 @@ const en = {
         ? "Whoever runs this server can read the plan."
         : told
           ? "The plan itself stays in this browser; this server saw the amount and your addresses, not your stop."
-          : "The plan itself stays in this browser; this server does not know of it.",
+          : "The plan itself stays in this browser; this server is not told of it.",
     ].join(" "),
   running: {
     practice: "Practice",
@@ -406,7 +406,7 @@ const vi: Words = {
         ? "Người chạy máy chủ này đọc được lệnh."
         : told
           ? "Lệnh nằm trong trình duyệt này; máy chủ thấy số lượng và các địa chỉ, không thấy mức cắt."
-          : "Lệnh nằm trong trình duyệt này; máy chủ không biết là có lệnh.",
+          : "Lệnh nằm trong trình duyệt này; máy chủ không được báo gì.",
     ].join(" "),
   running: {
     practice: "Chạy thử",

@@ -2,15 +2,31 @@
 
 ![The sentence "Keep 12 ZEC, sell if it drops 15%" above the ZEC price](src/app/opengraph-image.png)
 
-A private stop-loss for ZEC. Write one sentence, and when the price breaks your level your shielded
-ZEC becomes USDT or USDC on BNB Chain.
+**[Open Ripcord](https://ripcord-flax.vercel.app)**. Everything but a real sale works without a wallet.
+
+A private stop-loss for ZEC, for people who hold it in their own wallet. Your ZEC stays in that wallet
+and your stop price stays in your browser. When the price breaks, you approve once in NoirWallet, and
+USDT or USDC arrives on BNB Chain.
 
 > Keep 12 ZEC, sell if it drops 15%, into USDT
 
+**Not done yet:** a sale with real ZEC. The prices, the quotes and NEAR's signatures on them are real.
+The payment itself is tested against a stand-in.
+
 A stop price on an exchange is a secret you share with the exchange, and holding ZEC there gives up
-the reason to hold ZEC. Ripcord keeps the ZEC in your own wallet and the stop price in your own
-browser. Until you sell, our server and NEAR are not told your price, your exact amount or your
-addresses.
+the reason to hold ZEC. Until you sell with Ripcord, our server and NEAR are not told your price, your
+exact amount or your addresses.
+
+Zcash has no dollars to sell into. BNB Chain does. Each sale brings a ZEC holder's money there as USDT,
+to an address they control, where they can keep it or spend it.
+
+| Worth a look                          | Where                                                                                                                 |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| One yes moves shielded ZEC            | [noir.ts](src/lib/noir.ts), [tested in Chrome](e2e/wallet.spec.ts) against a stand-in that refuses as the wallet does |
+| The server never hears the stop       | [A browser test](e2e/wallet.spec.ts) reads every request the page makes                                               |
+| No address is shown unsigned          | [signed.ts](src/lib/signed.ts) checks NEAR's signature in the browser                                                 |
+| The dollars are read from the chain   | [bsc.ts](src/lib/server/bsc.ts) reads the payout back from BNB Chain                                                  |
+| A stop is shown with its bad side too | **Past crashes** in the app, and how often the price came back within 30 days                                         |
 
 ## Try it
 
@@ -172,7 +188,7 @@ jumps and the network fails.
 
 | Path                   | What it does                                                 |
 | ---------------------- | ------------------------------------------------------------ |
-| `src/lib/sentence.ts`  | Reads English and Vietnamese sentences, on the device, no AI |
+| `src/lib/sentence/`    | Reads English and Vietnamese sentences, on the device, no AI |
 | `src/lib/engine.ts`    | Decides which prices to trust and when a level has broken    |
 | `src/lib/local.ts`     | Plans that live in the browser                               |
 | `src/lib/hold.ts`      | Selling from the owner's wallet                              |
