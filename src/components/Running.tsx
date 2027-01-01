@@ -69,24 +69,20 @@ export function Running({
   // Selling again would wake the levels that a stopped plan still had.
   const shut = out && Number(view.left) > 0;
   const again = !shut && view.wallet && view.sales.some((sale) => sale.code === "refunded");
+  const selling = view.sales.some(open);
+  const title = () => {
+    if (asked) return words.askTitle;
+    if (view.sales.some(unsold)) return words.running.review;
+    if (life === "watching" && selling) return words.selling;
+    if (stale) return words.notWatching;
+    return unused && !out ? words.stopped : words.running[life];
+  };
   return (
     <div className="running">
       <div className="running-state">
         <p className="state" data-life={stale ? "review" : unused ? undefined : life}>
           <span className="lamp" aria-hidden="true" />
-          <b>
-            {asked
-              ? words.askTitle
-              : view.sales.some(unsold)
-                ? words.running.review
-                : life === "watching" && view.sales.some(open)
-                  ? words.selling
-                  : stale
-                    ? words.notWatching
-                    : unused && !out
-                      ? words.stopped
-                      : words.running[life]}
-          </b>
+          <b>{title()}</b>
           <span>
             {view.practice
               ? words.running.practice
@@ -94,7 +90,7 @@ export function Running({
                 ? words.running.wallet
                 : words.running.live}
           </span>
-          {view.life === "watching" && view.crossedAt !== null && !view.sales.some(open) && (
+          {view.life === "watching" && view.crossedAt !== null && !selling && (
             <span className="checking">
               {words.checking(
                 Math.max(0, HOLD_S - Math.round((view.priceAt - view.crossedAt) / 1000)),
