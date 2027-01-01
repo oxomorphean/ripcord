@@ -202,7 +202,6 @@ export function viewOf(record: PlanRecord): PlanView {
           why: record.back.why,
           stage: record.back.stage,
           zec: record.back.amount ? zec(record.back.amount) : null,
-          tx: record.back.tx,
         }
       : null,
     deposit:

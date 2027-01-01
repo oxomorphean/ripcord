@@ -54,7 +54,6 @@ export class DeskError extends Error {
 }
 
 export interface Desk {
-  readonly practice: boolean;
   quote(amount: bigint, into: Dollar, price: number): Promise<bigint>;
   swap(request: SwapRequest): Promise<Operation>;
   pay(request: PayRequest): Promise<Operation>;

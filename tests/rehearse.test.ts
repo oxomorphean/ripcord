@@ -14,10 +14,10 @@ describe("a real day", () => {
     const run = rehearse(plan("10 ZEC, drops 15%"), day("2026-06-05"), 0.8);
     expect(run.exits).toHaveLength(1);
     const [exit] = run.exits;
-    expect(exit.level).toBeCloseTo(run.open * 0.85, 5);
+    expect(exit.level).toBeCloseTo(run.closes[0] * 0.85, 5);
     expect(exit.price).toBeLessThanOrEqual(exit.level);
     expect(exit.price).toBeGreaterThan(exit.level * 0.97);
-    expect(run.low.price).toBeLessThan(run.open * 0.6);
+    expect(Math.min(...run.closes)).toBeLessThan(run.closes[0] * 0.6);
     // Once out, what is held no longer moves.
     expect(run.value.at(-1)).toBe(run.value[exit.bar]);
     expect(run.end.value).toBeGreaterThan(run.end.price);

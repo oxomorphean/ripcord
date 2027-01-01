@@ -60,7 +60,6 @@ export interface PlanView {
     why: "stopped" | "expired" | "finished";
     stage: "send" | "sending" | "landed" | "review";
     zec: string | null;
-    tx: string | null;
   } | null;
   deposit: { address: string; least: string | null } | null;
   code: string | null;

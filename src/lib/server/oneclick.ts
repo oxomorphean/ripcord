@@ -47,7 +47,6 @@ const statusBody = z.looseObject({
 });
 
 export interface PublicQuote {
-  amountOut: string;
   dollars: number;
   /** What the route keeps, as a percent of the ZEC's value. */
   cost: number;
@@ -122,7 +121,6 @@ export class OneClick {
       ? Number(fromAtomic(amount.toString(), ZEC.decimals)) * price
       : Number(quote.amountInUsd ?? 0);
     return {
-      amountOut: quote.amountOut,
       dollars,
       cost: worth > 0 ? Math.max(0, (1 - dollars / worth) * 100) : 0,
       seconds: quote.timeEstimate ?? 0,

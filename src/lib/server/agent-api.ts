@@ -244,7 +244,6 @@ function toOperation(status: ApiStatus): Operation {
 const assetId = (asset: "ZEC" | Dollar) => (asset === "ZEC" ? ZEC : DOLLARS[asset]).assetId;
 
 class LiveDesk implements Desk {
-  readonly practice = false;
   constructor(
     private readonly api: AgentApi,
     private readonly agentId: string,

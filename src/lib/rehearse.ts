@@ -19,7 +19,6 @@ interface RehearsedExit {
 }
 
 export interface Rehearsal {
-  open: number;
   closes: number[];
   exits: RehearsedExit[];
   /** Sales that NEAR would have undone, because the price ran away while the ZEC was under way. */
@@ -28,7 +27,6 @@ export interface Rehearsal {
   levels: (number | null)[][];
   /** What the position is worth at every minute, per ZEC held at the start. */
   value: number[];
-  low: { bar: number; price: number };
   end: { price: number; value: number };
 }
 
@@ -98,18 +96,12 @@ export function rehearse(plan: Plan, day: Series, cost: number, minutes = 0): Re
     }
     value.push(kept * price + cash);
   });
-  let low = 0;
-  closes.forEach((price, bar) => {
-    if (price < closes[low]) low = bar;
-  });
   return {
-    open,
     closes,
     exits,
     undone,
     levels,
     value,
-    low: { bar: low, price: closes[low] },
     end: { price: closes.at(-1) ?? open, value: value.at(-1) ?? open },
   };
 }

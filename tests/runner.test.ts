@@ -67,7 +67,6 @@ type Mood =
 
 /** Behaves like the documented API: one key is one operation, whatever happens to the answer. */
 class FakeDesk implements Desk {
-  readonly practice = false;
   zec: bigint;
   dollars = 0n;
   paid: { asset: string; amount: bigint; to: string }[] = [];

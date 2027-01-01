@@ -12,7 +12,6 @@ export interface PracticeBook {
  * its own book, but nothing leaves it: no ZEC is taken and no transaction exists.
  */
 export class PracticeDesk implements Desk {
-  readonly practice = true;
   constructor(
     private readonly book: PracticeBook,
     private readonly save: (book: PracticeBook) => void,
