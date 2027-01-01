@@ -77,6 +77,11 @@ export function Arm({
   const short = room !== null && needs > room;
   const fits = short ? whole(((plan.amount ?? 0) * room) / needs) : 0;
 
+  const fromNoir = (ask: () => Promise<void>) => {
+    setError(null);
+    ask().catch(() => fail("wallet_cancelled"));
+  };
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError(null);
@@ -166,16 +171,14 @@ export function Arm({
               <button
                 type="button"
                 className="link"
-                onClick={() => {
-                  setError(null);
-                  noirAddress()
-                    .then((found) => {
-                      setHome(found);
-                      setReturnTo(found);
-                      return noirMost().then(setMost);
-                    })
-                    .catch(() => fail("wallet_cancelled"));
-                }}
+                onClick={() =>
+                  fromNoir(async () => {
+                    const found = await noirAddress();
+                    setHome(found);
+                    setReturnTo(found);
+                    setMost(await noirMost());
+                  })
+                }
               >
                 {words.homeFromNoir}
               </button>
@@ -184,12 +187,12 @@ export function Arm({
               <button
                 type="button"
                 className="link"
-                onClick={() => {
-                  setError(null);
-                  noirDollars()
-                    .then((found) => found && setAddress(found))
-                    .catch(() => fail("wallet_cancelled"));
-                }}
+                onClick={() =>
+                  fromNoir(async () => {
+                    const found = await noirDollars();
+                    if (found) setAddress(found);
+                  })
+                }
               >
                 {words.dollarsFromNoir}
               </button>
