@@ -308,7 +308,6 @@ const en = {
 export type Words = typeof en;
 
 const vi: Words = {
-  ...en,
   example: "Giữ 12 ZEC, giảm 15% thì bán, đổi sang USDT",
   others: [
     ["Bám đỉnh", "12 ZEC, giảm 12% từ đỉnh thì bán sang USDT"],
