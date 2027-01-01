@@ -56,10 +56,10 @@ export function Ripcord({ initialLocale }: { initialLocale: Locale }) {
   const news = useAlarm(view, words);
   const awake = useAwake(view !== null && needsPage(view));
 
-  const { plan, spans } = useMemo(() => readSentence(text, price), [text, price]);
+  const { plan, spans, asks } = useMemo(() => readSentence(text, price), [text, price]);
   const selling = plan.amount ? hardestSale(plan) : 0;
   const { cost, seconds, refused } = useRoute(selling, plan.into);
-  const blockers = price === null ? [] : problems(plan, price);
+  const blockers = price === null ? [] : [...asks, ...problems(plan, price)];
   const [blocker] = blockers;
 
   const shown = view?.plan ?? plan;
