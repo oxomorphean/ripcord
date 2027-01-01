@@ -1,5 +1,6 @@
 import type { Candle, Past } from "@/lib/backtest";
 import type { Words } from "@/lib/words";
+import { Problem } from "./Bits";
 import { Year } from "./Year";
 
 /** Under the chart of a plan that is not armed: what its past says, what a sale costs, what next. */
@@ -57,16 +58,11 @@ export function Ready({
         </div>
       </dl>
       <div className="go">
-        {error ? (
-          <p className="error" role="alert">
-            {error}
+        <Problem>{error}</Problem>
+        {!error && hint && (
+          <p className="hint" role="status">
+            {hint}
           </p>
-        ) : (
-          hint && (
-            <p className="hint" role="status">
-              {hint}
-            </p>
-          )
         )}
         <div className="actions">
           <button className="quiet" disabled={!can.rehearse} onClick={onDays}>
