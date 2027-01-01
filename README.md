@@ -115,8 +115,8 @@ encrypted.
   you a new address for the rest. NEAR's deposit addresses take one payment each.
 - Once a level has broken, ZEC that arrives later is not sold. Neither is ZEC well beyond the plan's
   amount. Both go home when the plan ends.
-- A route that refuses a sale is asked again for about three quarters of an hour. If it still refuses,
-  that ZEC goes home when the plan ends, and the plan says that it needs you. Dollars and ZEC that are
+- A route that refuses a sale is asked again for about three quarters of an hour, and one that gives no
+  fair quote until the plan ends. Then that ZEC goes home, and the plan says that it needs you. Dollars and ZEC that are
   on their way to you are tried again until they arrive.
 - It never sells more than 25% under the market, however long the route stays thin. With no trusted
   price to compare with, that is 50% under the last one.

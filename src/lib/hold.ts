@@ -136,6 +136,7 @@ async function follow(sale: Sale, { now, swaps }: HoldContext): Promise<void> {
   if (now - paid.at <= route * 1000 + (paid.tx ? DROPPED_MS : UNSEEN_MS)) return;
   sale.paid = null;
   sale.stage = "ask";
+  sale.againAt = now;
   sale.code = paid.tx ? "payment_lost" : "payment_not_seen";
 }
 

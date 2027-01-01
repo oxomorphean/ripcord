@@ -83,7 +83,7 @@ export function PlanChart({
   const top = !outside && levels.some((level) => level.side === "rise") ? labelSize + 18 : 34;
   const bottom = height - 30;
   // While a plan runs its labels move to the right edge, out of the way of the price.
-  const labelRoom = narrow ? 128 : 178;
+  const labelRoom = narrow ? 128 : 216;
   const labelX = running ? width - labelRoom + 14 : nowX + (narrow ? 20 : 44);
 
   // The month is cut to the hours that fit, so the line is never denser than the pixels.

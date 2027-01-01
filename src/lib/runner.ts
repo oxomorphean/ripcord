@@ -33,6 +33,8 @@ export const RUN_RULES = {
   unseen: 50,
   /** About three quarters of an hour. Routes fail most on the days a stop is for. */
   tries: 20,
+  /** A sale that found no fair quote for as long is given up too, but only once the plan is over. */
+  giveUpMs: 45 * 60_000,
   /** For a refusal that the signed rules or the request itself cause. Waiting changes nothing. */
   hopelessTries: 3,
   followMs: 4_000,
@@ -135,6 +137,10 @@ async function advanceSale(record: PlanRecord, sale: Sale, context: RunContext):
     sale.stage = "review";
     sale.code = code;
   };
+  /** While the plan runs a stop never stops trying. After that its ZEC has to go home some time. */
+  const over = record.back && (record.back.why !== "finished" || now >= record.expiresAt);
+  const noQuote = (ms: number, code: string) =>
+    over && now - sale.firedAt > RUN_RULES.giveUpMs ? review(code) : later(ms, code);
   /** After a failure: go again under a new key if the money is still there, otherwise stop. */
   const again = async (part: "swap" | "pay", code: string, neverRan: boolean) => {
     const legNow = sale[part];
@@ -157,7 +163,7 @@ async function advanceSale(record: PlanRecord, sale: Sale, context: RunContext):
     if (!sale.swap.key) {
       const quoted = await read(() => desk.quote(amount, into, record.watch.lastPrice));
       const patient = now - sale.firedAt < RUN_RULES.patienceMs;
-      if (quoted === null || quoted <= 0n) return later(patient ? 3_000 : 8_000, "no_quote");
+      if (quoted === null || quoted <= 0n) return noQuote(patient ? 3_000 : 8_000, "no_quote");
       const blind = now - record.watch.lastAt > RUN_RULES.patienceMs;
       const { thin, worst, unseen } = RUN_RULES;
       const fair =
@@ -165,7 +171,7 @@ async function advanceSale(record: PlanRecord, sale: Sale, context: RunContext):
         record.watch.lastPrice *
         (1 - (patient ? thin : blind ? unseen : worst) / 100);
       if (Number(fromAtomic(quoted, DOLLARS[into].decimals)) < fair)
-        return later(5_000, "thin_market");
+        return noQuote(5_000, "thin_market");
       sale.swap.minOut = ((quoted * BigInt(100 - RUN_RULES.slippage)) / 100n).toString();
       sale.swap.key = `rip-swap-${crypto.randomUUID()}`;
       save();

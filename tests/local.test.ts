@@ -322,6 +322,24 @@ describe("a plan that leaves the ZEC in the wallet", () => {
     expect(peek(desk).sales[0]).toMatchObject({ stage: "paying" });
   });
 
+  it("leaves a day to answer after a payment that got lost, too", async () => {
+    const desk = build();
+    await hold(desk, "10 ZEC, stop at 850, for 1 day");
+    now = peek(desk).expiresAt - 3_600_000;
+    await fall(desk);
+    await pass(desk, 22, 3600);
+    const { offer } = (await desk.offer()).sales[0];
+    await desk.paid(offer!.address, "c".repeat(64));
+    for (let i = 0; i < 10; i += 1) {
+      mock.swaps.get(offer!.address)!.state = "KNOWN_DEPOSIT_TX";
+      await pass(desk, 1, 1_000);
+    }
+    expect(peek(desk)).toMatchObject({
+      life: "watching",
+      sales: [{ stage: "ask", code: "payment_lost" }],
+    });
+  });
+
   it("shows the dollars that the chain shows, not the ones NEAR reported", async () => {
     const desk = build();
     await hold(desk);

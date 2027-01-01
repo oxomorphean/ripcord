@@ -17,12 +17,15 @@ let directory: string;
 let mock: NearMock;
 let price: number | null;
 let now: number;
+/** How long a plan waits for its turn after the price was read. */
+let queued = 0;
 const stores: Store[] = [];
 
 beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), "ripcord-"));
   price = 1000;
   now = Date.now();
+  queued = 0;
   mock = await startNearMock({ price: () => price ?? 0 });
 });
 afterEach(async () => {
@@ -37,7 +40,13 @@ function build(api = new AgentApi("mock-key", mock.url), patienceMs?: number) {
   return new Service({
     store,
     patienceMs,
-    feed: { read: async () => ({ at: now, price, used: ["a", "b"], dropped: [] }) },
+    feed: {
+      read: async () => {
+        const at = now;
+        now += queued;
+        return { at, price, used: ["a", "b"], dropped: [] };
+      },
+    },
     api,
     confirm: async (tx, { sales }) => ({
       block: 77,
@@ -219,6 +228,21 @@ it("refuses a signature without the owner's acceptance", async () => {
     "not_accepted",
   );
   expect(mock.agents.size === 0 || service.read(view.id).life === "signing").toBe(true);
+});
+
+it("counts the seconds past a level by the age of the price", async () => {
+  const service = build();
+  const { id } = await armed(service);
+  mock.fund([...mock.agents.keys()][0], "1000000000");
+  await pass(service, 4);
+  price = 840;
+  await pass(service, 4);
+  queued = 5_000;
+  await pass(service, 1, 4);
+  expect(service.read(id).sales).toHaveLength(0);
+  queued = 0;
+  await pass(service, 1);
+  expect(service.read(id).sales).toHaveLength(1);
 });
 
 it("sells an agent plan at once when asked", async () => {

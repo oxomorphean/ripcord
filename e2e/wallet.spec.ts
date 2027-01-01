@@ -93,6 +93,15 @@ test("any other wallet can pay the same address", async ({ page }) => {
   await expect(address).toHaveText(known!);
 });
 
+test("a large sale still fits into the picture", async ({ page }) => {
+  await hold(page, "99 ZEC, sell if it drops 60%, into USDT");
+  await page.getByRole("button", { name: "Sell now" }).click();
+  const money = page.locator(".chart .level-money");
+  await expect(money).toHaveText(/^≈ [\d,]{6,7}USDT$/);
+  const [text, chart] = [await money.boundingBox(), await page.locator(".chart").boundingBox()];
+  expect(text!.x + text!.width).toBeLessThanOrEqual(chart!.x + chart!.width);
+});
+
 test("says the exact amount to send, however odd", async ({ page }) => {
   await hold(page, "1.23454321 ZEC, sell if it drops 60%, into USDT");
   await page.getByRole("button", { name: "Sell now" }).click();

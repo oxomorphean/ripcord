@@ -64,6 +64,15 @@ const faults = (page: Page) =>
       if (hit && !node.contains(hit) && !hit.contains(node))
         found.push(`${node.textContent || node.tagName} is under ${hit.tagName}`);
     }
+    // A chart cuts off what does not fit, so nothing would look too wide.
+    for (const chart of document.querySelectorAll(".chart svg")) {
+      const { left, right } = chart.getBoundingClientRect();
+      for (const text of chart.querySelectorAll("text")) {
+        const box = text.getBoundingClientRect();
+        if (box.width && (box.left < left - 1 || box.right > right + 1))
+          found.push(`${text.textContent} is cut off`);
+      }
+    }
     return found;
   });
 

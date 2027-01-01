@@ -260,7 +260,7 @@ export class Service {
       // NEAR closes an address that nobody paid for days.
       else if (
         agent.depositId &&
-        (await this.parts.api.status(agent.depositId)).failure_code === "deposit_expired"
+        (await this.parts.api.status(agent.depositId)).status === "FAILED"
       )
         this.nextAddress(record, agent);
       if (agent.expecting) await this.askAddress(agent, save);
@@ -278,12 +278,12 @@ export class Service {
     if (!store.hold(this.owner, LEASE_MS, clock())) return;
     const queue = store.openIds().filter((id) => !this.busy.has(id));
     if (queue.length) {
-      const { price } = await feed.read();
+      const reading = await feed.read();
       const worker = async () => {
         for (let id = queue.shift(); id; id = queue.shift()) {
           this.busy.add(id);
           try {
-            await this.locked(id, (record, save) => this.pass(record, price, save));
+            await this.locked(id, (record, save) => this.pass(record, reading, save));
           } catch (error) {
             const code =
               error instanceof DeskError || error instanceof Refusal ? error.code : "error";
@@ -307,7 +307,7 @@ export class Service {
     this.lastTick = clock();
   }
 
-  private async pass(record: PlanRecord, price: number | null, save: () => void): Promise<void> {
+  private async pass(record: PlanRecord, { price, at }: Reading, save: () => void) {
     const now = this.parts.clock();
     if (record.life === "signing" && !record.agent?.submitted) {
       // Nothing was signed inside the window, so there is nothing to clean up.
@@ -329,7 +329,8 @@ export class Service {
         if (now - agent.depositedAt >= SHOWN_MS) agent.depositClosed = true;
       }
     }
-    if (price !== null) watch(record, price, now);
+    // As old as it is: a plan that had to wait for its turn must not take it for news.
+    if (price !== null) watch(record, price, at);
     save();
     await this.topUp(record, now, save);
     const desk = this.parts.api.desk(agent.id, agent.grant);

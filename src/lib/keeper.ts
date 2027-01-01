@@ -119,6 +119,8 @@ function lookForKeeper(): Keeper | null {
   const own = localDesk().peek();
   if (own?.wallet && own.life === "watching") return localKeeper();
   if (linked) return linked;
+  // ZEC that came back can only be sold again from here.
+  if (own?.wallet && own.life === "review") return localKeeper();
   try {
     const saved = localStorage.getItem(TICKET);
     if (saved) return serverKeeper(JSON.parse(saved) as Ticket);

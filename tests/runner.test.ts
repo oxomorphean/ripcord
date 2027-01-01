@@ -366,6 +366,18 @@ describe("when things go wrong", () => {
     expect(desk.swaps).toBe(2);
     expect(desk.paid.find(({ asset }) => asset === "ZEC")?.amount).toBe(300_000_000n);
   });
+  it("sends home in the end what no route would take", async () => {
+    const first = record("10 ZEC, sell half if it falls 10%, for 1 day");
+    const desk = new FakeDesk(BigInt(first.held));
+    desk.quote = async () => {
+      throw new DeskError("amount_too_low", false);
+    };
+    const end = await drive(first, desk, (s) => (s < 20 ? 990 : 850), 90_000);
+    expect(end).toMatchObject({ life: "review", sales: [{ stage: "review", code: "no_quote" }] });
+    expect(desk.paid).toEqual([{ asset: "ZEC", amount: 1_000_000_000n, to: HOME }]);
+    // Until then it goes on asking, however long that takes.
+    expect(end.back!.why).toBe("finished");
+  });
   it("sells the second level before it pays out the first", async () => {
     const first = record("10 ZEC, sell half if it falls 10%, the rest at 14%");
     const desk = new FakeDesk(BigInt(first.held), undefined, 845);

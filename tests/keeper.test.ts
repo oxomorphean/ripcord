@@ -35,4 +35,10 @@ it("keeps the plan of a link for later while real ZEC is watched from this page"
   const { findKeeper } = await import("@/lib/keeper");
   expect(findKeeper()?.link).toBeNull();
   expect(JSON.parse(shelf.get("ripcord.plan")!)).toMatchObject({ id: "a".repeat(16) });
+  // Nor does that plan hide ZEC that NEAR sent back, which can only be sold again from here.
+  vi.stubGlobal("location", { hash: "", pathname: "/", origin: "https://ripcord.example" });
+  shelf.set("ripcord.local", JSON.stringify({ ...own, life: "review" }));
+  expect(findKeeper()?.link).toBeNull();
+  shelf.set("ripcord.local", JSON.stringify({ ...own, life: "done" }));
+  expect(findKeeper()?.link).toContain("a".repeat(16));
 });

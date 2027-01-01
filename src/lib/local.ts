@@ -93,8 +93,10 @@ export class LocalDesk {
 
   /** Looks at the price once and does whatever is due. */
   async read(): Promise<PlanView> {
+    // The time of the question, because the lock may be taken for a while.
+    const at = this.parts.clock();
     const market = await this.parts.price().catch(() => null);
-    return this.change((record) => this.pass(record, market));
+    return this.change((record) => this.pass(record, market, at));
   }
 
   async offer(): Promise<PlanView> {
@@ -166,11 +168,11 @@ export class LocalDesk {
     return price;
   }
 
-  private async pass(record: PlanRecord, market: number | null): Promise<void> {
+  private async pass(record: PlanRecord, market: number | null, at: number): Promise<void> {
     const now = this.parts.clock();
     if (record.life !== "watching" && record.life !== "returning") return;
     const price = record.drill ? drilled(record.drill, now) : market;
-    if (price !== null) watch(record, price, now);
+    if (price !== null) watch(record, price, record.drill ? now : at);
     if (record.wallet) return advanceHold(record, this.context());
     const desk: Desk = new PracticeDesk(record.book!, () => {}, this.parts.cost, this.parts.clock);
     await advance(record, { desk, now, save: () => this.store(record) });

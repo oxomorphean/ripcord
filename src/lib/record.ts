@@ -70,7 +70,7 @@ export interface Sale {
   spared?: string;
   /** How many payments NEAR sent back. The chains show each of them for good. */
   returned?: number;
-  /** When its owner chose to sell what came back, so that they have as long as the first time. */
+  /** When it was last put to its owner again, so that they have as long as the first time. */
   againAt?: number;
   paid: {
     address: string;
