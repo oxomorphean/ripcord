@@ -491,10 +491,6 @@ header {
 
 /* Under the chart */
 
-.under:focus {
-  outline: none;
-}
-
 .under {
   display: flex;
   align-items: flex-end;
@@ -503,6 +499,10 @@ header {
   flex-wrap: wrap;
   padding: 22px 0 26px;
   min-height: 112px;
+}
+
+.under:focus {
+  outline: none;
 }
 
 .facts {
@@ -719,6 +719,7 @@ header {
 }
 
 .outside dd {
+  display: flow-root;
   font-size: 14px;
   line-height: 1.45;
   color: var(--soft);
@@ -730,10 +731,6 @@ header {
   font-weight: 620;
   letter-spacing: -0.02em;
   color: var(--ink);
-}
-
-.outside dd {
-  display: flow-root;
 }
 
 /* As high as the amounts beside it. */
@@ -837,6 +834,7 @@ header .viewer button::after {
 
 .arm-rules {
   display: grid;
+  align-content: start;
   gap: 14px;
   font-size: 15px;
   line-height: 1.5;
@@ -959,9 +957,6 @@ header .viewer button::after {
   gap: 12px 40px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
-}
-
-.sales .sale {
   transition:
     opacity 0.5s var(--ease),
     transform 0.5s var(--ease);
@@ -1069,7 +1064,8 @@ header .viewer button::after {
   font-size: 14px;
 }
 
-.proof a {
+.proof a,
+.terms a {
   color: var(--ink);
 }
 
@@ -1121,10 +1117,6 @@ header .viewer button::after {
   font-size: 13px;
   color: var(--soft);
   margin-bottom: 6px;
-}
-
-.arm-rules {
-  align-content: start;
 }
 
 .who {
@@ -1199,10 +1191,6 @@ header .viewer button::after {
 .sales > li {
   display: grid;
   gap: 12px;
-}
-
-.terms a {
-  color: var(--ink);
 }
 
 .terms {

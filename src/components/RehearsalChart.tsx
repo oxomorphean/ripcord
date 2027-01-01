@@ -99,12 +99,7 @@ export function RehearsalChart({
   const [held, fell] = [y(valueNow), y(priceNow)];
 
   return (
-    <div
-      ref={box}
-      className="chart rehearsal"
-      data-bar={bar}
-      data-done={bar === total - 1 || undefined}
-    >
+    <div ref={box} className="chart rehearsal" data-done={bar === total - 1 || undefined}>
       {width > 0 && (
         <svg width={width} height={height} role="img" aria-label={words.rehearse}>
           <defs>

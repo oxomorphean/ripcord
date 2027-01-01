@@ -62,7 +62,7 @@ export function Sale({
     },
   ];
   return (
-    <div className="sale" data-stage={sale.stage} data-back={back || undefined}>
+    <div className="sale" data-stage={sale.stage}>
       <strong className="sale-money">
         {sold || back ? "" : "≈ "}
         {back ? formatZec(Number(sale.zec)) : formatMoney(worth(sale, cost))}{" "}

@@ -41,7 +41,7 @@ export function SentenceInput({
   pieces.push(value.slice(at));
 
   return (
-    <div className="sentence" data-locked={locked || undefined}>
+    <div className="sentence">
       <div className="sentence-ink" aria-hidden="true">
         {pieces}
         {"\u200b"}
