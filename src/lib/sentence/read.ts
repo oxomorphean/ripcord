@@ -32,6 +32,8 @@ export interface Reading {
   asks: Problem[];
 }
 
+const GLUED = /(?<!\p{L})(?:stop|sl|tp|cắt lỗ|chốt lời|giảm|tăng)$/iu;
+
 /**
  * `price` settles which side a bare "at 800" sits on. Without it, "at" reads as a stop. Phones slip in
  * second spaces and pages paste other kinds of them, so the words are read with single plain ones,
@@ -52,6 +54,11 @@ export function readSentence(
     // "1 250" is one number.
     const [before, after] = [plain, input.slice(i + 1, i + 12)];
     if (blank && /(?<![\w.,/$%-])\d{1,2}$/.test(before) && /^\s*\d{3}(?!\d)/.test(after)) continue;
+    // "SL850", "giảm15%".
+    if (/\d/.test(input[i]) && GLUED.test(plain) && /^\d\d/.test(input.slice(i))) {
+      plain += " ";
+      places.push(i);
+    }
     plain += blank ? " " : input[i];
     places.push(i);
   }
@@ -132,7 +139,7 @@ const VAGUE = new RegExp(
     String.raw`|\b(?:sell|dump|swap)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b(?!\s+(?:thirds?|quarters?|half|fifth|tenth))` +
     String.raw`|\bban\s+(?:hai|ba|bon|nam|sau|bay|tam|chin|muoi)\b(?!\s+phan)` +
     String.raw`|\b(?:sell|dump|ban|xa)\s+(?:${NUMBER}\s*(?:con|cai|dong)\b(?!\s+(?:zec|${NUMBER}))|(?:[1-9]\d\d|1[1-9]\d)\s*%)` +
-    String.raw`|\bsell\s+[^,.;]*?\bnow\b(?!\s*(?:at|if|when))|\bban ngay ${NUMBER}`,
+    String.raw`|\bsell\s+(?:(?!\b(?:if|when|once|at|on)\b)[^,.;])*\bnow\b(?!\s*(?:at|if|when))|\bban ngay ${NUMBER}`,
 );
 function isVague(text: Text): boolean {
   const match = VAGUE.exec(text.folded);
@@ -142,6 +149,7 @@ function isVague(text: Text): boolean {
 const PRICED = new RegExp(String.raw`${NUMBER}\s*(?:usdt|usdc|usd|dollars?|do la|dola|do)\b`, "g");
 const DOLLARS = /\b(?:usdc|usdt|tether|dollars?|usd|do la|dola|do)\b/g;
 const INTO = /\b(?:into|to|sang|thanh|ra|lay|nhan)\s+(?:het\s+)?$/;
+const EITHER = /\busd[tc] (?:or|hoac|hay) usd[tc]\b/;
 const OTHER_TOKEN =
   /\b(?:into|to|sang|thanh|lay|nhan)\s+(?:btc|bitcoin|eth|ethereum|bnb|sol|solana|dai|busd|fdusd|eur|euros?|xmr|monero|vnd)\b/;
 
@@ -150,7 +158,7 @@ const OTHER_TOKEN =
  * what is left, a token after "into" counts before any other, and a token before a mere "dollars".
  */
 function findDollars(text: Text): Word | "unclear" | undefined {
-  if (OTHER_TOKEN.test(text.folded)) return "unclear";
+  if (OTHER_TOKEN.test(text.folded) || EITHER.test(text.folded)) return "unclear";
   const priced = text.matches(PRICED);
   const named = text.matches(DOLLARS).filter((word) => {
     // "đô" is dollars; "đó", "độ" and the English "do" are not.

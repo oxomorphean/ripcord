@@ -20,18 +20,18 @@ export interface Point extends Omit<Figure, "sign"> {
 }
 
 const FIGURE = new RegExp(
-  String.raw`(?<![\w.,$/])([-+]?)(\$?)\s*(${NUMBER})(?!\s?/\s?\d|[\d.,]*\d)\s*(%|percent\b|phan tram\b|usdt\b|usdc\b|usd\b|dollars?\b|do la\b|dola\b|do\b|k\d?\b|(?:ngan|nghin)(?:\s\d)?\b|\$)?` +
+  String.raw`(?<![\w.,$/])([-+]?)(\$?)\s*(${NUMBER})(?!\s?/\s?\d|[\d.,]*\d)\s*(%|per ?cent\b|pct\b|phan tram\b|usdt\b|usdc\b|usd\b|dollars?\b|do la\b|dola\b|do\b|k\d?\b|(?:ngan|nghin)(?:\s\d)?\b|\$)?` +
     String.raw`|(\$)\s*(${NUMBER})(k\d?\b)?`,
   "g",
 );
 const TARGETS =
-  /\b(?:tp|take[- ]?profits?|targets?|chot loi|chot)\s*(?:at|o|:)?\s*\$?\d+(?:[.,]\d+)?%?(?:\s*\/\s*\$?\d+(?:[.,]\d+)?%?)+/g;
+  /\b(?:tp|take[- ]?profits?|targets?|chot loi|chot)(?: ladder)?\s*(?:at|o|:)?\s*\$?\d+(?:[.,]\d+)?%?(?:\s*\/\s*\$?\d+(?:[.,]\d+)?%?)+/g;
 /** "90% of the price" is ten percent down. */
 const OF_PRICE =
   /^\s*(?:of\s+)?(?:the\s+|its\s+)?(?:(?:current|today['’]?s|present|market)\s+)*(?:price|value|gia(?:\s+hien\s+tai)?)\b/;
 /** "when it doubles", "at 2x". Not "2x leverage" or "2x my entry". */
 const TIMES =
-  /\b(?:(doubles|gap doi|nhan doi)|(triples|gap ba|nhan ba))\b|(?<=\b(?:at|to|it|hits?|reach(?:es)?|goes|does|up|tang|len)\s+)(?:(2x|x2)|(3x|x3)|([1-9]\d?(?:[.,]\d{1,2})?)x)\b(?!\s*(?:lev|long|margin|don bay))(?!\s+(?:my|the|gia|so)\s+(?:entry|cost|buy|purchase|von|mua|voi))/g;
+  /\b(?:(doubles|gap doi|nhan doi)|(triples|gap ba|nhan ba))\b|(?<=(?:\b(?:at|to|it|hits?|reach(?:es)?|goes|does|up|tang|len|khi|neu)|,)\s+)(?:(2x|x2)|(3x|x3)|([1-9]\d?(?:[.,]\d{1,2})?)x)\b(?!\s*(?:lev|long|short|margin|don bay|tai khoan))(?!\s+(?:my|the|gia|so)\s+(?:entry|cost|buy|purchase|von|mua|voi))/g;
 /** "at 10% profit", "10% loss". Not "stop 10% profit 20%", where the word starts the next level. */
 const RESULT = /^\s*(?:of\s+)?(profit|gain|loss|loi|lai|lo)\b(?!\s*(?:at|o|:)?\s*[-+$]?\d)/;
 const RESULT_WORDS = new Set(["profit", "gain", "loss", "lời", "lãi", "lỗ", "loi", "lo"]);
@@ -54,7 +54,7 @@ export function findFigures(
     };
     if (!text.free(place)) continue;
     const unit = match[4] ?? "";
-    const percent = /^(?:%|percent|phan tram)$/.test(unit);
+    const percent = /^(?:%|per ?cent|pct|phan tram)$/.test(unit);
     // "1k3" and "1 nghìn 3" are 1,300.
     const thousands = /^(?:k|ngan|nghin)\s?(\d?)$/.exec(match[7] ?? unit);
     const raw = match[3] ?? match[6];
@@ -78,7 +78,9 @@ export function findFigures(
     if (last && figure.start === last.start) figures.pop();
     figures.push(figure);
   }
-  return [...figures, ...findMultiples(text)].sort((a, b) => a.start - b.start);
+  return [...figures, ...findMultiples(text), ...findHalving(text)].sort(
+    (a, b) => a.start - b.start,
+  );
 }
 
 type Signed = Place & Pick<Figure, "sign">;
@@ -116,8 +118,9 @@ function readPrice(
   const marked =
     /(?:@|->|→|=>|=)\s*\$?$/.test(text.before(start)) ||
     [...ways, ...sells].some(
-      (w) => w.start >= end && /^\s+(?:thi\s+)?$/.test(text.between(end, w.start)),
+      (w) => w.start >= end && /^\s+(?:(?:thi|la)\s+)?$/.test(text.between(end, w.start)),
     );
+  const broken = /^\s+(?:breaks?|is (?:lost|broken)|or i['’]?m out)\b/.test(text.after(end));
   const target = starts.some((from) => from.end < start && start - from.end <= 12);
   // "at 950, 900, 850": only the first stands next to a word that says what it is.
   const listed =
@@ -136,7 +139,7 @@ function readPrice(
   const based = between && (between[1] || between[2] || move);
   // Half-typed figures are bare too: "drops 1" on its way to "drops 15%" is not a one-dollar stop.
   const likely = price === null || (value > price / 20 && value < price * 20);
-  if (!priced && !((near || target || marked || based || listed) && likely)) return null;
+  if (!priced && !((near || target || marked || broken || based || listed) && likely)) return null;
 
   if (percent && based) {
     const up = between[2] || (!between[1] && rises.includes(move));
@@ -182,6 +185,21 @@ function findMultiples(text: Text): Figure[] {
     const as = rising ? "" : vietnamese ? "tăng " : "rises ";
     return [{ start, end, level, sign: "+", as, tail: "%" }];
   });
+}
+
+const HALVES =
+  /\b(?:halves|(?:drops?|falls?|loses|giam|mat) (?:by )?(?:half|mot nua|nua)(?! of (?:it|my)))\b/g;
+
+/** "Sell if it halves", and then the half is not how much. */
+function findHalving(text: Text): Figure[] {
+  return text
+    .matches(HALVES)
+    .filter(text.free)
+    .map(({ start, end, text: words }) => {
+      text.claim({ start, end });
+      const as = /^(?:giam|mat)/.test(words) ? "giảm " : "drops ";
+      return { start, end, level: { unit: "percent", value: 50 }, sign: "-", as, tail: "%" };
+    });
 }
 
 /** "Chốt 25%" is a target, but "chạm 1250 thì chốt 25%" sells a quarter there. */

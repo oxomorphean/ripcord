@@ -31,7 +31,7 @@ export function fold(text: string): string {
 }
 
 const BARE_VIETNAMESE =
-  /\b(?:giam|giu|neu|khi|thi|sang|duoi|tang|dinh|trong|ngay|toan bo|het|cat lo|chot)\b/;
+  /\b(?:giam|giu|neu|khi|thi|sang|duoi|tang|dinh|trong|ngay|toan bo|het|cat lo|chot|thung|cham|ve \d+)\b/;
 
 /** One sentence, and which of its words are spoken for. */
 export class Text {

@@ -15,12 +15,14 @@ export interface Amounts {
 
 // "1/2 ZEC" is half a coin. Reading only the 2 would sell four times too much.
 const ZEC = new RegExp(
-  String.raw`(?<![\w.,$/])(?:(\d+)\s+(?=\d+\s?/))?(${NUMBER})(?:\s?/\s?(\d{1,3}))?\s*(k)?\s*(?:(?:con|dong|coins? of)\s+)?\$?(?:zecs?|zcash|z-cash)\b`,
+  String.raw`(?<![\w.,$/])(?:(\d+)\s+(?=\d+\s?/))?(${NUMBER}|\.\d+)(?:\s?/\s?(\d{1,3}))?\s*(k)?\s*(?:(?:con|dong|coins? of)\s+)?\$?(?:zecs?|zcash|z-cash)\b`,
   "g",
 );
+/** "ZEC: 12". */
+const LISTED = new RegExp(String.raw`\bzec\s*:\s*(${NUMBER})(?![\d.,]*\d)`);
 /** "1 ZEC = 850" is the price of one. */
 const ONE = new RegExp(
-  String.raw`^\s*(?:=|(?:is|costs?|con|${["ve", "xuong", "len", "cham", "dat", "duoi", "tren"].join("|")}|hits?|falls?|drops?|goes|reaches)\b)`,
+  String.raw`^\s*(?:=|(?:is(?: worth)?|costs?|con|${["ve", "xuong", "len", "cham", "dat", "duoi", "tren"].join("|")}|hits?|falls?|drops?|goes|reaches)\b)`,
 );
 /** "10-12 ZEC", "12+3 ZEC". */
 const SUM = /\d\s*[-+–]\s*$/;
@@ -34,7 +36,7 @@ const OF_IT = new RegExp(
 );
 /** "sell 3 at 900 and 7 at 800", "at 900 sell 3". */
 const BARE = new RegExp(
-  String.raw`(?<![\w.,$/%-])(${NUMBER})(?=\s+(?:at|if|when|once|o|khi|neu|tai)\b|(\s*(?:$|[,.;](?:\s|$)|\s(?:and|then|va|roi)\b)))`,
+  String.raw`(?<![\w.,$/%-])(${NUMBER})(?=\s+(?:at|if|when|once|o|khi|neu|tai)\b|(\s*(?:$|[,.;!?](?:\s|$)|\s(?:and|then|va|roi)\b)))`,
   "g",
 );
 
@@ -78,6 +80,15 @@ export function findAmounts(text: Text): { amounts: Part[]; whole: Part | null; 
     const end = of.index + of[1].length;
     pieces.push({ value: readAmount(of[1], text), start: of.index, end });
   }
+  const listed = all.length ? null : LISTED.exec(text.folded);
+  if (listed) {
+    amounts.push({
+      value: readAmount(listed[1], text),
+      start: listed.index,
+      end: listed.index + listed[0].length,
+    });
+    text.claim(amounts[0]);
+  }
   return { amounts, whole, pieces };
 }
 
@@ -117,10 +128,12 @@ export function settleAmounts(
     const start = match.index;
     const part = { value: readAmount(match[1], text), start, end: start + match[0].length };
     const clause = text.clauses()[text.clauseOf(start)];
-    if (!clause || part.value > whole.value || !text.free(part)) continue;
+    if (!clause || !text.free(part)) continue;
     const ends = match[2] !== undefined;
     const opens = !ends && !text.between(clause.start, start).trim();
     if (!told(part, clause.start) && !opens) continue;
+    // More than there is will be asked about, and "sell 900" alone is more likely a price.
+    if (ends && part.value > whole.value) continue;
     if ((ends || placed(part)) && !points.some((point) => overlaps(point, part))) pieces.push(part);
   }
   return { whole, pieces };

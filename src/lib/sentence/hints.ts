@@ -17,7 +17,7 @@ export const ABOUT_HOW_MUCH =
   /^\s*(?:lai\s*)?(?:only|just|at least|at most|up to|no more than|about|around|chi|khoang|toi da|it nhat)?\s*$/;
 
 const PERCENT_NEXT = new RegExp(
-  String.raw`^\s*(?:(?:to|toi|den|hon|qua)\s+)*${NUMBER}\s*(?:%|percent\b|phan tram\b)`,
+  String.raw`^\s*(?:(?:to|toi|den|hon|qua)\s+)*${NUMBER}\s*(?:%|per ?cent\b|pct\b|phan tram\b)`,
 );
 
 export function findHints(text: Text): Hints {

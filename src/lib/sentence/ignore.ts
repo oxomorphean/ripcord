@@ -40,7 +40,7 @@ export const IGNORED = [
     example: "sell if BTC drops 10%",
     asks: "only_price",
     pattern: regex(
-      String.raw`(?<!\b(?:on|to|into|via|tren|sang|qua) )\b(?:btc|bitcoin|(?:the )?market|thi truong|eth|ethereum|bnb|sol|solana|xmr|monero|market ?cap|volume|dominance|von hoa|khoi luong)(?:['’]s)?\s+(?:price\s+|gia\s+)?`,
+      String.raw`(?<!\b(?:on|to|into|via|tren|sang|qua) )\b(?:btc|bitcoin|(?<!to )(?:the|whole|crypto) market(?! (?:at|price)\b)|thi truong|eth|ethereum|bnb|sol|solana|xmr|monero|market ?cap|volume|dominance|von hoa|khoi luong)(?:['’]s)?\s+(?:price\s+|gia\s+)?`,
       String.raw`(?:is\s+|goes?\s+)?(?:${ACTS})\b`,
       until("but|and|or|nhung|va|hoac"),
     ),
@@ -53,6 +53,7 @@ export const IGNORED = [
       String.raw`\b(?:every|each) time (?:it|zec|the price)\b[^,.;]*`,
       String.raw`|\bmoi (?:lan|khi) (?:no |zec |gia )?(?:giam|tang|rot|roi|len|xuong)\b[^,.;]*`,
       String.raw`|\bcu (?:moi )?(?:lan )?(?:giam|tang|rot|roi|len|xuong)\b[^,.;]*`,
+      String.raw`|\b(?:every|each|moi)\s+(?:\$\s*${NUMBER}|${NUMBER}\s*${MONEY})`,
       String.raw`|\b(?:every|each) (?:day|week|month)\b|\bmoi (?:ngay|tuan|thang)\b`,
       String.raw`|\b(?:every|each|moi)\s+${NUMBER}\s*%(?:\s*(?:down|up|drop|giam|tang))?`,
     ),
@@ -78,12 +79,13 @@ export const IGNORED = [
     ),
   },
   {
-    // The level it means is over as soon as the time is, and this page does not watch for that.
+    // "Down 15% in 24h" is a fast fall, which this page does not watch for. "In 30 days" is how long
+    // the plan lasts.
     name: "a move within a time",
     example: "sell if it drops 15% in 24h",
     asks: "only_price",
     pattern: regex(
-      String.raw`(?<=%\s*)(?:in|within|trong(?: vong)?)\s+(?:less than\s+)?(?:an?|one|mot|${NUMBER})\s*(?:days?|hours?|h|m|min(?:ute)?s?|ngay|gio|phut|tieng)\b(?!\s+toi\b)`,
+      String.raw`(?<=%\s*)(?:in|within|trong(?: vong)?)\s+(?:less than\s+)?(?:(?:an?|one|mot|\d)\s*(?:days?|ngay)|(?:an?|one|mot|${NUMBER})\s*(?:hours?|h|m|min(?:ute)?s?|gio|phut|tieng))\b(?!\s+toi\b)`,
       String.raw`|(?<=\b(?:stays?|closes?|below|under|above|duoi|tren)\b(?:(?![,.;]).)*)(?:for|trong)\s+(?:an?|mot|${NUMBER})\s*(?:days?|hours?|h|min(?:ute)?s?|ngay|gio|phut|tieng)\b(?=[^.;]*\b(?:sell|ban|cat|chot)\b)`,
       String.raw`|${NUMBER}\s*(?:days|ngay|hours|gio|phien)\s+(?:in a row|lien tiep|straight)\b|\bafter\s+(?:an?|${NUMBER})\s*(?:days?|weeks?|months?)\b`,
     ),
@@ -110,6 +112,7 @@ export const IGNORED = [
     asks: "no_exit",
     pattern: regex(
       String.raw`(?<![\w.,$/])\$?${NUMBER}\s*%?\s*(?:-|to|den|toi)\s*${NUMBER}\s*%(?!\s*(?:now\b))`,
+      String.raw`|(?<![\w.,$/-])\$?\d{3,}(?:[.,]\d+)?\s*-\s*\$?\d{3,}(?:[.,]\d+)?(?![\w/-])`,
       String.raw`|\b(?:between|(?:trong )?khoang tu|tu)\s+\$?${NUMBER}\s*%?\s*(?:-|and|to|den|toi|va)\s*\$?${NUMBER}\s*%?`,
     ),
   },
@@ -125,6 +128,7 @@ export const IGNORED = [
     name: "how it is or was",
     example: "I'm up 40%",
     pattern: regex(
+      String.raw`\b(?:held|owned|holding)\s+(?:it\s+|them\s+)?for\s+(?:an?|${NUMBER})\s*(?:days?|weeks?|months?|years?)\b|`,
       String.raw`\b(?:i['’]?m|i am|already|currently|right now|yesterday|last (?:night|week|month|year)|it (?:was|fell|rose)|dang|hom qua|(?:tuan|thang|nam) truoc|hien tai|luc nay|price (?:is )?now|now|(?:zec|price) is at)\b`,
       String.raw`(?:(?![,.;](?:\s|$)|\b(?:sell|stop|if|when|sl|tp|target|khi|neu|thi|ban|cat|chot|giu|hold|have|and|va)\b).)*?`,
       String.raw`\$?(?<![\w.,/])${NUMBER}(?![\d.,]*\d|k|\s*(?:zec|zcash))\s*(?:%|${MONEY})?`,
@@ -143,7 +147,7 @@ export const IGNORED = [
     name: "other dollars",
     example: "12 ZEC worth $12,000",
     pattern: regex(
-      String.raw`\b(?:worth|tri gia)\s+\$?\s*${NUMBER}\s*${MONEY}?`,
+      String.raw`(?<!\b(?:is|are|it['’]s) )\b(?:worth|tri gia)\s+\$?\s*${NUMBER}\s*${MONEY}?`,
       String.raw`|(?<=(?:zec|zcash)\s*)\((?:now\s+)?\$?\s*${NUMBER}\s*${MONEY}?\)`,
       String.raw`|(?<=(?:zec|zcash)\s+(?:and|va)\s+)${NUMBER}\s*${MONEY}`,
       String.raw`|\$?\s*${NUMBER}\s*${MONEY}?\s+(?:total|in all|in total|tong cong)\b`,

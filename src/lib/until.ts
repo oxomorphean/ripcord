@@ -146,7 +146,7 @@ const daysIn = (unit: string) => UNITS.find(([name]) => name.test(unit))?.[1] ??
 
 /** Words for an end that was not understood, like "until summer", and not "until it hits 900". */
 const UNREAD =
-  /\b(?:(?:until|till|expires?)\b(?!(?:(?![,.;](?:\s|$)).)*(?:\$|%|\b(?:hits?|reach(?:es)?|drops?|falls?|goes|rises?|breaks?|touch(?:es)?|climbs?)\b|\b\d{3,}(?:[.,]\d+)?(?:$|[\s,.;])))|(?:den|toi) (?:tet|he|ram|dau|giua|cuoi|(?:ngay|thang|tuan|nam)\b)|(?:for|trong)(?: a| mot)? (?:half|nua)(?: an?)? (?:year|month|week|nam|thang|tuan)\b|(?:before|by) (?:christmas|summer|winter|spring|autumn|new year|next year))/;
+  /\b(?:(?:until|till|den khi|toi khi) (?:i|we|you|toi|minh)\b|(?:until|till|expires?)\b(?!(?:(?![,.;](?:\s|$)).)*(?:\$|%|\b(?:hits?|reach(?:es)?|drops?|falls?|goes|rises?|breaks?|touch(?:es)?|climbs?)\b|\b\d{3,}(?:[.,]\d+)?(?:$|[\s,.;])))|(?:den|toi) (?:tet|he|ram|dau|giua|cuoi|(?:ngay|thang|tuan|nam)\b)|(?:for|trong)(?: a| mot)? (?:half|nua)(?: an?)? (?:year|month|week|nam|thang|tuan)\b|(?:before|by) (?:christmas|summer|winter|spring|autumn|new year|next year))/;
 
 /** Where the words for an end stand that nobody can read. */
 export function findUnreadEnd(text: Text): Place | null {
@@ -163,7 +163,7 @@ export function readDays(text: Text, now: Date): Until | null {
     const [start, end] = [lasts.index, lasts.index + lasts[0].length];
     const days = readNumber(lasts[1]) * daysIn(lasts[2]);
     // "900đ" is money, and "below 900 for an hour" is about the price.
-    if (!text.said({ start, end }).endsWith("đ") && days >= 0.5)
+    if (text.free({ start, end }) && !text.said({ start, end }).endsWith("đ") && days >= 0.5)
       return { start, end, days: Math.min(MAX_DAYS, Math.ceil(days)) };
   }
   const spoken = SPOKEN.exec(text.folded);
