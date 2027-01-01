@@ -35,7 +35,7 @@ const READING_RULES: ReadingRules = {
   maxAgeMs: 90_000,
   maxSpread: 2,
   minSources: 2,
-  newestMs: 12_000,
+  newestMs: 18_000,
 };
 
 function median(values: number[]): number {

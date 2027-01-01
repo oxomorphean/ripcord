@@ -112,12 +112,13 @@ function lookForKeeper(): Keeper | null {
   // A private link carries the plan after the #, which browsers never send to a server.
   const [, id, token] = /^#plan=([\w-]{10,40})\.([\w-]{20,100})$/.exec(location.hash) ?? [];
   if (id) history.replaceState(null, "", location.pathname);
+  // The token kept here is the only way to its plan, so a link shows another one but never replaces it.
+  const linked = id ? serverKeeper({ id, token }, !localStorage.getItem(TICKET)) : null;
   // Real ZEC watched from this page comes first: nothing else watches it. A practice plan, or one that
   // is over, must not stand in front of a plan that a private link names.
   const own = localDesk().peek();
   if (own?.wallet && own.life === "watching") return localKeeper();
-  // The token kept here is the only way to its plan, so a link shows another one but never replaces it.
-  if (id) return serverKeeper({ id, token }, !localStorage.getItem(TICKET));
+  if (linked) return linked;
   try {
     const saved = localStorage.getItem(TICKET);
     if (saved) return serverKeeper(JSON.parse(saved) as Ticket);

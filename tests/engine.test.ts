@@ -36,6 +36,10 @@ describe("a trusted price", () => {
     expect(r.price).toBe(1001);
     expect(r.dropped).toEqual([{ source: "c", why: "outlier" }]);
   });
+  it("is there with the two slowest sources, but not once both stand still", () => {
+    expect(combine([q("Coinbase", 1000, 17_000), q("NEAR", 1001, 20_000)], now).price).toBe(1000.5);
+    expect(combine([q("Coinbase", 1000, 20_000), q("NEAR", 1001, 20_000)], now).price).toBeNull();
+  });
   it("is missing when one source is alone, stale, or two pairs disagree", () => {
     expect(combine([q("a", 1000)], now).price).toBeNull();
     expect(combine([q("a", 1000), q("b", 1000, 200_000)], now).price).toBeNull();

@@ -29,6 +29,8 @@ export const RUN_RULES = {
   patienceMs: 120_000,
   /** But never this far under the market, in percent. */
   worst: 25,
+  /** With no trusted price for that long the last one says less, and the market may have fallen on. */
+  unseen: 50,
   /** About three quarters of an hour. Routes fail most on the days a stop is for. */
   tries: 20,
   /** For a refusal that the signed rules or the request itself cause. Waiting changes nothing. */
@@ -156,10 +158,12 @@ async function advanceSale(record: PlanRecord, sale: Sale, context: RunContext):
       const quoted = await read(() => desk.quote(amount, into, record.watch.lastPrice));
       const patient = now - sale.firedAt < RUN_RULES.patienceMs;
       if (quoted === null || quoted <= 0n) return later(patient ? 3_000 : 8_000, "no_quote");
+      const blind = now - record.watch.lastAt > RUN_RULES.patienceMs;
+      const { thin, worst, unseen } = RUN_RULES;
       const fair =
         Number(fromAtomic(amount, ZEC.decimals)) *
         record.watch.lastPrice *
-        (1 - (patient ? RUN_RULES.thin : RUN_RULES.worst) / 100);
+        (1 - (patient ? thin : blind ? unseen : worst) / 100);
       if (Number(fromAtomic(quoted, DOLLARS[into].decimals)) < fair)
         return later(5_000, "thin_market");
       sale.swap.minOut = ((quoted * BigInt(100 - RUN_RULES.slippage)) / 100n).toString();
@@ -330,9 +334,11 @@ export async function advance(record: PlanRecord, context: RunContext): Promise<
   const moving = upNext(record.sales, now);
   if (moving && moving.nextAt <= now) await advanceSale(record, moving, context);
   await confirmPayouts(record, now, context.confirm);
-  // A payout that waits for its route does not hold up the ZEC.
-  const resting = moving?.stage === "pay" && !moving.pay.key && moving.nextAt > now;
-  if (record.back && (!moving || resting) && record.back.nextAt <= now)
+  // A payout that waits for its route does not hold up the ZEC. A sale does: it still needs its part.
+  const free = record.sales.every(
+    (sale) => settled(sale) || (sale.stage === "pay" && !sale.pay.key && sale.nextAt > now),
+  );
+  if (record.back && free && record.back.nextAt <= now)
     await advanceBack(record, record.back, context);
 
   const closed = () => record.sales.every((sale) => proven(sale, now, context.confirm));

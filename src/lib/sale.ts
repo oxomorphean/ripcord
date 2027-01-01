@@ -57,9 +57,9 @@ export const soldOut = ({ plan, watch: state, sales, remaining }: PlanRecord) =>
 
 /** Feeds a trusted price to the plan and opens a sale for every exit that fired. */
 export function watch(record: PlanRecord, price: number, now: number): boolean {
-  if (record.life !== "watching") return false;
-  if (now >= record.expiresAt) {
-    // Over, and only waiting for a payment to land. The picture goes on, but nothing new is sold.
+  if (record.life !== "watching" && record.life !== "returning") return false;
+  if (record.life === "returning" || now >= record.expiresAt) {
+    // Over, and nothing new is sold. What is still under way is measured against today's price.
     const crossedSince = record.watch.crossedSince.map(() => null);
     record.watch = { ...record.watch, crossedSince, lastPrice: price, lastAt: now };
     return false;
@@ -232,8 +232,8 @@ export function viewOf(record: PlanRecord): PlanView {
   };
 }
 
-function wayOf({ paid, offers }: Sale) {
-  const offer = paid && offers.find((x) => x.address === paid.address);
+function wayOf({ stage, paid, offers }: Sale) {
+  const offer = stage !== "review" && paid && offers.find((x) => x.address === paid.address);
   return offer ? { at: paid.at, seconds: offer.seconds } : null;
 }
 

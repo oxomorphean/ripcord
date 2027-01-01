@@ -177,7 +177,7 @@ export function Running({
         </div>
       </div>
       {view.deposit && !over && view.life !== "returning" && view.sales.length === 0 && (
-        <Deposit key={view.zec} view={view} words={words} />
+        <Deposit key={view.deposit.address} view={view} words={words} />
       )}
       {view.sales.length > 0 && (
         <ol className="sales">

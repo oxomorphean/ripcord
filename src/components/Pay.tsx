@@ -107,11 +107,13 @@ export function Deposit({ view, words }: { view: PlanView; words: Words }) {
             onClick={() => {
               setPaying(true);
               setError(null);
+              const before = localStorage.getItem(FUNDED) === address;
               localStorage.setItem(FUNDED, address);
               // Stays off once paid: a second click would send the ZEC twice.
               noirPay(address, zec).catch((problem) => {
                 setPaying(false);
-                if (!(problem instanceof Declined)) return setError(words.checkWallet);
+                // A "no" to this window says nothing about the payment asked for before it.
+                if (before || !(problem instanceof Declined)) return setError(words.checkWallet);
                 localStorage.removeItem(FUNDED);
                 setError(words.errors[refusal(problem)]);
               });

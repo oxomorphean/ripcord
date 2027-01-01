@@ -22,6 +22,11 @@ import type { Store } from "./store";
  */
 
 const DAY = 86_400_000;
+/** NEAR takes payments at a deposit address for this long. */
+const OPEN_MS = 4 * DAY;
+/** Long enough to send unsold ZEC home after the plan, and whatever still came to its first address. */
+const grantEnd = ({ createdAt, expiresAt }: PlanRecord) =>
+  Math.max(expiresAt + 3 * DAY, createdAt + 2 * OPEN_MS);
 const MOST_OPEN = 500;
 /** How long one round waits for slow plans before the next price is looked at. */
 const PATIENCE_MS = 4_000;
@@ -109,9 +114,7 @@ export class Service {
         owner: input.owner,
         returnTo: input.returnTo,
         commitment,
-        // Long enough after the plan ends to send unsold ZEC home, and longer than the four days in
-        // which a payment can still arrive at the deposit address.
-        grantExpiresAt: Math.max(record.expiresAt + 3 * DAY, record.createdAt + 8 * DAY),
+        grantExpiresAt: grantEnd(record),
       }),
       `rip-create-${record.id}`,
     );
@@ -232,12 +235,15 @@ export class Service {
     const wanted = zecToAtomic(plan.amount ?? 0);
     const missing = wanted - BigInt(record.held);
     agent.expecting = missing > RUN_RULES.dust && missing * 200n > wanted;
-    if (agent.expecting) this.nextAddress(record.id, agent);
+    if (agent.expecting) this.nextAddress(record, agent);
   }
 
-  private nextAddress(id: string, agent: NonNullable<PlanRecord["agent"]>) {
+  private nextAddress(record: PlanRecord, agent: NonNullable<PlanRecord["agent"]>) {
+    // Without the grant nobody could send home what comes to it.
+    agent.expecting = this.parts.clock() + OPEN_MS < grantEnd(record);
+    if (!agent.expecting) return;
     agent.deposits += 1;
-    agent.depositKey = `rip-deposit-${id}-${agent.deposits}`;
+    agent.depositKey = `rip-deposit-${record.id}-${agent.deposits}`;
     agent.depositId = null;
     agent.depositAddress = null;
   }
@@ -254,9 +260,9 @@ export class Service {
       // NEAR closes an address that nobody paid for days.
       else if (
         agent.depositId &&
-        (await this.parts.api.status(agent.depositId)).status === "FAILED"
+        (await this.parts.api.status(agent.depositId)).failure_code === "deposit_expired"
       )
-        this.nextAddress(record.id, agent);
+        this.nextAddress(record, agent);
       if (agent.expecting) await this.askAddress(agent, save);
     } catch {
       // The plan goes on with what it has.

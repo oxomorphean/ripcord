@@ -21,11 +21,13 @@ import {
  */
 
 const POLL_MS = 8_000;
-/**
- * A payment that nobody saw is asked for again, this long after the route should have been through.
- * By then Zcash has dropped one that no block took: a payment expires after 40 blocks.
- */
+/** A payment that nobody saw is asked for again, this long after the route should have been through. */
 const UNSEEN_MS = 45 * 60_000;
+/**
+ * One that the wallet gave an id for is on its way until Zcash drops it, which takes 40 blocks. They
+ * come at random: 50 minutes is only their average, and asked too early the owner would pay twice.
+ */
+const DROPPED_MS = 2 * 3_600_000;
 /** A failed swap may still turn into a refund, so it is watched for a while before giving up. */
 const FAILED_MS = 3_600_000;
 /** A level can break minutes before the plan runs out, and its owner still has to get here. */
@@ -131,7 +133,7 @@ async function follow(sale: Sale, { now, swaps }: HoldContext): Promise<void> {
   const { paid } = sale;
   if (!paid || paid.seen || !answered) return;
   const route = sale.offers.find((offer) => offer.address === paid.address)?.seconds ?? 0;
-  if (now - paid.at <= route * 1000 + UNSEEN_MS) return;
+  if (now - paid.at <= route * 1000 + (paid.tx ? DROPPED_MS : UNSEEN_MS)) return;
   sale.paid = null;
   sale.stage = "ask";
   sale.code = paid.tx ? "payment_lost" : "payment_not_seen";
@@ -144,7 +146,7 @@ export async function advanceHold(record: PlanRecord, context: HoldContext): Pro
   await confirmPayouts(record, now, context.confirm);
   if (record.life !== "watching") return;
   const over = now >= record.expiresAt;
-  if (over) dropAsked(record, ({ firedAt }) => now - firedAt > ANSWER_MS);
+  if (over) dropAsked(record, (sale) => now - (sale.againAt ?? sale.firedAt) > ANSWER_MS);
   if ((over || soldOut(record)) && record.sales.every((sale) => proven(sale, now, context.confirm)))
     record.life = record.sales.some((sale) => sale.stage === "review") ? "review" : "done";
 }
@@ -257,6 +259,7 @@ export function sellAgain(record: PlanRecord, now: number) {
   Object.assign(sale, { stage: "ask", code: null, paid: null, offers: [] });
   Object.assign(sale, { walletOpen: false, walletAsked: false });
   sale.nextAt = now;
+  sale.againAt = now;
   record.life = "watching";
   // Only when no level is left that would live longer too.
   if (record.remaining === "0") record.expiresAt = Math.max(record.expiresAt, now + 86_400_000);

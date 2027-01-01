@@ -286,7 +286,7 @@ const en = {
     swap_failed: "Swap failed",
     payment_seen: "Your payment was seen. It is on its way.",
     payment_lost:
-      "Your wallet sent it, but the payment never reached the chain. Look there before you pay again.",
+      "Your wallet sent it, but nobody has seen it arrive. Look there before you pay again.",
     payment_not_seen: "No payment was seen. If you sent none, approve again.",
     incomplete_deposit: "Less ZEC arrived than the sale needs. NEAR sends it back.",
     slow_down: "Too many tries. Wait a minute.",
@@ -571,7 +571,7 @@ const vi: Words = {
     swap_failed: "Đổi thất bại",
     payment_seen: "Đã thấy khoản trả của bạn. Tiền đang trên đường.",
     payment_lost:
-      "Ví đã gửi nhưng khoản trả không lên được chuỗi. Hãy xem trong ví trước khi trả lại.",
+      "Ví đã gửi nhưng mãi chưa thấy khoản trả tới nơi. Hãy xem trong ví trước khi trả lại.",
     payment_not_seen: "Chưa thấy khoản trả nào. Nếu bạn chưa gửi, hãy duyệt lại.",
     incomplete_deposit: "ZEC tới ít hơn mức cần. NEAR sẽ trả lại.",
     slow_down: "Thử quá nhiều lần. Chờ một phút.",

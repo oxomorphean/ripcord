@@ -168,9 +168,10 @@ describe("a plan that leaves the ZEC in the wallet", () => {
         await pass(desk, 1, 1_000);
       }
     };
-    await wait(3);
+    // Forty blocks take 50 minutes on average, and now and then half an hour more.
+    await wait(6);
     expect(peek(desk).sales[0]).toMatchObject({ stage: "paying", unseen: null });
-    await wait(1);
+    await wait(3);
     expect(peek(desk).sales[0]).toMatchObject({ stage: "ask", code: "payment_lost" });
   });
 
@@ -292,7 +293,7 @@ describe("a plan that leaves the ZEC in the wallet", () => {
     const { offer } = (await desk.offer()).sales[0];
     mock.swaps.get(offer!.address)!.state = "REFUNDED";
     await pass(desk, 2, 10);
-    expect(peek(desk)).toMatchObject({ life: "review", code: "refunded" });
+    expect(peek(desk)).toMatchObject({ life: "review", code: "refunded", sales: [{ way: null }] });
     // The owner still holds the ZEC and can sell it after all, through a new address.
     expect(await desk.again()).toMatchObject({ life: "watching", sales: [{ stage: "ask" }] });
     const next = (await desk.offer()).sales[0].offer!;
@@ -301,6 +302,24 @@ describe("a plan that leaves the ZEC in the wallet", () => {
     await pass(desk, 5, 10);
     expect(peek(desk)).toMatchObject({ life: "done", sales: [{ stage: "landed" }] });
     await expect(desk.again()).rejects.toThrow("nothing_to_sell");
+  });
+
+  it("leaves a day to answer when it is sold again just before the plan ends", async () => {
+    const desk = build();
+    await hold(desk, "10 ZEC, sell half at -15%, the rest at -60%, for 3 days");
+    const end = peek(desk).expiresAt;
+    await fall(desk);
+    const first = (await desk.offer()).sales[0].offer!;
+    mock.swaps.get(first.address)!.state = "REFUNDED";
+    await pass(desk, 2, 10);
+    now = end - 60_000;
+    await desk.again();
+    const { address } = (await desk.offer()).sales[0].offer!;
+    // The wallet answers when the plan is already over.
+    await pass(desk, 12, 10);
+    expect(now).toBeGreaterThan(end);
+    await desk.paid(address, "f".repeat(64));
+    expect(peek(desk).sales[0]).toMatchObject({ stage: "paying" });
   });
 
   it("shows the dollars that the chain shows, not the ones NEAR reported", async () => {

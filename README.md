@@ -118,7 +118,8 @@ encrypted.
 - A route that refuses a sale is asked again for about three quarters of an hour. If it still refuses,
   that ZEC goes home when the plan ends, and the plan says that it needs you. Dollars and ZEC that are
   on their way to you are tried again until they arrive.
-- It never sells more than 25% under the market, however long the route stays thin.
+- It never sells more than 25% under the market, however long the route stays thin. With no trusted
+  price to compare with, that is 50% under the last one.
 
 ## Who sees what
 

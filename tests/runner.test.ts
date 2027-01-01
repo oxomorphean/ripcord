@@ -279,6 +279,29 @@ describe("a stop that fires", () => {
     codes = [];
     expect(end.sales[0].landedAt! - end.sales[0].firedAt).toBeGreaterThanOrEqual(120_000);
   });
+  it("sells at today's price what was still under way when the rest went home", async () => {
+    const market = (s: number) => (s < 20 ? 990 : s < 1800 ? 890 : 640);
+    const first = record("10 ZEC, sell half if it falls 10%");
+    const desk = new FakeDesk(BigInt(first.held), undefined, 640);
+    const quote = desk.quote.bind(desk);
+    let clock = 0;
+    desk.quote = async (amount) => {
+      if (clock < 1800) throw new DeskError("no_route", true);
+      return quote(amount);
+    };
+    const end = await drive(first, desk, (s) => market((clock = s)), 3600);
+    expect(end.life).toBe("done");
+    expect(desk.swaps).toBe(1);
+  });
+  it("does not wait for a price that nobody can see any more", async () => {
+    const first = record("10 ZEC, stop at 850");
+    for (const second of [1, 22]) watch(first, 845, start + second * 1000);
+    expect(first.sales).toHaveLength(1);
+    const desk = new FakeDesk(BigInt(first.held), undefined, 600);
+    for (let s = 25; s < 600; s += 5)
+      await advance(first, { desk, now: start + s * 1000, save: () => {} });
+    expect(desk.swaps).toBe(1);
+  });
 });
 
 describe("when things go wrong", () => {
@@ -322,6 +345,27 @@ describe("when things go wrong", () => {
     ]);
   });
 
+  it("keeps the ZEC of a sale that waits to try again out of what goes home", async () => {
+    const first = record("12 ZEC, sell half if it falls 10%, a quarter at 14%");
+    const desk = new FakeDesk(BigInt(first.held));
+    const [swap, pay] = [desk.swap.bind(desk), desk.pay.bind(desk)];
+    let clock = 0;
+    const closed = () => {
+      if (clock < 300) throw new DeskError("route_unavailable", false);
+    };
+    desk.swap = async (request) => {
+      if (desk.swaps === 1) closed();
+      return swap(request);
+    };
+    desk.pay = async (request) => {
+      if (request.asset !== "ZEC") closed();
+      return pay(request);
+    };
+    const end = await drive(first, desk, (s) => ((clock = s) < 20 ? 990 : 850), 3000);
+    expect(end.sales.map(({ stage }) => stage)).toEqual(["landed", "landed"]);
+    expect(desk.swaps).toBe(2);
+    expect(desk.paid.find(({ asset }) => asset === "ZEC")?.amount).toBe(300_000_000n);
+  });
   it("sells the second level before it pays out the first", async () => {
     const first = record("10 ZEC, sell half if it falls 10%, the rest at 14%");
     const desk = new FakeDesk(BigInt(first.held), undefined, 845);

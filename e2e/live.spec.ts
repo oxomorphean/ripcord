@@ -77,6 +77,54 @@ test("one signature arms a live plan, and stopping sends the ZEC home", async ({
   expect(errors).toEqual([]);
 });
 
+test("a no to the second window does not wipe out the first payment", async ({ page }) => {
+  await passkeys(page);
+  await noir(page, { known: true });
+  // The first answer leaves open whether anything was sent. Every later window gets a no.
+  await page.addInitScript(() => {
+    const { zcash } = (
+      window as unknown as {
+        noirwallet: { zcash: { request(call: { method: string }): Promise<unknown> } };
+      }
+    ).noirwallet;
+    const real = zcash.request;
+    zcash.request = async (call) => {
+      if (call.method !== "zcash_sendTransaction") return real(call);
+      const again = sessionStorage.getItem("asked");
+      sessionStorage.setItem("asked", "yes");
+      throw new Error(again ? "User rejected the request." : "Transaction timed out.");
+    };
+  });
+  // No ZEC comes, as for the minutes that a payment takes.
+  let waiting = "";
+  await page.route(/\/api\/plans\/[^/]+$/, async (route) => {
+    if (waiting) return route.fulfill({ contentType: "application/json", body: waiting });
+    const response = await route.fetch();
+    const body = await response.text();
+    if (body.includes('"life":"funding"')) waiting = body;
+    return route.fulfill({ response, body });
+  });
+  await openArm(page, "2 ZEC, sell if it drops 60%, into USDT");
+  await page.getByLabel("Dollars go to").fill(ADDRESS);
+  await expect(page.getByLabel("ZEC comes back to")).toHaveValue(HOME);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Sign with passkey" }).click();
+  const pay = page.getByRole("button", { name: "Pay with NoirWallet" });
+  await expect(pay).toBeVisible({ timeout: 20_000 });
+  await pay.click();
+  const warning = page.getByText("Your wallet was already asked to pay.");
+  for (const again of [true, false]) {
+    await expect(warning).toBeVisible();
+    await page.reload();
+    await expect(warning).toBeVisible();
+    if (!again) break;
+    await pay.click();
+    // Back from "on its way": the answer has come.
+    await expect(pay).toBeVisible();
+  }
+});
+
 test("a small payment first, then the rest at an address of its own", async ({ page }) => {
   await passkeys(page);
   await openArm(page, "3 ZEC, sell if it drops 60%, into USDT");

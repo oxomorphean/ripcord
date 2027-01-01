@@ -558,4 +558,25 @@ describe("a route that is closed for hours", () => {
     const asked = mock.calls.filter(({ path }) => path.endsWith("/deposit")).length;
     expect(service.read(id).deposit === null || asked > before).toBe(true);
   });
+
+  it("gives out no address that stays open longer than the watcher may act", async () => {
+    const DAY = 86_400_000;
+    const service = build();
+    const { id } = await armed(service, "10 ZEC, stop at 850, for 13 days");
+    const record = () => stores.at(-1)!.read(id)!.record;
+    const { createdAt, expiresAt } = record();
+    fund("1000000"); // a small test payment first
+    await pass(service, 6);
+    const given = [now];
+    let { deposits } = record().agent!;
+    while (now < createdAt + 12.5 * DAY) {
+      if (now >= given.at(-1)! + 4 * DAY) mock.expireDeposits();
+      await pass(service, 1, 3600);
+      if (record().agent!.deposits > deposits) given.push(now);
+      ({ deposits } = record().agent!);
+    }
+    expect(given.length).toBeGreaterThan(1);
+    expect(given.at(-1)! + 4 * DAY).toBeLessThan(expiresAt + 3 * DAY);
+    expect(service.read(id).deposit).toBeNull();
+  });
 });
