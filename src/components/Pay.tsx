@@ -230,10 +230,13 @@ export function Approve({
   const part = most && (
     <button
       className="solid"
-      disabled={busy}
+      disabled={busy || smaller !== null}
       onClick={() => {
         setSmaller(most);
-        void pay.less(most).catch(() => setError(words.errors.other));
+        void pay.less(most).catch(() => {
+          setSmaller(null);
+          setError(words.errors.other);
+        });
       }}
     >
       {words.sellPart(most)}

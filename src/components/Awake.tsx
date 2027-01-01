@@ -24,6 +24,24 @@ export function Dozing({ words }: { words: Words }) {
   const [may, setMay] = useState(() =>
     "Notification" in window ? Notification.permission : "granted",
   );
+  useEffect(() => {
+    // Arming asks for it too, and that answer comes after this has appeared.
+    let status: PermissionStatus | null = null;
+    let gone = false;
+    const look = () => setMay(Notification.permission);
+    void navigator.permissions
+      ?.query({ name: "notifications" })
+      .then((found) => {
+        if (gone) return;
+        status = found;
+        status.addEventListener("change", look);
+      })
+      .catch(() => {});
+    return () => {
+      gone = true;
+      status?.removeEventListener("change", look);
+    };
+  }, []);
   if (may === "granted") return null;
   return (
     <>

@@ -32,6 +32,8 @@ export const RUN_RULES = {
   /** For a refusal that the signed rules or the request itself cause. Waiting changes nothing. */
   hopelessTries: 3,
   followMs: 4_000,
+  /** A sale that is due within this time goes before any payout. */
+  soonMs: 5_000,
   /** Atomic ZEC. Sending less than this home costs more than it brings. */
   dust: 100_000n,
 };
@@ -107,7 +109,11 @@ const started = ({ stage, swap, pay }: Sale) =>
 function upNext(sales: Sale[], now: number): Sale | undefined {
   const open = sales.filter((sale) => !settled(sale));
   const ready = open.filter((sale) => sale.nextAt <= now);
-  return open.find(started) ?? ready.find((sale) => sale.stage === "sell") ?? ready[0] ?? open[0];
+  // One that asks for a better quote in a moment keeps its place: a payout would block it for longer.
+  const soon = open.find((sale) => sale.stage === "sell" && sale.nextAt - now <= RUN_RULES.soonMs);
+  return (
+    open.find(started) ?? ready.find((sale) => sale.stage === "sell") ?? soon ?? ready[0] ?? open[0]
+  );
 }
 
 async function advanceSale(record: PlanRecord, sale: Sale, context: RunContext): Promise<void> {

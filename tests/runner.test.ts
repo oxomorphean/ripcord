@@ -334,6 +334,19 @@ describe("when things go wrong", () => {
     expect(order).toEqual(["swap", "swap", "pay", "pay"]);
   });
 
+  it("keeps payouts waiting while a sale asks for a better quote", async () => {
+    const first = record("10 ZEC, sell half if it falls 10%, the rest at 14%");
+    const desk = new FakeDesk(BigInt(first.held), undefined, 845);
+    const order: string[] = [];
+    const [swap, pay, quote] = [desk.swap.bind(desk), desk.pay.bind(desk), desk.quote.bind(desk)];
+    let asked = 0;
+    desk.quote = async (amount) => ((asked += 1) === 2 ? 1n : quote(amount));
+    desk.swap = (r) => (order.push("swap"), swap(r));
+    desk.pay = (r) => (order.push("pay"), pay(r));
+    expect((await drive(first, desk, () => 845, 900)).life).toBe("done");
+    expect(order).toEqual(["swap", "swap", "pay", "pay"]);
+  });
+
   it("keeps every coin through 2,000 random runs of lost answers, failures and restarts", async () => {
     const moods: Mood[] = [
       "ok",

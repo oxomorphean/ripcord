@@ -215,9 +215,9 @@ const en = {
   dollarsFromNoir: "BNB address from NoirWallet",
   allInNoir: "All that NoirWallet holds",
   walletHolds: (most: string, zec: string) =>
-    Number(most) > 0
-      ? `NoirWallet can send ${most} ZEC after its fee. This plan sells ${zec}.`
-      : `NoirWallet has no shielded ZEC to send yet. This plan sells ${zec}.`,
+    most !== "0"
+      ? `NoirWallet can send ${most} ZEC after its fee. This plan needs ${zec}.`
+      : `NoirWallet has no shielded ZEC to send yet. This plan needs ${zec}.`,
   useAmount: (zec: string) => `Use ${zec} ZEC`,
   sellPart: (zec: string) => `Sell ${zec} ZEC`,
   shield: "Shield it again",
@@ -481,9 +481,9 @@ const vi: Words = {
   dollarsFromNoir: "Lấy địa chỉ BNB từ NoirWallet",
   allInNoir: "Lấy hết số trong NoirWallet",
   walletHolds: (most, zec) =>
-    Number(most) > 0
-      ? `NoirWallet gửi được ${most} ZEC sau khi trừ phí. Lệnh này bán ${zec}.`
-      : `NoirWallet chưa có ZEC ẩn danh để gửi. Lệnh này bán ${zec}.`,
+    most !== "0"
+      ? `NoirWallet gửi được ${most} ZEC sau khi trừ phí. Lệnh này cần ${zec}.`
+      : `NoirWallet chưa có ZEC ẩn danh để gửi. Lệnh này cần ${zec}.`,
   useAmount: (zec) => `Dùng ${zec} ZEC`,
   sellPart: (zec) => `Bán ${zec} ZEC`,
   shield: "Cất lại vào phần ẩn danh",
